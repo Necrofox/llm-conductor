@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-System tests for stage-local resume (Issue #4 MVP): SIGINT flush, --continue,
-fingerprint hard-fail, and degraded leaves staying out of the index.
+System tests for stage-local resume: SIGINT flush, --continue, fingerprint
+hard-fail, and degraded leaves staying out of the progress database.
 """
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 from textwrap import dedent
@@ -16,13 +17,15 @@ from llm_conductor.constants import (
     EXIT_FAILURE_RATIO_EXCEEDED,
     EXIT_INTERRUPTED,
     EXIT_SUCCESS,
+    EXIT_USAGE_ERROR,
     OPERATION_TRANSLATION,
-    RESUME_SCHEMA_VERSION,
+    PROGRESS_DB_FILENAME,
 )
 from llm_conductor.core import shutdown
 from llm_conductor.core.cache import CacheManager
+from llm_conductor.core.progress import ProgressStore
 from llm_conductor.core.resume import StageResumeSession
-from llm_conductor.exceptions import FileOperationError, RunInterrupted
+from llm_conductor.exceptions import FileOperationError, ProgressError, RunInterrupted
 from tests.system.harness import REPO_ROOT, TRANSLATE_PROMPT
 
 RUN = ("run", "--target", "sample.json")
@@ -46,6 +49,23 @@ def _reset_shutdown():
         manager._config_instance = None
 
 
+def _accepted(workspace, stage: str, relative: str = 'sample.json', target: str = 'sample.json'):
+    """Accepted leaves for one file and stage, keyed by leaf path."""
+    database = workspace.root / 'result' / target / PROGRESS_DB_FILENAME
+    if not database.is_file():
+        return {}
+    connection = sqlite3.connect(database)
+    try:
+        rows = connection.execute(
+            'SELECT leaf_path, cache_key, value FROM leaf '
+            'WHERE relative_path = ? AND stage = ?',
+            (relative, stage),
+        ).fetchall()
+    finally:
+        connection.close()
+    return {row[0]: {'cache_key': row[1], 'value': row[2]} for row in rows}
+
+
 def test_sigint_with_no_cache_writes_partial_stage_and_resume_index(
         workspace, model, run_main):
     _interrupt_on(model, 3)
@@ -55,12 +75,8 @@ def test_sigint_with_no_cache_writes_partial_stage_and_resume_index(
     assert len(model.model_calls) == 3
     assert workspace.exists(workspace.result("translated"))
     assert not workspace.exists(workspace.result("final"))
-    resume_path = workspace.result("resume/translated")
-    assert workspace.exists(resume_path)
-    index = workspace.read_json(resume_path)
-    assert index["schema_version"] == RESUME_SCHEMA_VERSION
-    assert index["stage"] == "translated"
-    assert len(index["leaves"]) == 2
+    assert not workspace.exists("result/sample.json/resume")
+    assert len(_accepted(workspace, "translated")) == 2
     translated = workspace.read_json(workspace.result("translated"))
     # Accepted leaves are overlaid; the interrupted leaf stays English.
     assert translated["ui"]["title"].startswith("RU(")
@@ -100,7 +116,7 @@ def test_no_cache_interrupt_then_continue_populates_cache_for_normal_runs(worksp
     directory = 'translated' if stage == 'translate' else 'redacted'
     _interrupt_on(model, 3)
     assert run_main(*args, '--no-cache') == EXIT_INTERRUPTED
-    prior = workspace.read_json(workspace.result(f'resume/{directory}'))['leaves']
+    prior = _accepted(workspace, directory)
     assert len(prior) == 2
     assert not workspace.exists(f'cache/{operation}_cache.json')
 
@@ -155,7 +171,7 @@ def test_resumed_answers_participate_in_cache_autosave_before_another_interrupt(
     workspace.write_configs(cache__auto_save_interval=1)
     _interrupt_on(model, 3)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_INTERRUPTED
-    prior = workspace.read_json(workspace.result('resume/translated'))['leaves']
+    prior = _accepted(workspace, 'translated')
     _reset_shutdown()
 
     def interrupt(_):
@@ -207,11 +223,11 @@ def test_continue_retries_degraded_leaf_not_in_index(workspace, model, run_main)
     _interrupt_on(model, 4)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_INTERRUPTED
 
-    resume = workspace.read_json(workspace.result("resume/translated"))
+    accepted = _accepted(workspace, "translated")
     title_key = json.dumps(["ui", "title"], separators=(",", ":"))
-    assert title_key not in resume["leaves"]
+    assert title_key not in accepted
     # Call 1 rejected title; calls 2–3 accepted; call 4 interrupted.
-    assert len(resume["leaves"]) == 2
+    assert len(accepted) == 2
 
     model.on_model_call = None
     model.reject_leaf_substrings = ()
@@ -275,8 +291,7 @@ def test_continue_manifest_processes_files_not_started_before_interrupt(workspac
 def test_repeated_interrupt_retains_unvisited_prior_progress(workspace, model, run_main, monkeypatch):
     _interrupt_on(model, 3)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_INTERRUPTED
-    path = workspace.result('resume/translated')
-    before = workspace.read_json(path)['leaves']
+    before = _accepted(workspace, 'translated')
     _reset_shutdown()
     model.on_model_call = None
     original = StageResumeSession.lookup
@@ -291,29 +306,29 @@ def test_repeated_interrupt_retains_unvisited_prior_progress(workspace, model, r
 
     monkeypatch.setattr(StageResumeSession, 'lookup', lookup)
     assert run_main(*TRANSLATE_NO_CACHE, '--continue') == EXIT_INTERRUPTED
-    assert workspace.read_json(path)['leaves'] == before
+    assert _accepted(workspace, 'translated') == before
     assert workspace.read_json(workspace.result('translated'))['ui']['gold_counter'].startswith('RU(')
 
 
 def test_periodic_write_failure_preserves_accepted_answer(workspace, model, run_main, monkeypatch, caplog):
     workspace.write_json('sample.json', {str(i): f'Unique text {i}' for i in range(12)})
-    original = StageResumeSession.flush
+    original = StageResumeSession.commit
     calls = 0
 
-    def flush(self, **kwargs):
+    def commit(self):
         nonlocal calls
         calls += 1
         if calls == 1:
             raise FileOperationError('injected disk failure')
-        return original(self, **kwargs)
+        return original(self)
 
-    monkeypatch.setattr(StageResumeSession, 'flush', flush)
+    monkeypatch.setattr(StageResumeSession, 'commit', commit)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_SUCCESS
     assert 'Failed to flush stage resume; will retry' in caplog.text
     assert workspace.read_json(workspace.result('final'))['9'] == 'RU(Unique text 9)'
     report = workspace.read_json('result/sample.json/run_report.json')
     assert report['aggregates']['degraded'] == 0
-    assert len(workspace.read_json(workspace.result('resume/translated'))['leaves']) == 12
+    assert len(_accepted(workspace, 'translated')) == 12
 
 
 @pytest.mark.parametrize(('field', 'changed'), [
@@ -364,7 +379,7 @@ def test_forced_interrupt_skips_stage_flush(workspace, model, run_main, monkeypa
     model.on_model_call = interrupt
     monkeypatch.setattr(StageResumeSession, 'flush_for_shutdown', unexpected)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_INTERRUPTED
-    assert not workspace.exists(workspace.result('resume/translated'))
+    assert _accepted(workspace, 'translated') == {}
 
 
 def test_real_sigint_while_journal_lock_is_held_unwinds_before_flush(workspace):
@@ -401,6 +416,46 @@ def test_real_sigint_while_journal_lock_is_held_unwinds_before_flush(workspace):
     except subprocess.TimeoutExpired:
         pytest.fail('SIGINT deadlocked while the journal lock was held')
     assert result.returncode == EXIT_INTERRUPTED, result.stdout + result.stderr
-    index = workspace.read_json(workspace.result('resume/translated'))
-    assert len(index['leaves']) == 1
+    assert len(_accepted(workspace, 'translated')) == 1
     assert workspace.read_json(workspace.result('translated'))['ui']['title'].startswith('RU(')
+
+
+def test_snapshot_failure_after_a_commit_keeps_the_report(workspace, model, run_main, caplog, monkeypatch):
+    args = ('run', '--target', 'sample.json', '--no-cache')
+    assert run_main(*args) == EXIT_SUCCESS
+    database = workspace.root / 'result' / 'sample.json' / PROGRESS_DB_FILENAME
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute('DELETE FROM leaf WHERE stage = ?', ('translated',))
+        connection.execute('DELETE FROM file_stage WHERE stage = ?', ('translated',))
+        connection.commit()
+    finally:
+        connection.close()
+    redacted_before = _accepted(workspace, 'redacted')
+    assert redacted_before
+
+    def fail_snapshot(self):
+        raise ProgressError('injected snapshot failure')
+
+    monkeypatch.setattr(ProgressStore, '_snapshot_unlocked', fail_snapshot)
+    caplog.clear()
+    assert run_main(*args) == EXIT_USAGE_ERROR
+    assert 'Accepted progress already committed in this run was kept.' in caplog.text
+    assert 'Nothing was processed.' not in caplog.text
+    assert 'Cache saved.' in caplog.text
+    assert workspace.exists('result/sample.json/run_report.json')
+    assert _accepted(workspace, 'redacted') == redacted_before
+    assert _accepted(workspace, 'translated')
+
+
+def test_dry_run_warns_without_changing_the_progress_database(workspace, model, run_main, caplog):
+    assert run_main(*TRANSLATE_NO_CACHE) == EXIT_SUCCESS
+    database = workspace.root / 'result' / 'sample.json' / PROGRESS_DB_FILENAME
+    before = database.read_bytes()
+    model.requests.clear()
+
+    assert run_main(*RUN, '--stage', 'translate', '--dry-run') == EXIT_SUCCESS
+
+    assert database.read_bytes() == before
+    assert 'Accepted progress exists' in caplog.text
+    assert not model.requests

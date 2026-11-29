@@ -1,50 +1,32 @@
 # -*- coding: utf-8 -*-
 """
-Stage-local resume index.
+Stage-local resume session.
 
-Orthogonal to the LLM response cache: values are mirrored into the normal
-stage tree (``translated/`` / ``redacted/``); this module tracks which leaves
-are done via the full ``cache_key``, and rebuilds a partial stage on flush /
-SIGINT. Explicit ``run --continue`` is required to reuse an index.
+Orthogonal to the LLM response cache. Accepted leaves live in the progress
+database; ``translated/`` and ``redacted/`` are views written from committed
+rows. A leaf is done only when its full ``cache_key`` still matches.
+Explicit ``run --continue`` is required to reuse those rows.
 """
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
-import os
 import threading
-from dataclasses import dataclass
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
     CACHE_KEY_VERSION,
-    DEFAULT_RESUME_FLUSH_INTERVAL,
-    RESUME_SCHEMA_VERSION,
+    PROGRESS_ORIGIN_MODEL,
 )
-from llm_conductor.core.io import safe_read_file, safe_write_file
+from llm_conductor.core.io import safe_write_file
+from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
 from llm_conductor.exceptions import FileOperationError
-from llm_conductor.interfaces import FileOperationsProtocol, Logger
-
-
-@dataclass(frozen=True)
-class ResumeLeafEntry:
-    """One accepted leaf stored for continue / partial flush."""
-
-    cache_key: str
-    value: str
-
-
-@dataclass(frozen=True)
-class ResumeIndex:
-    """On-disk resume document for one file and one stage."""
-
-    schema_version: int
-    stage: str
-    operation: str
-    run_fingerprint: str
-    relative_path: str
-    leaves: Dict[str, ResumeLeafEntry]
+from llm_conductor.interfaces import (
+    FileOperationsProtocol,
+    Logger,
+    ProgressStorageProtocol,
+)
 
 
 def source_fingerprint(source: Any) -> str:
@@ -89,26 +71,43 @@ def build_run_fingerprint(
     return hashlib.md5(raw.encode('utf-8')).hexdigest()
 
 
-def overlay_resume_values(source: Any, values: Mapping[str, str]) -> Any:
+def run_component_fingerprints(
+    *,
+    operation_type: str,
+    model: str,
+    system_prompt: str,
+    prompt_template: str,
+    mode: str,
+    sampling_identity: str,
+    api_url: str,
+    allowed_scripts: Tuple[str, ...],
+    content_identity: Tuple[str, str],
+    source_digest: str,
+) -> Dict[str, str]:
     """
-    Deep-copy ``source`` and set string leaves from ``report_key`` → value.
+    Per-component digests of the file-level resume fingerprint.
 
-    Unknown or structurally incompatible paths are skipped (fingerprint
-    mismatch should already have refused continue).
+    The combined fingerprint in ``build_run_fingerprint`` stays the hard-fail
+    check. These digests let a later audit name which component changed.
+    Pilot JSON indexes have no components, so migrated rows leave the column empty.
     """
-    tree = copy.deepcopy(source)
-    for report_key, value in values.items():
-        try:
-            segments = json.loads(report_key)
-        except (TypeError, json.JSONDecodeError):
-            continue
-        if not isinstance(segments, list):
-            continue
-        if not segments and isinstance(tree, str):
-            tree = value
-            continue
-        _set_at_path(tree, segments, value)
-    return tree
+    parts = {
+        'cache_key_version': str(CACHE_KEY_VERSION),
+        'operation': operation_type,
+        'model': model,
+        'system_prompt': system_prompt,
+        'prompt_template': prompt_template,
+        'mode': mode,
+        'sampling': sampling_identity,
+        'api_url': api_url,
+        'allowed_scripts': json.dumps(sorted(set(allowed_scripts)), ensure_ascii=False),
+        'content_rules': json.dumps(list(content_identity), ensure_ascii=False),
+        'source': source_digest,
+    }
+    return {
+        name: hashlib.md5(text.encode('utf-8')).hexdigest()
+        for name, text in parts.items()
+    }
 
 
 def _set_at_path(tree: Any, segments: list, value: str) -> bool:
@@ -134,216 +133,273 @@ def _set_at_path(tree: Any, segments: list, value: str) -> bool:
     return False
 
 
-def load_resume_index(
-    path: str,
-    file_ops: FileOperationsProtocol,
-    logger: Optional[Logger] = None,
-) -> Optional[ResumeIndex]:
+def overlay_resume_values(source: Any, values: Mapping[str, str]) -> Any:
     """
-    Load a resume index from disk.
+    Deep-copy ``source`` and set string leaves from ``report_key`` → value.
 
-    Returns:
-        The index, or None when the file is missing.
-
-    Raises:
-        FileOperationError: If the file exists but is unreadable or corrupt.
+    Unknown or structurally incompatible paths are skipped (fingerprint
+    mismatch should already have refused continue).
     """
-    if not os.path.exists(path):
+    tree = copy.deepcopy(source)
+    for report_key, value in values.items():
+        try:
+            segments = json.loads(report_key)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if not isinstance(segments, list):
+            continue
+        if not segments and isinstance(tree, str):
+            tree = value
+            continue
+        _set_at_path(tree, segments, value)
+    return tree
+
+
+def _leaf_digest(text: Optional[str]) -> Optional[str]:
+    if text is None:
         return None
-    data = safe_read_file(path, "resume index", file_ops, logger, as_text=False)
-    if not isinstance(data, dict):
-        raise FileOperationError(f"resume index {path} is not a JSON object")
-    version = data.get('schema_version')
-    if version != RESUME_SCHEMA_VERSION:
-        raise FileOperationError(
-            f"resume index {path} has unsupported schema_version {version!r} "
-            f"(expected {RESUME_SCHEMA_VERSION}); delete it or re-run without --continue"
-        )
-    stage = data.get('stage')
-    operation = data.get('operation')
-    run_fingerprint = data.get('run_fingerprint')
-    relative_path = data.get('relative_path')
-    leaves_raw = data.get('leaves')
-    if not isinstance(stage, str) or not stage:
-        raise FileOperationError(f"resume index {path}: missing stage")
-    if not isinstance(operation, str) or not operation:
-        raise FileOperationError(f"resume index {path}: missing operation")
-    if not isinstance(run_fingerprint, str) or not run_fingerprint:
-        raise FileOperationError(f"resume index {path}: missing run_fingerprint")
-    if not isinstance(relative_path, str):
-        raise FileOperationError(f"resume index {path}: missing relative_path")
-    if not isinstance(leaves_raw, dict):
-        raise FileOperationError(f"resume index {path}: leaves must be an object")
-
-    leaves: Dict[str, ResumeLeafEntry] = {}
-    for leaf_path, entry_raw in leaves_raw.items():
-        if not isinstance(leaf_path, str) or not isinstance(entry_raw, dict):
-            continue
-        cache_key = entry_raw.get('cache_key')
-        value = entry_raw.get('value')
-        if not isinstance(cache_key, str) or not isinstance(value, str):
-            continue
-        leaves[leaf_path] = ResumeLeafEntry(cache_key=cache_key, value=value)
-
-    return ResumeIndex(
-        schema_version=RESUME_SCHEMA_VERSION,
-        stage=stage,
-        operation=operation,
-        run_fingerprint=run_fingerprint,
-        relative_path=relative_path,
-        leaves=leaves,
-    )
-
-
-def resume_index_to_dict(index: ResumeIndex) -> Dict[str, Any]:
-    """JSON document written under ``resume/<relative>``."""
-    return {
-        'schema_version': index.schema_version,
-        'stage': index.stage,
-        'operation': index.operation,
-        'run_fingerprint': index.run_fingerprint,
-        'relative_path': index.relative_path,
-        'leaves': {
-            path: {'cache_key': entry.cache_key, 'value': entry.value}
-            for path, entry in index.leaves.items()
-        },
-    }
+    return hashlib.md5(text.encode('utf-8')).hexdigest()
 
 
 class StageResumeSession:
     """
-    In-memory journal of accepted leaves for one stage walk.
+    Accepted leaves for one file and one stage walk.
 
-    Survives ``RunInterrupted`` unwinding of ``traverse`` so SIGINT can still
-    flush a partial stage tree + index.
+    The database is updated in short commits. The stage JSON file is written
+    only from committed state, at the end of the walk and on graceful shutdown.
     """
+
+    def _queue_delete_locked(self, leaf_path: str) -> None:
+        self._prior.pop(leaf_path, None)
+        self._dirty.pop(leaf_path, None)
+        self._pending_deletes.add(leaf_path)
+        self._since_flush += 1
+
+    def _interval_reached_locked(self) -> bool:
+        return self.save_interval > 0 and self._since_flush >= self.save_interval
+
+    def commit(self) -> bool:
+        """
+        Write dirty accepts and discards. The buffer stays dirty if this fails.
+
+        Returns:
+            True when there was nothing to write or the transaction committed.
+        """
+        with self._lock:
+            upserts = dict(self._dirty)
+            deletes = list(self._pending_deletes)
+        if not upserts and not deletes:
+            return True
+        self._store.write_stage_changes(self._header, upserts, deletes)
+        with self._lock:
+            for leaf_path in upserts:
+                self._dirty.pop(leaf_path, None)
+            self._pending_deletes.difference_update(deletes)
+            if not self._dirty and not self._pending_deletes:
+                self._since_flush = 0
+        return True
+
+    def _commit_periodic(self) -> None:
+        try:
+            self.commit()
+        except (FileOperationError, OSError) as exc:
+            self.logger.warning(f"Failed to flush stage resume; will retry: {exc}")
+
+    def _load_prior(self) -> None:
+        header = self._store.fetch_file_stage(self.relative_path, self.stage)
+        if header is None:
+            self.continue_mode = False
+            self.logger.warning(
+                f"--continue: no accepted progress for {self.relative_path} "
+                f"({self.stage}); starting stage fresh"
+            )
+            return
+        if header.relative_path != self.relative_path or header.stage != self.stage:
+            raise FileOperationError(
+                f"--continue: stored progress for {self.relative_path} does not match "
+                f"this file and stage"
+            )
+        if header.operation != self.operation:
+            raise FileOperationError(
+                f"--continue: stored progress operation is {header.operation!r}, "
+                f"current operation is {self.operation!r}"
+            )
+        if header.run_fingerprint != self.run_fingerprint:
+            raise FileOperationError(
+                f"--continue: progress database fingerprint does not match the current "
+                f"profile/source for {self.relative_path} (prompt, model, sampling, "
+                f"content rules, or source changed). Re-run without --continue "
+                f"or restore the previous profile."
+            )
+        self._store.complete_file_stage(self._header)
+        self._prior = self._store.fetch_leaves(self.relative_path, self.stage)
+        self.logger.info(
+            f"--continue: reusing {len(self._prior)} accepted leaf(ves) "
+            f"from {self._store.db_path}"
+        )
 
     def __init__(
         self,
         *,
+        store: ProgressStorageProtocol,
         source: Any,
         stage: str,
         operation: str,
         relative_path: str,
         run_fingerprint: str,
+        source_digest: str,
+        components_json: Optional[str],
         stage_path: str,
-        index_path: str,
         file_ops: FileOperationsProtocol,
         logger: Logger,
         continue_mode: bool = False,
-        prior: Optional[ResumeIndex] = None,
-        flush_interval: int = DEFAULT_RESUME_FLUSH_INTERVAL,
-        on_flush: Optional[Callable[[], None]] = None,
+        save_interval: int = 0,
     ) -> None:
+        self._store = store
         self.source = source
         self.stage = stage
         self.operation = operation
         self.relative_path = relative_path
         self.run_fingerprint = run_fingerprint
         self.stage_path = stage_path
-        self.index_path = index_path
         self.file_ops = file_ops
         self.logger = logger
         self.continue_mode = continue_mode
-        self.flush_interval = max(1, flush_interval)
-        self._on_flush = on_flush
+        self.save_interval = max(0, save_interval)
+        self._header = FileStageHeader(
+            relative_path=relative_path,
+            stage=stage,
+            operation=operation,
+            run_fingerprint=run_fingerprint,
+            source_digest=source_digest,
+            components_json=components_json,
+        )
         self._lock = threading.Lock()
-        self._completed: Dict[str, ResumeLeafEntry] = {}
+        self._completed: Dict[str, StoredLeaf] = {}
+        self._dirty: Dict[str, StoredLeaf] = {}
+        self._pending_deletes: set = set()
         self._since_flush = 0
-        self._prior: Dict[str, ResumeLeafEntry] = {}
-        if continue_mode and prior is not None:
-            self._prior = dict(prior.leaves)
+        self._prior = {}
+        if continue_mode:
+            self._load_prior()
+        else:
+            store.replace_file_stage(relative_path, stage)
 
     def lookup(self, leaf_path: str, cache_key: str) -> Optional[str]:
         """Return a prior value when ``--continue`` and ``cache_key`` still match."""
         if not self.continue_mode:
             return None
+        should_commit = False
         with self._lock:
-            entry = self._prior.get(leaf_path)
+            entry = self._completed.get(leaf_path)
+            if entry is None:
+                entry = self._prior.get(leaf_path)
             if entry is None or entry.cache_key != cache_key:
-                self._prior.pop(leaf_path, None)
-                return None
-            return entry.value
+                if leaf_path in self._prior:
+                    self._queue_delete_locked(leaf_path)
+                    should_commit = self._interval_reached_locked()
+                found = None
+            else:
+                found = entry.value
+        if should_commit:
+            self._commit_periodic()
+        return found
 
     def discard_prior(self, leaf_path: str) -> None:
         """Discard a visited prior candidate, including skipped or degraded leaves."""
+        should_commit = False
         with self._lock:
-            self._prior.pop(leaf_path, None)
+            if leaf_path in self._completed or leaf_path not in self._prior:
+                return
+            self._queue_delete_locked(leaf_path)
+            should_commit = self._interval_reached_locked()
+        if should_commit:
+            self._commit_periodic()
 
-    def note_accepted(self, leaf_path: str, cache_key: str, value: str) -> None:
-        """Record an accepted leaf; may trigger a periodic flush."""
-        should_flush = False
+    def note_accepted(
+        self,
+        leaf_path: str,
+        cache_key: str,
+        value: str,
+        *,
+        origin: str = PROGRESS_ORIGIN_MODEL,
+        input_text: Optional[str] = None,
+        fingerprints: Optional[Mapping[str, str]] = None,
+    ) -> None:
+        """Record an accepted leaf. Unchanged resume hits do not count or write."""
+        should_commit = False
         with self._lock:
-            self._completed[leaf_path] = ResumeLeafEntry(cache_key=cache_key, value=value)
+            existing = self._completed.get(leaf_path)
+            if existing is None:
+                existing = self._prior.get(leaf_path)
+            if existing is not None and existing.cache_key == cache_key and existing.value == value:
+                # Re-accepted unchanged: keep the row, but do not count or rewrite it.
+                self._completed[leaf_path] = existing
+                self._prior.pop(leaf_path, None)
+                return
+            revision = 1 if existing is None else existing.revision + 1
+            leaf = StoredLeaf(
+                cache_key=cache_key,
+                value=value,
+                revision=revision,
+                origin=origin,
+                input_digest=_leaf_digest(input_text),
+                fingerprints_json=(
+                    json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
+                    if fingerprints else None
+                ),
+            )
+            self._completed[leaf_path] = leaf
             self._prior.pop(leaf_path, None)
+            self._pending_deletes.discard(leaf_path)
+            self._dirty[leaf_path] = leaf
             self._since_flush += 1
-            if self._since_flush >= self.flush_interval:
-                self._since_flush = 0
-                should_flush = True
-        if should_flush:
-            try:
-                if not self.flush():
-                    self.logger.warning("Periodic resume flush did not fully succeed; will retry")
-            except (FileOperationError, OSError) as exc:
-                self.logger.warning(f"Failed to flush stage resume; will retry: {exc}")
+            should_commit = self._interval_reached_locked()
+        if should_commit:
+            self._commit_periodic()
 
     def snapshot_values(self) -> Dict[str, str]:
-        """Copy of retained leaf values (report_key → string)."""
-        return {path: entry.value for path, entry in self.snapshot_index().leaves.items()}
-
-    def snapshot_index(self) -> ResumeIndex:
-        """Copy of the in-memory index document."""
+        """Committed and pending accepted values, including unvisited priors."""
         with self._lock:
             # Unvisited prior candidates must survive another interruption.
-            # Their full keys are still checked before reuse by the next walk.
             leaves = {**self._prior, **self._completed}
-        return ResumeIndex(
-            schema_version=RESUME_SCHEMA_VERSION,
-            stage=self.stage,
-            operation=self.operation,
-            run_fingerprint=self.run_fingerprint,
-            relative_path=self.relative_path,
-            leaves=leaves,
-        )
+        return {path: entry.value for path, entry in leaves.items()}
 
     def flush(self, *, stage_tree: Optional[Any] = None) -> bool:
         """
-        Write stage tree + resume index.
+        Commit, then write the stage JSON view.
 
         Args:
-            stage_tree: When set, write this tree as the stage file (successful
-                end of traverse). When None, rebuild from ``source`` plus
-                retained leaf values (SIGINT / periodic flush).
+            stage_tree: Traverse result after a finished walk. When None, overlay
+                committed values onto the source (graceful interruption).
 
-        Returns:
-            True when both writes succeed.
+        Raises:
+            FileOperationError: The commit or the stage file write failed.
         """
-        index = self.snapshot_index()
-        if stage_tree is not None:
-            tree = stage_tree
-        else:
-            values = {path: entry.value for path, entry in index.leaves.items()}
-            tree = overlay_resume_values(self.source, values)
-        stage_ok = safe_write_file(
-            self.stage_path, tree, f"{self.stage} output (resume flush)",
-            self.file_ops, self.logger,
+        self.commit()
+        tree = stage_tree if stage_tree is not None else overlay_resume_values(
+            self.source, self.snapshot_values(),
         )
-        index_ok = safe_write_file(
-            self.index_path, resume_index_to_dict(index),
-            f"resume index for {self.relative_path}",
+        if not safe_write_file(
+            self.stage_path, tree, f"{self.stage} output",
             self.file_ops, self.logger,
-        )
-        if stage_ok and index_ok and self._on_flush is not None:
-            self._on_flush()
-        return bool(stage_ok and index_ok)
+        ):
+            raise FileOperationError(
+                f"Failed to save {self.stage} results to {self.stage_path}"
+            )
+        return True
 
     def flush_for_shutdown(self) -> None:
-        """Flush after traversal unwinds; log IO failures without masking interruption."""
+        """Commit and write the overlay view. Failures are logged, not raised."""
         try:
-            if not self.flush():
+            self.commit()
+            tree = overlay_resume_values(self.source, self.snapshot_values())
+            if not safe_write_file(
+                self.stage_path, tree, f"{self.stage} output (resume flush)",
+                self.file_ops, self.logger,
+            ):
                 self.logger.warning(
-                    f"Resume flush during shutdown did not fully succeed "
-                    f"({self.stage_path})"
+                    f"Resume flush during shutdown did not fully succeed ({self.stage_path})"
                 )
         except Exception as exc:  # noqa: BLE001 - signal path must finish
             self.logger.warning(f"Failed to flush stage resume during shutdown: {exc}")

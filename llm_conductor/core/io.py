@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 import json
 import os
+import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
 from typing import Callable, Optional, TextIO, Union
 
 from llm_conductor.constants import (
@@ -44,6 +47,95 @@ class FileOperations:
     def large_file_threshold_mb(self) -> int:
         """Size in MB above which a write is reported as a large file."""
         return self._large_file_threshold_mb
+
+    @staticmethod
+    def open_sqlite(path: str, *, readonly: bool = False) -> sqlite3.Connection:
+        """Open SQLite on the calling thread, optionally without write access.
+
+        SQLite uses its own busy timeout. Its connections must not be created
+        in the worker threads used for text IO timeouts.
+        """
+        if readonly:
+            uri = Path(path).resolve().as_uri() + '?mode=ro'
+            return sqlite3.connect(uri, uri=True, isolation_level=None)
+        return sqlite3.connect(path, isolation_level=None)
+
+    @staticmethod
+    def create_directory(path: str) -> None:
+        """Create a directory and any missing parents."""
+        os.makedirs(path, exist_ok=True)
+
+    @staticmethod
+    def remove_path(path: str) -> None:
+        """Remove a file or directory tree without following a directory symlink."""
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+
+    @staticmethod
+    def _sync_parent_directory(directory: str) -> None:
+        """Persist the replacement's directory entry on Linux."""
+        if sys.platform != 'linux':
+            return
+        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
+    def move_directory(self, source: str, destination: str) -> None:
+        """Rename a directory on the same volume and sync its parent entries."""
+        self.create_directory(os.path.dirname(destination))
+        os.rename(source, destination)
+        self._sync_parent_directory(os.path.dirname(destination))
+        self._sync_parent_directory(os.path.dirname(source))
+
+    def write_binary_atomic(self, path: str, writer: Callable[[str], None]) -> None:
+        """Publish a binary file prepared by a callback on the calling thread.
+
+        Args:
+            path: Destination file. Its parent must already exist.
+            writer: Fill the supplied unique temporary path and close all handles.
+
+        Raises:
+            OSError: Preparation, synchronization, or replacement failed.
+            FileDurabilityError: Replacement succeeded but directory sync failed.
+
+        Callback exceptions propagate after cleanup. This synchronous boundary
+        supports SQLite backup without transferring its connection to a worker.
+        """
+        directory = os.path.dirname(path) or '.'
+        descriptor, temporary = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.', suffix='.tmp', dir=directory)
+        os.close(descriptor)
+        try:
+            writer(temporary)
+            descriptor = os.open(temporary, os.O_RDWR)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+            os.replace(temporary, path)
+            try:
+                self._sync_parent_directory(directory)
+            except OSError as exc:
+                raise FileDurabilityError(
+                    f"Replaced {path}, but parent directory synchronization failed; "
+                    "durability is not confirmed"
+                ) from exc
+        finally:
+            if os.path.exists(temporary):
+                try:
+                    os.remove(temporary)
+                except OSError as exc:
+                    self._log_warning(f"Could not remove temporary binary file {temporary}: {exc}")
+
+    def copy_file(self, source: str, destination: str) -> None:
+        """Preserve a file through an atomic, synchronized binary copy."""
+        def copy(temporary: str) -> None:
+            shutil.copyfile(source, temporary)
+
+        self.write_binary_atomic(destination, copy)
 
     @staticmethod
     def _is_retryable_io_error(exc: BaseException) -> bool:
@@ -125,16 +217,6 @@ class FileOperations:
 
         raise last_error
 
-    @staticmethod
-    def _sync_parent_directory(directory: str) -> None:
-        """Persist the replacement's directory entry on Linux."""
-        if sys.platform != 'linux':
-            return
-        directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
 
     def _write_atomic(self, file_path: str, encoding: str, writer: Callable[[TextIO], object], *,
                       sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None:

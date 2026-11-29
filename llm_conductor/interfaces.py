@@ -9,9 +9,25 @@ attributes.
 """
 import re
 from abc import ABC, abstractmethod
-from typing import Any, Callable, List, Optional, Protocol, Tuple, runtime_checkable
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Protocol,
+    Sequence,
+    Tuple,
+    runtime_checkable,
+)
 
 from llm_conductor.constants import DEFAULT_CONTENT_IDENTITY
+from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+
+if TYPE_CHECKING:
+    import sqlite3
 
 
 # ============================================================================
@@ -150,6 +166,13 @@ class FileOperationsProtocol(Protocol):
     @property
     def large_file_threshold_mb(self) -> int: ...
 
+    def open_sqlite(self, path: str, *, readonly: bool = False) -> 'sqlite3.Connection': ...
+    def write_binary_atomic(self, path: str, writer: Callable[[str], None]) -> None: ...
+    def create_directory(self, path: str) -> None: ...
+    def move_directory(self, source: str, destination: str) -> None: ...
+    def copy_file(self, source: str, destination: str) -> None: ...
+    def remove_path(self, path: str) -> None: ...
+
     def read_json(self, file_path: str) -> dict: ...
     def read_text_with_retry(self, file_path: str, encoding: str = 'utf-8',
                               max_retries: int = 3, retry_delay: float = 1.0) -> str: ...
@@ -163,6 +186,20 @@ class FileOperationsProtocol(Protocol):
     def write_text_with_retry(self, file_path: str, data: str,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
+
+class ProgressStorageProtocol(Protocol):
+    """Accepted-progress operations used by a stage; no SQL or lifecycle API."""
+
+    @property
+    def db_path(self) -> str: ...
+
+    def fetch_file_stage(self, relative_path: str, stage: str) -> Optional[FileStageHeader]: ...
+    def fetch_leaves(self, relative_path: str, stage: str) -> Dict[str, StoredLeaf]: ...
+    def replace_file_stage(self, relative_path: str, stage: str) -> None: ...
+    def complete_file_stage(self, header: FileStageHeader) -> None: ...
+    def write_stage_changes(self, header: FileStageHeader,
+                            upserts: Mapping[str, StoredLeaf], deletes: Sequence[str]) -> None: ...
+
 
 @runtime_checkable
 class HasLogger(Protocol):
@@ -336,6 +373,8 @@ class ProcessorConfigProtocol(Protocol):
     def cache_manager(self) -> CacheManagerProtocol: ...
     @property
     def cache_auto_save_interval(self) -> int: ...
+    @property
+    def resume_save_interval(self) -> int: ...
     @property
     def file_ops(self) -> FileOperationsProtocol: ...
     @property

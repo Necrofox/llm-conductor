@@ -13,7 +13,11 @@ import pytest
 from llm_conductor.constants import BYTES_PER_MIB
 from llm_conductor.core import io as io_module
 from llm_conductor.core.io import FileOperations, safe_read_file, safe_write_file
-from llm_conductor.exceptions import FileDurabilityError, FileOperationError
+from llm_conductor.exceptions import (
+    FileDurabilityError,
+    FileOperationError,
+    RunInterrupted,
+)
 from llm_conductor.exceptions import TimeoutError as ConductorTimeoutError
 from llm_conductor.utils import ThreadPoolTimeoutStrategy
 from tests.support import RecordingLogger
@@ -26,6 +30,58 @@ def file_ops():
 
 def _temp_leftovers(directory):
     return [p.name for p in directory.iterdir() if p.name.endswith('.tmp')]
+
+
+@pytest.mark.parametrize('failure', [OSError('disk full'), RunInterrupted('SIGINT')])
+def test_binary_preparation_failure_preserves_destination_and_cleans_temp(tmp_path, file_ops, failure):
+    destination = tmp_path / 'snapshot'
+    destination.write_bytes(b'previous snapshot')
+
+    def interrupted(temporary):
+        with open(temporary, 'wb') as stream:
+            stream.write(b'incomplete snapshot')
+        raise failure
+
+    with pytest.raises(type(failure)):
+        file_ops.write_binary_atomic(str(destination), interrupted)
+    assert destination.read_bytes() == b'previous snapshot'
+    assert not _temp_leftovers(tmp_path)
+
+
+def test_binary_sync_failure_does_not_publish_the_snapshot(tmp_path, file_ops, monkeypatch):
+    destination = tmp_path / 'snapshot'
+    destination.write_bytes(b'previous snapshot')
+
+    def prepared(temporary):
+        with open(temporary, 'wb') as stream:
+            stream.write(b'complete but unsynced')
+
+    def fail_sync(descriptor):
+        raise OSError('fsync failed')
+
+    monkeypatch.setattr(io_module.os, 'fsync', fail_sync)
+    with pytest.raises(OSError, match='fsync failed'):
+        file_ops.write_binary_atomic(str(destination), prepared)
+    assert destination.read_bytes() == b'previous snapshot'
+    assert not _temp_leftovers(tmp_path)
+
+
+def test_binary_cleanup_failure_does_not_mask_interruption(tmp_path, file_ops, monkeypatch):
+    destination = tmp_path / 'snapshot'
+    destination.write_bytes(b'previous snapshot')
+
+    def interrupt(temporary):
+        raise RunInterrupted('SIGINT')
+
+    def cannot_remove(path):
+        raise PermissionError('temporary file is locked')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(io_module.os, 'remove', cannot_remove)
+        with pytest.raises(RunInterrupted):
+            file_ops.write_binary_atomic(str(destination), interrupt)
+    assert destination.read_bytes() == b'previous snapshot'
+    assert file_ops.logger.contains('Could not remove temporary binary file', 'WARNING')
 
 
 # ============================================================================

@@ -21,7 +21,7 @@ rationale kept locally, see `history/` on a maintainer checkout.
    outer whitespace). The hashed user prompt is the effective request. A
    substituted `{RESOURCE_KEY}` is part of that string; a path that was
    never substituted is not.
-8. With `--continue`, stage-local resume lookup on the full key; then
+8. With `--continue`, progress-database lookup on the full key; then
    persistent cache lookup and in-run dedup (translation only) on the same key.
 9. Mask formatting tags on the peeled core → call translate/verify → unmask.
 10. Transport/parse/truncation/refusal failures → degrade to original; not
@@ -29,7 +29,8 @@ rationale kept locally, see `history/` on a maintainer checkout.
 11. If `[validation].enabled`, content validator (vs peeled core); reject →
     degrade, no cache.
 12. Accept → restore outer whitespace; record success; write cache / update
-    dedup and journal the accepted leaf for stage-local resume.
+    dedup and journal a new or changed accepted leaf. An unchanged resume
+    hit is not rewritten.
 
 Invariant: glossary, hints, and cache key use the **unmasked** full source;
 the model sees the masked peeled core; outer whitespace is owned by the
@@ -167,40 +168,98 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
   verify still sees prior translation outcomes. Verify without translation
   history records outcomes in `run_report.json`.
 - **Circuit breaker:** `[resilience].max_consecutive_failures` stops further
-  leaves for that stage (same path as shutdown); exit `6`.
+  leaves for that stage and then writes the partial traverse tree; exit `6`.
+  Accepted rows for leaves the walk did not visit stay in the progress
+  database. The next `--continue` reads the database, not that partial file.
 - **Failure ratio:** after the run, request and file failure ratios vs
   `max_failure_ratio` → exit `5` if exceeded.
 - **`fail_on_any_error`:** when `[resilience].fail_on_any_error = true`, any
   degraded leaf forces exit `5` even if the ratio stays under threshold
   (default `false`).
 - **Shutdown:** first SIGINT/SIGTERM saves caches, unwinds traversal to
-  release its locks, and flushes stage-local resume progress (partial
-  `translated/` or `redacted/` plus
-  `resume/<stage>/`), then exits `130`. A second signal forces exit without
-  saving. Resume is **not** applied on the next run unless `--continue` is
-  passed; degraded / rejected leaves are never stored as done.
-- **Stage-local resume (MVP):** orthogonal to the LLM disk cache. Accepted
-  leaves (`ok` / cache hit / dedup / resume hit) are journaled with the full
-  `cache_key`. `--continue` reuses a leaf only when that key still matches;
-  a file-level fingerprint mismatch (prompt, model, sampling, content rules,
-  or source) fails the file with a clear error. Useful with `--no-cache`.
-  A missing index starts that stage fresh, including stages or manifest
-  files not reached before interruption; an unreadable or corrupt index
-  fails the file. Context/glossary changes are checked per leaf through the
-  full key. Flushes write the stage tree and index as separate atomic files
-  every **10 accepted leaves**, at stage completion, and on graceful
-  interruption. Periodic write failures are logged and retried at the next
-  flush without degrading an accepted answer; a failed completion write
-  fails the file. Unvisited prior index entries survive another interruption
-  as candidates whose keys must still match before reuse.
-  With the disk cache enabled, a matching resume hit also populates that
-  stage's cache with the accepted value and normal request metadata,
-  participating in cache auto-save. This supports starting with `--no-cache`,
-  interrupting, and continuing with caching enabled: later ordinary runs
-  can reuse both the resumed answers and new model replies. `--no-cache`
-  and `[cache].enabled = false` prevent this cache population. Resume hits
-  remain non-API `resume` events; they do not add token attempts or cache-hit
-  counts.
+  release its locks, commits the progress database, and writes the stage
+  overlay (`translated/` or `redacted/`) from committed rows, including
+  accepted leaves not visited again, then exits `130`. The signal handler
+  itself does not touch the database. A second signal forces exit without
+  that flush. Resume is **not** applied on the next run unless `--continue`
+  is passed; degraded / rejected leaves are never stored as done.
+- **Stage progress:** orthogonal to the LLM cache. Accepted leaves are
+  identified by file, stage, and structural leaf path, so identical request
+  keys can retain different stochastic answers. `--continue` requires a
+  matching operation and file-level profile/source fingerprint, then checks
+  each full request key. Verification fingerprints the original source.
+  Context/glossary changes are checked per leaf. Missing progress starts
+  fresh; rejected/degraded leaves are never done. Unvisited prior rows
+  survive repeated interruption as candidates whose keys must still match.
+  The [save cadence](configuration.md#resume) counts changes rather than
+  unchanged hits. A failed periodic commit rolls back and retains the dirty
+  buffer for retry without degrading accepted replies. A failed final
+  commit fails the file. Stage JSON is published after a successful commit,
+  at stage end and on graceful interruption.
+  With caching enabled, matching resume hits populate that stage's cache
+  with normal request metadata and participate in cache auto-save. They do
+  not fill in-run dedup and remain non-API `resume` events, without token
+  attempts or cache-hit counts. `--no-cache` and `[cache].enabled = false`
+  prohibit cache population.
+
+## Progress database
+
+`progress.sqlite` is an implementation layout, not a stable interchange
+format. One `{result}/progress.sqlite` is owned by the utility and defines
+one work. The result lock protects the entire run, including `result2target`;
+within it, storage uses short transactions and verifies the header identity
+before each batch. No transaction spans an HTTP request.
+
+`PRAGMA user_version` is **1**. Version 0 with all current schema tables can
+be adopted after interrupted creation; other versions fail the run.
+Opening a database runs `PRAGMA quick_check` (it does not compare index
+contents with tables). Writers set `foreign_keys=ON`, journal mode DELETE,
+`synchronous=FULL`, and a 5 second busy timeout. WAL is not used.
+
+| Table | Role |
+|---|---|
+| `meta` | `legacy_migrated=1` after a successful pilot import. A `schema` key is written when the file is created and is not read |
+| `file_stage` | One row per `(relative_path, stage)`: operation, run fingerprint, source digest, component digests |
+| `leaf` | One accepted value per `(relative_path, stage, leaf_path)`: full `cache_key`, value, `revision`, `origin`, input digest, component fingerprints |
+
+`origin` is `model`, `cache`, `dedup`, or `legacy`. `revision` starts at 1
+and increases when that leaf path stores a new value. An unchanged resume
+hit keeps both. A pilot import stores `origin=legacy`, `revision=1`, and
+empty leaf digests. A later `--continue` whose file fingerprint still matches
+fills empty `source_digest` and `components_json` on that header and does
+not rewrite the leaves. The `leaf_cache_key` index is stored for later
+audit; resume reads by the primary key.
+
+A fresh run replaces only the file/stage pairs it enters. Before the first
+replacement of existing rows in a process, SQLite backup produces an atomic
+`progress.sqlite.previous` snapshot. Later replacements keep that same
+snapshot. To restore it, stop every process using the root and replace
+`progress.sqlite` with the snapshot. No database editor or separate
+`sqlite3` executable is required.
+
+On `--continue`, valid pilot indexes under `resume/<stage>/` are imported
+in one transaction. Only after commit is the directory moved to
+`resume.retired/<utc>/`. Invalid or conflicting indexes roll back the whole
+import and stay in place. If retirement is interrupted after commit, a
+marker prevents re-import on restart. A fresh run retires pilot indexes
+without importing them.
+
+A corrupt, unsupported, or remote database fails the run with exit `2` and
+is not replaced with an empty one. Writable opens preserve corrupt files as
+`progress.sqlite.corrupt-<utc>` when possible; read-only dry runs never copy
+or change them. A failed pre-replacement snapshot also exits `2`, preserving
+the live rows. Accepted rows already committed earlier in that run remain
+available, and the cache and run report are saved.
+
+At most three corrupt copies and three retired pilot directories are kept;
+cleanup happens after a new copy or retirement succeeds. After a finished
+run, compaction is attempted when free pages reach both 1000 pages and a
+quarter of the file. Failed compaction keeps accepted rows. `--dry-run`
+does not create, migrate, snapshot, compact, or replace progress.
+
+UNC paths and Windows drives reported as remote are refused. Other
+platforms do not detect NFS or SMB mounts; place the active database on a
+local disk.
 
 ## Reports
 

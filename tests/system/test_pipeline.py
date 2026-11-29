@@ -907,6 +907,21 @@ def test_no_cache_run_does_not_lock_the_cache(workspace, model, run_main):
         assert run_main(*RUN, "--no-cache") == EXIT_SUCCESS
 
 
+@pytest.mark.parametrize('manifest', [False, True])
+def test_result2target_is_locked_before_api_or_progress_changes(workspace, model, run_main, manifest):
+    """A different target sharing this result root cannot enter an active work."""
+    if manifest:
+        workspace.write_text('second.toml', 'result2target = true\n[[targets]]\noriginal = "sample.json"\n')
+        arguments = ('run', '--target', 'second.toml')
+    else:
+        arguments = (*RUN, '--result2target')
+    database = workspace.root / 'result' / 'progress.sqlite'
+    with FileLock(str(workspace.root / 'result' / CACHE_LOCK_FILENAME), create=True):
+        assert run_main(*arguments, '--no-cache') == EXIT_TARGET_LOCKED
+    assert not model.requests
+    assert not database.exists()
+
+
 def test_locks_are_released_after_the_run(workspace, model, run_main):
     run_main(*RUN)
 

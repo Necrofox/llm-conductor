@@ -31,8 +31,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
 | `--stage {all,translate,verify}` | Default `all` (JSON targets only) |
 | `--strict` | Translation in strict mode (JSON targets only) |
 | `--no-cache` | Disable persistent cache for this run |
-| `--continue` | Resume a partial stage from `{result}/resume/<stage>/` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file |
-| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag) |
+| `--continue` | Resume accepted leaves from `{result}/progress.sqlite` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file. A run without this flag replaces saved progress for each file and stage it enters |
+| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Warns when accepted progress exists, without counting matches |
 | `--preview-prompts` | Print each shown leaf: source file, structural path, operation, final hints with origin, and the provider JSON payload. With `--dry-run`, print only. Without it, the run still calls the API (session flag) |
 | `--preview-path JSON` | Exact structural path as a JSON array (`["flat.key"]`, `["flat","key"]`, `["items",0,"name"]`). Repeatable. Filters the preview only (session flag) |
 | `--preview-limit N` | Non-negative maximum number of preview requests across all files and stages. Default: unlimited; `0` emits none. Does not limit processing or API calls (session flag) |
@@ -44,12 +44,18 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
 | `--result2target` | Write `result/` next to the target (JSON targets only) |
 | `--cache2target` | Put cache dir next to the target (JSON targets only) |
 
-`check` validates TOML only (not manifests, locks, or live API).
+`check` validates TOML and that the SQLite runtime can open an in-memory
+database (not manifests, locks, or live API). It prints the SQLite version.
 `run --dry-run` is the target/manifest audit: same settings resolver as a real
 `run`, exit `0` on a clean plan, exit `2` on contract/path/JSON/glossary/draft
 errors, exit `3` when a resolved profile/config fails to load (same as a real
 `run`). On success it prints an effective-settings table (index, original,
-draft, stage, strict, llm_config, glossary, context, result paths).
+draft, stage, strict, llm_config, glossary, context, result paths). If
+accepted progress or an unimported pilot index is readable, it warns that a
+run without `--continue` replaces that progress. It does not count matching
+leaves, and it does not migrate, snapshot, or compact. A corrupt or
+unsupported database, or a network result path, exits `2` and leaves the
+file in place.
 `--preview-prompts` with `--dry-run` then prints the provider JSON payload of
 every shown leaf and still makes no API call and writes no results.
 `--preview-path` and `--preview-limit` choose which of those requests are
@@ -199,13 +205,15 @@ target / manifest.
 
 | Path | When |
 |---|---|
-| `{result}/translated/{rel}` | After translation; also partial during periodic flush and on SIGINT/SIGTERM |
-| `{result}/redacted/{rel}` | After verification; also partial during periodic flush and on SIGINT/SIGTERM |
+| `{result}/translated/{rel}` | After the translation walk, including a walk stopped by the circuit breaker. Also the committed overlay on graceful interruption |
+| `{result}/redacted/{rel}` | Same for verification |
 | `{result}/final/{rel}` | Always (also partial on circuit-breaker abort) |
 | `{result}/run_report.json` | Per-leaf stage status + aggregates |
 | `{result}/usage.json` | Token attempts by provider / model / stage |
 | `{result}/leaves/{rel}` | Translation sidecar used by later verify runs |
-| `{result}/resume/<stage>/{rel}` | Stage-local resume index (`cache_key` + value per accepted leaf); used only with `--continue` |
+| `{result}/progress.sqlite` | Accepted leaves for this result root. `--continue` reads this file, not the stage JSON |
+| `{result}/progress.sqlite.previous` | One snapshot taken before the first replace of a fresh run |
+| `{result}/resume.retired/<utc>/` | Pilot JSON indexes moved aside after a successful migration or a fresh run |
 
 Semantics of statuses and usage outcomes:
 [pipeline.md](pipeline.md#reports).
@@ -222,14 +230,19 @@ llm-conductor run --target source.json --continue
 llm-conductor run --target job.toml --continue
 ```
 
-Resume stage directories are named `translated` and `redacted`. A stage or
-file without an index starts fresh; corrupt indexes fail the affected file.
-Prompt/model/sampling/content/source fingerprint changes also fail that
-file: restore the previous inputs/profile, or restart without `--continue`.
-Context/glossary changes invalidate only affected leaf keys. Indexes are
-written even without `--continue`, every 10 accepted leaves, at stage
-completion, and on graceful interruption. See
-[pipeline.md](pipeline.md#resilience) for write-failure behavior.
+Accepted leaves live in `{result}/progress.sqlite`, one database per result
+root. A result root defines a work: targets using the same `result2target`
+directory share that work. Use separate directories for independent work.
+`--continue` requires the stored operation and profile/source fingerprint
+to match, then checks each leaf's full request key. Missing progress starts
+fresh. A mismatch fails the affected file without changing its rows.
+Context and glossary changes invalidate only affected leaf keys.
+
+A run without `--continue` replaces progress for each file and stage it
+enters, preserving one previous database snapshot first. Stage JSON files
+are outputs; editing them does not change accepted progress. See
+[save cadence](configuration.md#resume) and
+[database lifecycle, pilot migration, and snapshot recovery](pipeline.md#progress-database).
 
 When caching is enabled, accepted resume hits populate the LLM cache too,
 so a later ordinary run without `--continue` can reuse them. They remain
@@ -264,7 +277,7 @@ uses this priority order.
 |---|---|
 | `0` | Success; failure ratios within threshold |
 | `1` | Unexpected exception |
-| `2` | Usage / target / manifest / glossary / result ownership |
+| `2` | Usage / target / manifest / glossary / result ownership / progress database |
 | `3` | Config invalid, or `init` could not write a template |
 | `4` | Preflight API unavailable |
 | `5` | Request or file failure ratio above `[resilience].max_failure_ratio`, or any degraded leaf when `[resilience].fail_on_any_error` is true |
@@ -274,8 +287,10 @@ uses this priority order.
 
 Unreadable or invalid input JSON, root `null`, draft faults, and verify-only
 missing/`null`/structure-mismatched `translated/` fail shared preflight with
-usage error `2` before inference. A file that passes preflight but then fails
-during processing still counts as a failed file (ratio may yield `5`).
+usage error `2` before inference. A corrupt, unsupported, or remote progress
+database also exits `2` and is not replaced with an empty database. A file
+that passes preflight but then fails during processing still counts as a
+failed file (ratio may yield `5`).
 
 **Warm cache + exit 5:** rejected replies are not cached. A rerun that only
 hits residual misses can exceed the failure ratio even if an earlier full
@@ -284,12 +299,15 @@ run exited `0`. Fix prompts/model or remeasure with `--no-cache`. See
 
 ## Locks and progress
 
-OS-level non-blocking locks on the target, cache dir (when cache enabled),
-and shared result root. Heartbeat JSON: `{cache_dir}/progress_state.json`
-(written even with `--no-cache`) for external monitors — report only, not
-the process exit authority. Stage-local resume indexes under
-`{result}/resume/` are also written during a stage (and on first SIGINT);
-they are applied only when `--continue` is passed.
+OS-level non-blocking locks cover the target, enabled cache directory, and
+every result root, including `result2target`. A second writer to the same
+work exits `7` before API calls or progress changes. SQLite's busy timeout
+handles short database contention; it does not replace the run lock.
+
+Heartbeat JSON: `{cache_dir}/progress_state.json` (written even with
+`--no-cache`) is a report for external monitors, not the process exit or
+resume authority. Accepted progress is described under
+[Progress database](pipeline.md#progress-database).
 
 Read `last_progress_at`, `progress.leaves_done`, and `activity` for work
 done. `updated_at` and `elapsed_sec` also move on

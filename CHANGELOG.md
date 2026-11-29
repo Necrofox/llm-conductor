@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Explicit `run --continue` resumes accepted leaves independently of the
+  LLM response cache, including with `--no-cache`. Progress is isolated by
+  file and stage; reuse requires matching profile/source fingerprints and
+  each leaf's full request key. Missing progress starts fresh (#4).
+- `[resume].save_interval` in `conductor.toml` controls progress commits
+  independently of cache auto-save (default 10; `0` commits only at stage
+  completion and graceful interruption). It counts new or changed accepts
+  and discarded prior candidates, not unchanged resume hits.
+- SQLite runtime validation in `check` and a bundled runtime in the frozen
+  Windows executable; no separate database tools or server are required.
+- An offline persistence benchmark for fresh and fully resumed runs,
+  including startup time, write counts, and OS write-transfer bytes.
+
+### Changed
+
+- Replace pilot JSON resume indexes with utility-managed
+  `{result}/progress.sqlite`. Persist changed leaves in short transactions
+  instead of repeatedly rewriting the accumulated index and stage tree.
+  Stage JSON files are outputs written at stage completion and graceful
+  interruption; editing them does not change accepted progress (#36).
+- Import valid pilot indexes transactionally on `--continue`, then retire
+  the JSON directory. Fresh runs retire pilot indexes without importing
+  them and preserve a consistent database snapshot before replacing existing
+  progress. Corrupt or unsupported databases fail clearly; recovery copies
+  and retired indexes have bounded retention, with automatic compaction.
+  The active database requires local storage.
+- Lock every result root for the whole run, including `result2target`.
+  Concurrent writers exit `7` before API calls or progress changes.
+
+### Fixed
+
+- Matching resume hits populate the enabled LLM cache with normal request
+  metadata and participate in cache auto-save while remaining non-API
+  `resume` usage. `--no-cache` and `[cache].enabled = false` prevent this.
+- Preserve unvisited accepted answers across repeated interruption and
+  discard stale, skipped, or rejected prior candidates. Graceful shutdown
+  flushes progress after traversal releases its locks; forced interruption
+  skips that final flush.
+- Retain accepted answers for retry after periodic progress-write failures
+  without degrading them. Failed commits roll back so later writes can
+  succeed; a failed final commit fails the file. Failed writes invalidate
+  any fixed bound on unsaved progress.
+- Detect conflicting file/stage identities before writing answers, and
+  prevent temporary-snapshot cleanup failures from masking interruption.
+- Refresh resume and cache mutation checks and reject stale mutation
+  anchors before they can silently skip coverage.
+
 ## [1.1.3] - 2026-11-17
 
 ### Added

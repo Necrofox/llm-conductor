@@ -277,6 +277,7 @@ class StubConfig:
         self.processing = DEFAULT_CONTENT_RULES
         self.value_deduplication_enabled = value_deduplication_enabled
         self.cache_auto_save_interval = 0
+        self.resume_save_interval = 0
         self.file_ops = None
         self.metrics = MetricsCollector()
         self.leaf_outcomes = LeafOutcomeRecorder()

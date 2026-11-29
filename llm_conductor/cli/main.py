@@ -57,6 +57,7 @@ from llm_conductor.constants import (
     VALID_RUN_STAGES,
 )
 from llm_conductor.core.io import FileOperations
+from llm_conductor.core.progress import probe_progress, sqlite_runtime_version
 from llm_conductor.core.shutdown import (
     _shutdown_manager,
     cleanup_on_exit,
@@ -65,6 +66,7 @@ from llm_conductor.core.shutdown import (
 from llm_conductor.exceptions import (
     ConfigValidationError,
     FileOperationError,
+    ProgressError,
     RunInterrupted,
     TargetError,
 )
@@ -162,9 +164,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         '--continue', dest='continue_stage', action='store_true',
-        help='Resume a partial stage from result/.../resume/ (explicit; no silent auto-resume). '
+        help='Resume accepted leaves from the progress database (explicit; no silent auto-resume). '
              'Reuse only leaves whose full cache_key still matches; fingerprint mismatch fails the file. '
-             'Session flag; allowed with a run manifest',
+             'A run without this flag replaces saved progress. Session flag; allowed with a run manifest',
     )
     run.add_argument(
         '--dry-run', action='store_true',
@@ -254,8 +256,15 @@ def _command_check(locations: ConfigLocations) -> int:
         print(f"Error: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
+    try:
+        sqlite_version = sqlite_runtime_version(FileOperations())
+    except ProgressError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_INTERNAL_ERROR
+
     print(f"OK: {locations.conductor_path}")
     print(f"OK: {locations.llm_path} (profile: {data.profile_name})")
+    print(f"OK: SQLite {sqlite_version}")
     if os.path.isfile(os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)):
         print(f"OK: {os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)}")
     return EXIT_SUCCESS
@@ -369,6 +378,11 @@ def _execute_run(config: Config, args: argparse.Namespace,
     options = RunOptions(stage=stage, strict=args.strict)
 
     if args.dry_run:
+        try:
+            probe_progress(layout.root, config.logger, config.file_ops)
+        except ProgressError as e:
+            config.logger.error(f"{e}. Nothing was processed.")
+            return EXIT_USAGE_ERROR
         layout.check_owner(target.path, config.file_ops, config.logger)
         validate_target_inputs(
             target, config.file_ops, config.logger, layout=layout, default_stage=stage,

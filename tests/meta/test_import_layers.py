@@ -60,3 +60,15 @@ def test_detector_catches_every_import_form(source):
 
 def test_similarly_named_modules_are_not_mistaken_for_the_root():
     assert FORBIDDEN_MODULE not in _imported_modules(ast.parse("from llm_conductor.schema import LLM_SCHEMA"))
+
+
+@pytest.mark.parametrize('relative', ['core/resume.py', 'core/legacy_resume.py', 'l10n/processor.py'])
+def test_progress_consumers_do_not_import_the_sqlite_backend(relative):
+    """Sessions and leaf processing depend on storage records and the protocol."""
+    tree = ast.parse((SRC / relative).read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.progress' not in _imported_modules(tree)
+
+
+def test_legacy_codec_does_not_depend_on_the_resume_session():
+    tree = ast.parse((SRC / 'core/legacy_resume.py').read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.resume' not in _imported_modules(tree)

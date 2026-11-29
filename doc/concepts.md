@@ -68,6 +68,14 @@ in the preview. It enters the cache key only as the value substituted for
 `{RESOURCE_KEY}` in the user prompt. See [configuration.md](configuration.md)
 and [prompts.md](prompts.md).
 
+## Continuing an interrupted run
+
+Accepted leaves are stored in `{result}/progress.sqlite`, one database per
+result root. `run --continue` reuses a leaf only when its full request key
+still matches. A run without `--continue` replaces saved progress for each
+file and stage it enters. `translated/` and `redacted/` are views of
+committed rows. See [cli.md](cli.md).
+
 ## Two ways to run
 
 Configs (`conductor.toml`, `llm.toml`) resolve next to the **program**, not

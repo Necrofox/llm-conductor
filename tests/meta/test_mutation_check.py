@@ -16,6 +16,15 @@ def runner():
     return module
 
 
+def test_all_mutation_anchors_match_exactly_once(runner):
+    invalid = [
+        (name, relative, (runner.REPO / relative).read_text(encoding='utf-8').count(old))
+        for name, relative, old, *_ in runner.MUTANTS
+        if (runner.REPO / relative).read_text(encoding='utf-8').count(old) != 1
+    ]
+    assert invalid == []
+
+
 @pytest.mark.parametrize(("test_source", "expected"), [
     ("import subject\ndef test_value():\n    assert subject.VALUE == 1\n", "KILLED"),
     ("import subject\ndef test_value():\n    assert subject.VALUE > 0\n", "SURVIVED"),

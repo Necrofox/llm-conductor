@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import json
 import os
 import threading
 import time
@@ -6,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 from llm_conductor.constants import (
     DEFAULT_CONTENT_IDENTITY,
-    DEFAULT_RESUME_FLUSH_INTERVAL,
     FAILURE_KIND_REJECTED,
     GLOSSARY_MARKER,
     HEARTBEAT_ACTIVITY_PROCESSING,
@@ -20,6 +20,10 @@ from llm_conductor.constants import (
     ORIGINAL_TEXT_BLOCK_NOTE,
     ORIGINAL_TEXT_BLOCK_TEMPLATE,
     ORIGINAL_TEXT_MARKER,
+    PROGRESS_ORIGIN_CACHE,
+    PROGRESS_ORIGIN_DEDUP,
+    PROGRESS_ORIGIN_MODEL,
+    PROGRESS_ORIGIN_RESUME,
     REJECTED_REPLIES_SUBDIR,
     REJECTED_REPLY_FILENAME_UNSAFE,
     REJECTED_REPLY_LABEL_MAX_BYTES,
@@ -49,7 +53,7 @@ from llm_conductor.core.leaf_report import (
 from llm_conductor.core.resume import (
     StageResumeSession,
     build_run_fingerprint,
-    load_resume_index,
+    run_component_fingerprints,
     source_fingerprint,
 )
 from llm_conductor.core.shutdown import is_shutdown_requested
@@ -76,6 +80,7 @@ if TYPE_CHECKING:
     from llm_conductor.interfaces import (
         HeartbeatProgressProtocol,
         ProcessorConfigProtocol,
+        ProgressStorageProtocol,
     )
 
 
@@ -184,12 +189,16 @@ class RecursiveProcessor:
         self._stats_lock = threading.Lock()
 
     def _note_resume_accepted(
-        self, leaf_path: str, cache_key: Optional[str], value: str,
+        self, leaf_path: str, cache_key: Optional[str], accepted: str, *,
+        origin: str, source_text: str, fingerprints: Optional[dict] = None,
     ) -> None:
         """Record an accepted leaf in the stage-resume journal when active."""
         if self._resume is None or cache_key is None:
             return
-        self._resume.note_accepted(leaf_path, cache_key, value)
+        self._resume.note_accepted(
+            leaf_path, cache_key, accepted, origin=origin, input_text=source_text,
+            fingerprints=fingerprints,
+        )
     
     def build_dedup_index(self, data: Any):
         """
@@ -649,7 +658,10 @@ class RecursiveProcessor:
                         source_value=value,
                     )
                     self._maybe_auto_save(operation_type)
-                self._note_resume_accepted(leaf_path, cache_key, resumed)
+                self._note_resume_accepted(
+                    leaf_path, cache_key, resumed, origin=PROGRESS_ORIGIN_RESUME,
+                    source_text=value, fingerprints=fingerprints,
+                )
                 return resumed
 
         if self.cache_enabled and cache_manager is not None and cache_key is not None:
@@ -693,7 +705,10 @@ class RecursiveProcessor:
                     self.config.usage_ledger.record_non_api(
                         operation_type, USAGE_NON_API_CACHE_HIT
                     )
-                    self._note_resume_accepted(leaf_path, cache_key, sanitized_result)
+                    self._note_resume_accepted(
+                        leaf_path, cache_key, sanitized_result, origin=PROGRESS_ORIGIN_CACHE,
+                        source_text=value, fingerprints=fingerprints,
+                    )
                     return sanitized_result
             elif self.config.is_debug_mode:
                 # Explains the miss only; the full key has already decided it.
@@ -721,7 +736,10 @@ class RecursiveProcessor:
                 self.config.usage_ledger.record_non_api(
                     operation_type, USAGE_NON_API_DEDUP
                 )
-                self._note_resume_accepted(leaf_path, cache_key, translated)
+                self._note_resume_accepted(
+                    leaf_path, cache_key, translated, origin=PROGRESS_ORIGIN_DEDUP,
+                    source_text=value, fingerprints=fingerprints,
+                )
                 return translated
 
 
@@ -843,7 +861,10 @@ class RecursiveProcessor:
                 return value
 
             outcomes.record(leaf_path, operation_type, make_ok(value, unmasked_result))
-            self._note_resume_accepted(leaf_path, cache_key, unmasked_result)
+            self._note_resume_accepted(
+                leaf_path, cache_key, unmasked_result, origin=PROGRESS_ORIGIN_MODEL,
+                source_text=value, fingerprints=fingerprints,
+            )
             return unmasked_result
 
         except Exception as e:  # noqa: BLE001 - leaf degrades to the original value (§4.3)
@@ -1341,6 +1362,69 @@ class RecursiveProcessor:
         with self._stats_lock:
             return self.stats.copy()
 
+def _open_resume_session(
+    *,
+    config: 'ProcessorConfigProtocol',
+    stage_name: str,
+    operation: str,
+    input_data: Any,
+    original_data: Any,
+    runtime_config: dict,
+    mode: str,
+    output_path: str,
+    progress: 'ProgressStorageProtocol',
+    relative_path: str,
+    continue_stage: bool,
+) -> StageResumeSession:
+    """
+    Build the stage-resume journal; hard-fail ``--continue`` on fingerprint mismatch.
+
+    Raises:
+        FileOperationError: Fingerprint or operation mismatch on continue.
+        ProgressError: Replacing an existing stage could not be snapshotted.
+    """
+    rules = runtime_config.get('processing', config.processing)
+    content_identity = getattr(rules, 'identity', DEFAULT_CONTENT_IDENTITY)
+    allowed_scripts = runtime_config.get(
+        'allowed_scripts', config.validation.allowed_scripts,
+    )
+    sampling_identity = build_sampling_identity(runtime_config)
+    # Fingerprint the English source so a changed original invalidates continue.
+    fingerprint_source = original_data if original_data is not None else input_data
+    source_digest = source_fingerprint(fingerprint_source)
+    fingerprint_kwargs = {
+        'operation_type': operation,
+        'model': runtime_config['model'],
+        'system_prompt': runtime_config['system_prompt'],
+        'prompt_template': runtime_config['prompt'],
+        'mode': mode,
+        'sampling_identity': sampling_identity,
+        'api_url': runtime_config.get('api_url', ''),
+        'allowed_scripts': tuple(allowed_scripts),
+        'content_identity': tuple(content_identity),
+        'source_digest': source_digest,
+    }
+    run_fp = build_run_fingerprint(**fingerprint_kwargs)
+    components = run_component_fingerprints(**fingerprint_kwargs)
+
+    return StageResumeSession(
+        store=progress,
+        source=input_data,
+        stage=stage_name,
+        operation=operation,
+        relative_path=relative_path,
+        run_fingerprint=run_fp,
+        source_digest=source_digest,
+        components_json=json.dumps(components, sort_keys=True, ensure_ascii=False),
+        stage_path=output_path,
+        file_ops=config.file_ops,
+        logger=config.logger,
+        continue_mode=continue_stage,
+        save_interval=config.resume_save_interval,
+    )
+
+
+
 def process_stage_recursive(
     output_path: str,
     stage_name: str,
@@ -1360,7 +1444,7 @@ def process_stage_recursive(
     verification_preliminary: bool = False,
     heartbeat: Optional['HeartbeatProgressProtocol'] = None,
     continue_stage: bool = False,
-    resume_index_path: str = '',
+    progress: Optional['ProgressStorageProtocol'] = None,
     relative_path: str = '',
 ) -> Any:
     """
@@ -1382,9 +1466,9 @@ def process_stage_recursive(
         preview: Path filter, limit, and JSONL sink for this stage. Emission only.
         verification_preliminary: Mark this stage's offline verification requests.
         heartbeat: Optional progress writer for begin_stage / note_leaf.
-        continue_stage: When True, reuse matching leaves from the resume index.
-        resume_index_path: Path of the resume index JSON (created if needed).
-        relative_path: Portable file identity for the resume index header.
+        continue_stage: When True, reuse matching leaves from the progress database.
+        progress: Open progress store for this result root. None skips resume.
+        relative_path: Portable file identity for the progress rows.
 
     Returns:
         The processed tree, with the structure of input_data.
@@ -1394,7 +1478,7 @@ def process_stage_recursive(
     config.logger.info(f"Starting {stage_name} stage (recursive mode)...")
 
     resume_session: Optional[StageResumeSession] = None
-    if not preview_only and output_path and resume_index_path:
+    if not preview_only and output_path and progress is not None:
         resume_session = _open_resume_session(
             config=config,
             stage_name=stage_name,
@@ -1404,7 +1488,7 @@ def process_stage_recursive(
             runtime_config=runtime_config,
             mode=current_mode,
             output_path=output_path,
-            resume_index_path=resume_index_path,
+            progress=progress,
             relative_path=relative_path or os.path.basename(output_path),
             continue_stage=continue_stage,
         )
@@ -1449,11 +1533,8 @@ def process_stage_recursive(
             return result_data
 
         if resume_session is not None:
-            # One durable write for stage + index (traverse result, not overlay).
-            if resume_session.flush(stage_tree=result_data):
-                config.logger.info(f"Saved {stage_name} results to {output_path}")
-            else:
-                config.logger.error(f"Failed to save {stage_name} results / resume index")
+            resume_session.flush(stage_tree=result_data)
+            config.logger.info(f"Saved {stage_name} results to {output_path}")
         elif safe_write_file(output_path, result_data, f"{stage_name} output", config.file_ops, config.logger):
             config.logger.info(f"Saved {stage_name} results to {output_path}")
         else:
@@ -1488,86 +1569,6 @@ def process_stage_recursive(
         raise
 
 
-def _open_resume_session(
-    *,
-    config: 'ProcessorConfigProtocol',
-    stage_name: str,
-    operation: str,
-    input_data: Any,
-    original_data: Any,
-    runtime_config: dict,
-    mode: str,
-    output_path: str,
-    resume_index_path: str,
-    relative_path: str,
-    continue_stage: bool,
-) -> StageResumeSession:
-    """
-    Build the stage-resume journal; hard-fail ``--continue`` on fingerprint mismatch.
-
-    Raises:
-        FileOperationError: Corrupt index or fingerprint / stage mismatch on continue.
-    """
-    rules = runtime_config.get('processing', config.processing)
-    content_identity = getattr(rules, 'identity', DEFAULT_CONTENT_IDENTITY)
-    allowed_scripts = runtime_config.get(
-        'allowed_scripts', config.validation.allowed_scripts,
-    )
-    sampling_identity = build_sampling_identity(runtime_config)
-    # Fingerprint the English source so a changed original invalidates continue.
-    fingerprint_source = original_data if original_data is not None else input_data
-    run_fp = build_run_fingerprint(
-        operation_type=operation,
-        model=runtime_config['model'],
-        system_prompt=runtime_config['system_prompt'],
-        prompt_template=runtime_config['prompt'],
-        mode=mode,
-        sampling_identity=sampling_identity,
-        api_url=runtime_config.get('api_url', ''),
-        allowed_scripts=tuple(allowed_scripts),
-        content_identity=tuple(content_identity),
-        source_digest=source_fingerprint(fingerprint_source),
-    )
-
-    prior = None
-    if continue_stage:
-        prior = load_resume_index(resume_index_path, config.file_ops, config.logger)
-        if prior is None:
-            config.logger.warning(
-                f"--continue: no resume index at {resume_index_path}; starting stage fresh"
-            )
-        else:
-            if prior.stage != stage_name:
-                raise FileOperationError(
-                    f"--continue: resume index stage is {prior.stage!r}, "
-                    f"current stage is {stage_name!r}; delete the index or match stages"
-                )
-            if prior.run_fingerprint != run_fp:
-                raise FileOperationError(
-                    f"--continue: resume index fingerprint does not match the current "
-                    f"profile/source for {relative_path} (prompt, model, sampling, "
-                    f"content rules, or source changed). Re-run without --continue "
-                    f"or restore the previous profile."
-                )
-            config.logger.info(
-                f"--continue: reusing {len(prior.leaves)} accepted leaf(ves) "
-                f"from {resume_index_path}"
-            )
-
-    return StageResumeSession(
-        source=input_data,
-        stage=stage_name,
-        operation=operation,
-        relative_path=relative_path,
-        run_fingerprint=run_fp,
-        stage_path=output_path,
-        index_path=resume_index_path,
-        file_ops=config.file_ops,
-        logger=config.logger,
-        continue_mode=continue_stage,
-        prior=prior,
-        flush_interval=DEFAULT_RESUME_FLUSH_INTERVAL,
-    )
 
 def _print_recursive_statistics(
     stage_name: str,

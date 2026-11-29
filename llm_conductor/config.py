@@ -498,6 +498,23 @@ class LimitsConfig:
 
 
 @dataclass(frozen=True)
+class ResumeConfig:
+    """Accepted-progress commit cadence ([resume] of conductor.toml)."""
+
+    save_interval: int
+
+    def validate(self) -> None:
+        """
+        Raises:
+            ConfigValidationError: If save_interval is negative.
+        """
+        if self.save_interval < 0:
+            raise ConfigValidationError(
+                f"resume.save_interval must be non-negative, got {self.save_interval}"
+            )
+
+
+@dataclass(frozen=True)
 class HeartbeatConfig:
     """Progress-state rewrite cadence ([heartbeat] of conductor.toml)."""
 
@@ -604,6 +621,7 @@ class ConfigData:
     preflight: PreflightConfig
     limits: LimitsConfig
     heartbeat: HeartbeatConfig
+    resume: ResumeConfig
     resilience: ResilienceConfig
     validation: ValidationConfig
     processing: ContentRules
@@ -680,6 +698,7 @@ class ConfigData:
             preflight=PreflightConfig(**llm["preflight"]),
             limits=LimitsConfig(**conductor["limits"]),
             heartbeat=HeartbeatConfig(**conductor["heartbeat"]),
+            resume=ResumeConfig(**conductor["resume"]),
             resilience=ResilienceConfig(**conductor["resilience"]),
             processing=ContentRules(**llm["processing"]),
             validation=ValidationConfig(
@@ -732,6 +751,7 @@ class ConfigData:
         self.preflight.validate()
         self.limits.validate()
         self.heartbeat.validate()
+        self.resume.validate()
         self.resilience.validate()
         self.validation.validate()
 
@@ -1197,6 +1217,11 @@ class Config:
     def cache_auto_save_interval(self) -> int:
         """Delegates to ConfigData."""
         return self.data.cache_auto_save_interval
+
+    @property
+    def resume_save_interval(self) -> int:
+        """Delegates to ConfigData.resume. How often accepted progress is committed."""
+        return self.data.resume.save_interval
 
     @property
     def cache_dir(self) -> str:

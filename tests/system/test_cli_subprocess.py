@@ -94,6 +94,7 @@ def test_check_accepts_fresh_templates(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "OK:" in result.stdout
+    assert "SQLite" in result.stdout
 
 
 def test_check_reports_a_misspelled_key(tmp_path):

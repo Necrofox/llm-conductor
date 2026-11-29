@@ -335,7 +335,7 @@ EXIT_CONFIG_ERROR = 3           # missing or invalid conductor.toml / llm.toml
 EXIT_API_UNAVAILABLE = 4        # preflight check of an endpoint failed
 EXIT_FAILURE_RATIO_EXCEEDED = 5 # share of failed requests or failed files above the threshold
 EXIT_CONSECUTIVE_FAILURES = 6   # run aborted by the consecutive-failure circuit breaker
-EXIT_TARGET_LOCKED = 7          # target, cache or shared result root locked by another run
+EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another run
 EXIT_INTERRUPTED = 130          # stopped by a signal (128 + SIGINT); the results are incomplete
 
 # When one run hits several problems, the first code of this tuple that
@@ -402,11 +402,36 @@ RUN_MANIFEST_TARGET_KEYS = frozenset({
 RESULT_DIR_NAME = 'result'
 # Per-leaf stage status sidecars live under <result_root>/leaves/<relative>.json
 LEAVES_DIR_NAME = 'leaves'
-# Stage-local resume index: sibling of leaves/, not the LLM cache.
+# Pilot JSON indexes under this directory are migrated once into the progress database.
 RESUME_DIR_NAME = 'resume'
+RESUME_RETIRED_DIR_NAME = 'resume.retired'
+# Newest retired pilot directories kept after a successful move. Older ones are removed.
+RESUME_RETIRED_KEEP = 3
 RESUME_SCHEMA_VERSION = 1
-# Rewrite partial stage + resume index every N newly accepted leaves (also on SIGINT).
-DEFAULT_RESUME_FLUSH_INTERVAL = 10
+# Accepted progress for one result root. Authoritative for --continue.
+PROGRESS_DB_FILENAME = 'progress.sqlite'
+PROGRESS_SNAPSHOT_FILENAME = 'progress.sqlite.previous'
+PROGRESS_CORRUPT_PREFIX = 'progress.sqlite.corrupt-'
+# Newest corrupt-database copies kept. The live database is never deleted here.
+PROGRESS_CORRUPT_KEEP = 3
+PROGRESS_SCHEMA_VERSION = 1
+PROGRESS_BUSY_TIMEOUT_MS = 5000
+# VACUUM once after a run only when both thresholds hold. A failed VACUUM
+# leaves accepted rows in place.
+PROGRESS_VACUUM_MIN_FREELIST = 1000
+PROGRESS_VACUUM_FREELIST_RATIO = 4
+# Commit after this many new or changed accepts, or discards of priors that
+# were skipped, rejected, or no longer match ([resume].save_interval).
+# 0 commits only at stage end and on graceful interruption. Unchanged resume
+# hits are not counted. This is not a bound on loss after a failed write.
+DEFAULT_RESUME_SAVE_INTERVAL = 10
+# How an accepted leaf was obtained.
+PROGRESS_ORIGIN_MODEL = 'model'
+PROGRESS_ORIGIN_CACHE = 'cache'
+PROGRESS_ORIGIN_DEDUP = 'dedup'
+PROGRESS_ORIGIN_RESUME = 'resume'
+PROGRESS_ORIGIN_LEGACY = 'legacy'
+PROGRESS_META_LEGACY_MIGRATED = 'legacy_migrated'
 RUN_REPORT_FILENAME = 'run_report.json'
 USAGE_REPORT_FILENAME = 'usage.json'
 LEAF_REPORT_SCHEMA_VERSION = 2
@@ -485,8 +510,8 @@ DEFAULT_CONTEXT_RULES = (
 LOG_FILE_PREFIX = 'conductor'
 LOG_TIMESTAMP_FORMAT = '%Y%m%d_%H%M%S'
 
-# OS-level locks. The cache directory and the shared result/<target name>/
-# root are locked through this file inside them; a target is locked on the
+# OS-level locks. The cache directory and every result root are locked
+# through this file inside them; a target is locked on the
 # file itself. On Windows the locked byte lies far beyond the end of any
 # realistic input file, so locking it never blocks reading the content
 # (Windows byte-range locks are mandatory). The offset stays below 2 GiB to

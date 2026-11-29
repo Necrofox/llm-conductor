@@ -52,6 +52,7 @@ from llm_conductor.constants import (
     DEFAULT_PROFILE_DESCRIPTION,
     DEFAULT_PROFILE_NAME,
     DEFAULT_REQUIRED_CONTENT_PATTERN,
+    DEFAULT_RESUME_SAVE_INTERVAL,
     DEFAULT_STOP_SEQUENCES,
     DEFAULT_TRANSLATION_API_TIMEOUT,
     DEFAULT_TRANSLATION_API_TYPE,
@@ -718,6 +719,16 @@ CONDUCTOR_SCHEMA = FileSchema(
         Section(("dedup",), "Reuse of replies for identical strings within one run.", (
             Setting("enabled", ValueKind.BOOLEAN, DEFAULT_DEDUP_ENABLED,
                     "Translate identical requests once per run."),
+        )),
+        Section(("resume",), "Accepted-progress database used by --continue.", (
+            Setting(
+                "save_interval", ValueKind.INTEGER, DEFAULT_RESUME_SAVE_INTERVAL,
+                "Commit after this many new or changed accepted leaves, or discards "
+                "of priors that were skipped, rejected, or no longer match "
+                "(>= 0; 0 = only at stage end and on graceful interruption). "
+                "Unchanged resume hits are not counted. A failed write does not "
+                "promise a maximum number of unsaved leaves.",
+            ),
         )),
         Section(("heartbeat",), "Progress snapshot for external monitors (progress_state.json).", (
             Setting("interval", ValueKind.INTEGER, DEFAULT_HEARTBEAT_INTERVAL,

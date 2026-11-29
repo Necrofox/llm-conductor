@@ -10,7 +10,17 @@ import os
 from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.draft_validate import compare_json_structure
@@ -34,6 +44,7 @@ from llm_conductor.constants import (
     EXIT_INTERRUPTED,
     EXIT_SUCCESS,
     EXIT_TARGET_LOCKED,
+    EXIT_USAGE_ERROR,
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
     HEARTBEAT_STATUS_COMPLETED,
@@ -57,16 +68,19 @@ from llm_conductor.core.cache import format_sampling_omission
 from llm_conductor.core.io import safe_read_file, safe_write_file
 from llm_conductor.core.leaf_report import legacy_sidecar_v1_reason
 from llm_conductor.core.locking import FileLock
+from llm_conductor.core.progress import ProgressStore
 from llm_conductor.exceptions import (
     ConfigValidationError,
     FileOperationError,
     LockUnavailableError,
+    ProgressError,
     RunInterrupted,
 )
 from llm_conductor.interfaces import (
     APIConfigProtocol,
     ConfigProtocol,
     HeartbeatProgressProtocol,
+    ProgressStorageProtocol,
     RuntimeConfigFactoryProtocol,
 )
 from llm_conductor.l10n.preview import PreviewSelection
@@ -153,7 +167,8 @@ class FilePipeline:
                  preview_prompts: bool = False,
                  preview_only: bool = False,
                  preview: Optional[PreviewSelection] = None,
-                 continue_stage: bool = False):
+                 continue_stage: bool = False,
+                 progress: Optional[ProgressStorageProtocol] = None):
         """
         Args:
             config: Configuration of the run (logger, caches, resilience).
@@ -162,7 +177,8 @@ class FilePipeline:
             preview_prompts: Print the effective user prompt of each shown leaf.
             preview_only: Print prompts and skip the model, the cache and result writes.
             preview: Shared path filter, limit, and JSONL sink. Emission only.
-            continue_stage: Reuse matching leaves from the stage-local resume index.
+            continue_stage: Reuse matching leaves from the progress database.
+            progress: Open progress store. None when the stage must not touch it.
         """
         self._config = config
         self._layout = layout
@@ -171,6 +187,7 @@ class FilePipeline:
         self._preview_only = preview_only
         self._preview = preview
         self._continue_stage = continue_stage
+        self._progress = progress
 
     def process(self, entry: TargetEntry, options: RunOptions,
                 glossary: Dict[str, str],
@@ -191,6 +208,8 @@ class FilePipeline:
         logger = self._config.logger
         try:
             return self._process(entry, options, glossary, runtime_configs, context_rules)
+        except ProgressError:
+            raise
         except (FileOperationError, OSError) as e:
             logger.error(f"{entry.relative_path}: {e}")
             return FileOutcome(entry, FileStatus.FAILED)
@@ -263,9 +282,6 @@ class FilePipeline:
                    verification_preliminary: bool = False) -> Any:
         """Run one stage over the tree and write its stage result."""
         output_path = "" if self._preview_only else self._layout.prepare(stage, entry)
-        resume_path = (
-            "" if self._preview_only else self._layout.prepare_resume(stage, entry)
-        )
         return process_stage_recursive(
             output_path,
             stage,
@@ -284,7 +300,7 @@ class FilePipeline:
             verification_preliminary=verification_preliminary,
             heartbeat=self._heartbeat,
             continue_stage=self._continue_stage,
-            resume_index_path=resume_path,
+            progress=None if self._preview_only else self._progress,
             relative_path=entry.relative_path,
         )
 
@@ -426,7 +442,7 @@ class TargetRunner:
             glossaries: Glossary sources keyed by absolute path (``None`` → empty).
             default_options: Fallback stage/strict when an entry has no overrides
                 (lone JSON path); unused when every entry carries its own settings.
-            continue_stage: Reuse matching leaves from the stage-local resume index.
+            continue_stage: Reuse matching leaves from the progress database.
         """
         self._config = config
         self._target = target
@@ -441,6 +457,8 @@ class TargetRunner:
         self._preview = preview
         self._continue_stage = continue_stage
         self._sampling_omission_logged: set[Tuple[str, str]] = set()
+        self._progress_kept = False
+        self._partial_file_outcomes: List[FileOutcome] = []
 
     def _write_preview(self) -> bool:
         """Write the preview JSONL when one was requested."""
@@ -510,6 +528,14 @@ class TargetRunner:
             except ConfigValidationError as e:
                 self._config.logger.error(f"Runtime configuration is invalid: {e}")
                 status.record(EXIT_CONFIG_ERROR, str(e))
+            except ProgressError as e:
+                if self._progress_kept:
+                    self._config.logger.error(
+                        f"{e}. Accepted progress already committed in this run was kept."
+                    )
+                else:
+                    self._config.logger.error(f"{e}. Nothing was processed.")
+                status.record(EXIT_USAGE_ERROR, str(e))
 
             if not self._write_preview():
                 status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
@@ -604,9 +630,7 @@ class TargetRunner:
 
     def _acquire_locks(self, locks: ExitStack) -> None:
         """
-        Lock the target, then the cache directory (when the disk cache is
-        used), then the shared result root (when results are under
-        result/<target name>/).
+        Lock the target, enabled cache, and result root for the whole run.
 
         Raises:
             LockUnavailableError: If a lock is held by another run.
@@ -614,9 +638,8 @@ class TargetRunner:
         locks.enter_context(FileLock(self._target.path))
         if self._config.cache_enabled:
             locks.enter_context(FileLock(os.path.join(self._config.cache_dir, CACHE_LOCK_FILENAME), create=True))
-        if self._layout.shared_by_name:
-            locks.enter_context(FileLock(
-                os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))
+        locks.enter_context(FileLock(
+            os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))
 
     def _execute(self, status: ExitStatus, heartbeat: HeartbeatWriter) -> None:
         """
@@ -656,13 +679,31 @@ class TargetRunner:
         self._config.cache_manager.load(OPERATION_TRANSLATION)
         self._config.cache_manager.load(OPERATION_VERIFICATION)
 
-        outcomes = self._process_files(status, heartbeat)
+        progress = ProgressStore.open(
+            self._layout.root, config.file_ops, config.logger,
+            continue_mode=self._continue_stage,
+        )
+        outcomes: List[FileOutcome] = []
+        progress_error: Optional[ProgressError] = None
+        try:
+            try:
+                outcomes = self._process_files(status, heartbeat, progress)
+                progress.maybe_vacuum()
+            except ProgressError as exc:
+                progress_error = exc
+                outcomes = list(self._partial_file_outcomes)
+                self._progress_kept = progress.commit_count > 0
+        finally:
+            progress.close()
 
-        for operation_type in self._union_operations():
-            self._config.cache_manager.save(operation_type)
-        self._config.logger.info("Cache saved.")
+        if progress_error is None or self._progress_kept:
+            for operation_type in self._union_operations():
+                self._config.cache_manager.save(operation_type)
+            self._config.logger.info("Cache saved.")
+            self._report(outcomes, status)
 
-        self._report(outcomes, status)
+        if progress_error is not None:
+            raise progress_error
 
     def _runtime_configs_for(self, entry: TargetEntry, options: RunOptions) -> Dict[str, dict]:
         """
@@ -737,7 +778,8 @@ class TargetRunner:
         return True
 
     def _process_files(self, status: ExitStatus,
-                       heartbeat: HeartbeatWriter) -> List[FileOutcome]:
+                       heartbeat: HeartbeatWriter,
+                       progress: ProgressStorageProtocol) -> List[FileOutcome]:
         """
         Process the files in order; the circuit breaker stops the rest.
 
@@ -750,10 +792,23 @@ class TargetRunner:
             preview_only=self._preview_only,
             preview=self._preview,
             continue_stage=self._continue_stage,
+            progress=progress,
         )
         entries = self._target.entries
         outcomes: List[FileOutcome] = []
 
+        try:
+            return self._process_file_entries(
+                status, heartbeat, pipeline, entries, outcomes,
+            )
+        except ProgressError:
+            self._partial_file_outcomes = list(outcomes)
+            raise
+
+    def _process_file_entries(self, status: ExitStatus, heartbeat: HeartbeatWriter,
+                              pipeline: FilePipeline, entries: Sequence,
+                              outcomes: List[FileOutcome]) -> List[FileOutcome]:
+        """Walk entries until the circuit breaker stops the rest."""
         for index, entry in enumerate(entries, 1):
             options = self._options_for(entry)
             glossary = self._glossary_for(entry)

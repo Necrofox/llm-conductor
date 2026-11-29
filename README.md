@@ -20,6 +20,7 @@ working example (often English→another language), not a product limit.
 - Key-context hints from `context.toml` (the `init` catalog covers `_male` / `_female` / `_plural` / …)
 - Glossary injection, formatting-tag masking, disk cache + in-run dedup
 - Reply validation, consecutive-failure breaker, OS locks, progress heartbeat
+- Explicit `--continue` from a per-result progress database; a run without it replaces that checkpoint
 - Independent transports for translation vs verification
 
 ## Quick start
@@ -137,7 +138,6 @@ Fix prompts/model or remeasure with `--no-cache`
 
 - Richer input formats (e.g. subtitle adapters)
 - Optional in-stage parallelism with single-flight on the full cache key
-- Stage-local resume orthogonal to the LLM cache (`--continue` MVP / pilot)
 
 ## License
 

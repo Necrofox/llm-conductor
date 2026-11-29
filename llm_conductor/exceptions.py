@@ -58,6 +58,10 @@ class TargetError(ConductorError):
     """The run target, its manifest or the glossary cannot be used; nothing was processed."""
 
 
+class ProgressError(ConductorError):
+    """The progress database is unusable, remote, or cannot be replaced safely."""
+
+
 class LockUnavailableError(ConductorError):
     """A file is exclusively locked by another run."""
 
