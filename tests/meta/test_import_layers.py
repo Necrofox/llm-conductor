@@ -72,3 +72,21 @@ def test_progress_consumers_do_not_import_the_sqlite_backend(relative):
 def test_legacy_codec_does_not_depend_on_the_resume_session():
     tree = ast.parse((SRC / 'core/legacy_resume.py').read_text(encoding='utf-8'))
     assert 'llm_conductor.core.resume' not in _imported_modules(tree)
+
+
+def test_progress_store_does_not_import_the_review_package():
+    """SQLite storage depends on persist DTOs, not the review interchange."""
+    tree = ast.parse((SRC / 'core/progress.py').read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.review' not in _imported_modules(tree)
+
+
+@pytest.mark.parametrize("relative", ["core/review.py", "core/paths.py"])
+def test_review_domain_helpers_do_not_depend_on_cli(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert not any(module.startswith("llm_conductor.cli") for module in _imported_modules(tree))
+
+
+@pytest.mark.parametrize("relative", ["cli/review.py", "cli/dry_run.py"])
+def test_command_options_do_not_require_the_processing_runner(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert "llm_conductor.cli.runner" not in _imported_modules(tree)

@@ -14,7 +14,36 @@ import os
 from typing import Iterable, Optional
 
 from llm_conductor.constants import MANIFEST_DRIVE_PATTERN
+from llm_conductor.core.paths import host_relative_path, portable_relative_path
 from llm_conductor.exceptions import TargetError
+
+__all__ = [
+    "host_relative_path",
+    "is_inside",
+    "manifest_relative_identity",
+    "portable_relative_path",
+    "resolve_under_base",
+    "validate_package_path",
+    "validate_preview_output",
+]
+
+
+def _reject_reserved_output(output_path: str, *, flag: str,
+                            input_paths: Iterable[str], reserved_dirs: Iterable[str]) -> None:
+    """Reject a destination that aliases an input or sits in a reserved directory."""
+    output_key = os.path.normcase(os.path.realpath(output_path))
+    for path in input_paths:
+        aliases_input = output_key == os.path.normcase(os.path.realpath(path))
+        if not aliases_input:
+            try:
+                aliases_input = os.path.samefile(output_path, path)
+            except OSError:
+                pass  # Nonexistent destinations are compared by their resolved paths.
+        if aliases_input:
+            raise TargetError(f"{flag} must not overwrite an input or configuration file: {path}")
+    for directory in reserved_dirs:
+        if is_inside(output_key, os.path.realpath(directory)):
+            raise TargetError(f"{flag} must stay outside the reserved directory {directory}")
 
 
 def validate_preview_output(output_path: Optional[str], *,
@@ -31,58 +60,28 @@ def validate_preview_output(output_path: Optional[str], *,
     """
     if output_path is None:
         return
-    output_key = os.path.normcase(os.path.realpath(output_path))
-    for path in input_paths:
-        aliases_input = output_key == os.path.normcase(os.path.realpath(path))
-        if not aliases_input:
-            try:
-                aliases_input = os.path.samefile(output_path, path)
-            except OSError:
-                pass  # Nonexistent destinations are compared by their resolved paths.
-        if aliases_input:
-            raise TargetError(f"--preview-output must not overwrite an input or configuration file: {path}")
-    for directory in reserved_dirs:
-        if is_inside(output_key, os.path.realpath(directory)):
-            raise TargetError(f"--preview-output must stay outside the reserved directory {directory}")
+    _reject_reserved_output(
+        output_path, flag='--preview-output',
+        input_paths=input_paths, reserved_dirs=reserved_dirs,
+    )
 
 
-def portable_relative_path(path: str) -> str:
-    """
-    Normalize a target-relative path to POSIX separators.
-
-    Used as the stable file identity in ``run_report.json``, leaves
-    sidecars, and heartbeat snapshots so the same nested manifest input
-    serializes identically on Windows and POSIX. Accepts older native
-    separator forms (``\\\\``) so consumers can migrate without dropping
-    records.
-    """
-    return path.replace('\\', '/')
-
-
-def host_relative_path(portable: str) -> str:
-    """
-    Convert a portable relative path to a host-OS relative path.
+def validate_package_path(package_path: str, *,
+                          input_paths: Iterable[str], reserved_dirs: Iterable[str]) -> None:
+    """Reject a review package that could overwrite an input or a result.
 
     Args:
-        portable: Target-relative path with ``/`` (or legacy ``\\\\``) separators.
-
-    Returns:
-        Path suitable for ``os.path.join`` on the current platform.
+        package_path: JSON package destination or source.
+        input_paths: Original, draft, manifest, and loaded configuration files.
+        reserved_dirs: Result, cache, and log directories of this work.
 
     Raises:
-        ValueError: If the path is empty, rooted, contains a drive prefix,
-            or contains ``.`` or ``..`` components.
+        TargetError: If the package aliases an input or lies in a reserved directory.
     """
-    normalized = portable_relative_path(portable)
-    parts = [part for part in normalized.split('/') if part]
-    if (not parts or normalized.startswith('/') or any(
-            part in (os.curdir, os.pardir)
-            or os.path.splitdrive(part)[0]
-            or MANIFEST_DRIVE_PATTERN.match(part)
-            for part in parts)):
-        raise ValueError(
-            "Expected a non-empty relative file path without roots, drive prefixes or dot components")
-    return os.path.join(*parts)
+    _reject_reserved_output(
+        package_path, flag='--package',
+        input_paths=input_paths, reserved_dirs=reserved_dirs,
+    )
 
 
 def manifest_relative_identity(absolute_path: str, base_dir: str) -> str:

@@ -857,7 +857,7 @@ class CacheManager:
         enhanced_prompt, mode, value, sampling_identity, api_url,
         sorted_allowed_scripts, content_identity]``.
         ``enhanced_prompt`` is the already assembled prompt (linguistic hints
-        and glossary included — see RecursiveProcessor._build_enhanced_prompt)
+        and glossary included — see ``build_enhanced_prompt``)
         and is hashed whole, not by component, so any future prompt ingredient
         joins the key automatically (see ``doc/pipeline.md``). ``value`` is
         the unmasked leaf source (pipeline invariant: cache stores unmasked

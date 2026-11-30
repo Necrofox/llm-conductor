@@ -13,6 +13,7 @@ from textwrap import dedent
 
 import pytest
 
+from llm_conductor.cli.runner import TargetRunner
 from llm_conductor.constants import (
     EXIT_FAILURE_RATIO_EXCEEDED,
     EXIT_INTERRUPTED,
@@ -167,12 +168,25 @@ def test_disabled_cache_is_not_populated_by_resume(workspace, model, run_main, m
     assert not workspace.exists('cache/translation_cache.json')
 
 
-def test_resumed_answers_participate_in_cache_autosave_before_another_interrupt(workspace, model, run_main):
+def test_resumed_answers_participate_in_cache_autosave_before_another_interrupt(
+        workspace, model, run_main, monkeypatch):
     workspace.write_configs(cache__auto_save_interval=1)
     _interrupt_on(model, 3)
     assert run_main(*TRANSLATE_NO_CACHE) == EXIT_INTERRUPTED
     prior = _accepted(workspace, 'translated')
     _reset_shutdown()
+
+    warm = TargetRunner._warm_accepted_cache
+
+    def unavailable_population(self, population, leaves):
+        def fail(*args, **kwargs):
+            raise OSError('injected cache population failure')
+
+        with monkeypatch.context() as patch:
+            patch.setattr(self._config.cache_manager, 'set', fail)
+            warm(self, population, leaves)
+
+    monkeypatch.setattr(TargetRunner, '_warm_accepted_cache', unavailable_population)
 
     def interrupt(_):
         # This is the first non-resumed leaf, before its reply is accepted.

@@ -880,7 +880,7 @@ def test_locked_target_exits_with_the_locked_code(workspace, model, run_main, ca
     with FileLock(str(workspace.root / "sample.json")):
         assert run_main(*RUN, "--stage", stage) == EXIT_TARGET_LOCKED
 
-    assert "sample.json is locked by another run" in capsys.readouterr().out
+    assert "sample.json is locked by another command" in capsys.readouterr().out
     assert model.requests == []
     assert not workspace.exists("result")
 
@@ -889,7 +889,7 @@ def test_locked_cache_exits_with_the_locked_code(workspace, model, run_main, cap
     with FileLock(str(workspace.root / "cache" / CACHE_LOCK_FILENAME), create=True):
         assert run_main(*RUN) == EXIT_TARGET_LOCKED
 
-    assert f"{CACHE_LOCK_FILENAME} is locked by another run" in capsys.readouterr().out
+    assert f"{CACHE_LOCK_FILENAME} is locked by another command" in capsys.readouterr().out
     assert model.requests == []
 
 
@@ -898,7 +898,7 @@ def test_locked_result_root_exits_with_the_locked_code(workspace, model, run_mai
     with FileLock(str(workspace.root / "result" / "sample.json" / CACHE_LOCK_FILENAME), create=True):
         assert run_main(*RUN, "--stage", stage) == EXIT_TARGET_LOCKED
 
-    assert f"{CACHE_LOCK_FILENAME} is locked by another run" in capsys.readouterr().out
+    assert f"{CACHE_LOCK_FILENAME} is locked by another command" in capsys.readouterr().out
     assert model.requests == []
 
 

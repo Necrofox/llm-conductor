@@ -6,6 +6,7 @@ FilePipeline processes one file; TargetRunner locks the target and the
 cache, checks the endpoints, walks the files - a failed file does not stop
 the others - and turns everything that went wrong into one exit code.
 """
+import json
 import os
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -28,12 +29,14 @@ from llm_conductor.cli.exit_status import ExitStatus
 from llm_conductor.cli.glossary import GlossaryResolver, GlossarySource
 from llm_conductor.cli.heartbeat import HeartbeatWriter
 from llm_conductor.cli.preflight import validate_target_inputs
+from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import (
     check_api_availability,
     validate_input_data,
     validate_runtime_config,
 )
+from llm_conductor.cli.work_inputs import WorkInputs
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
     EXIT_API_UNAVAILABLE,
@@ -49,15 +52,10 @@ from llm_conductor.constants import (
     HEARTBEAT_ACTIVITY_WAITING_API,
     HEARTBEAT_STATUS_COMPLETED,
     HEARTBEAT_STATUS_INTERRUPTED,
-    MODE_STRICT,
-    MODE_STYLE,
     MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     RUN_REPORT_FILENAME,
-    RUN_STAGE_ALL,
-    RUN_STAGE_TRANSLATE,
-    RUN_STAGE_VERIFY,
     STAGE_FINAL,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
@@ -69,11 +67,19 @@ from llm_conductor.core.io import safe_read_file, safe_write_file
 from llm_conductor.core.leaf_report import legacy_sidecar_v1_reason
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.progress import ProgressStore
+from llm_conductor.core.progress_types import WorkLeaf
+from llm_conductor.core.resume import overlay_resume_values
+from llm_conductor.core.review import (
+    CachePopulation,
+    cache_population,
+    operation_for_stage,
+)
 from llm_conductor.exceptions import (
     ConfigValidationError,
     FileOperationError,
     LockUnavailableError,
     ProgressError,
+    ReviewError,
     RunInterrupted,
 )
 from llm_conductor.interfaces import (
@@ -87,50 +93,25 @@ from llm_conductor.l10n.preview import PreviewSelection
 from llm_conductor.l10n.processor import process_stage_recursive
 
 
+def _fingerprint_metadata(raw: Optional[str]) -> Dict[str, str]:
+    """Stored component fingerprints, or an empty map when they are absent."""
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {str(key): str(value) for key, value in parsed.items()}
+
+
 @dataclass(frozen=True)
 class ProfileEndpoints:
     """Translation and verification endpoints for one llm.toml profile."""
 
     translation: APIConfigProtocol
     verification: APIConfigProtocol
-
-
-@dataclass(frozen=True)
-class RunOptions:
-    """Pipeline choices for one file (or the default for a lone JSON target)."""
-
-    stage: str = RUN_STAGE_ALL
-    strict: bool = False
-
-    @classmethod
-    def for_entry(cls, entry: TargetEntry) -> 'RunOptions':
-        """Build options from a resolved ``TargetEntry``."""
-        return cls(stage=entry.stage, strict=entry.strict)
-
-    @property
-    def translates(self) -> bool:
-        """True when the translation stage runs."""
-        return self.stage in (RUN_STAGE_ALL, RUN_STAGE_TRANSLATE)
-
-    @property
-    def verifies(self) -> bool:
-        """True when the verification stage runs."""
-        return self.stage in (RUN_STAGE_ALL, RUN_STAGE_VERIFY)
-
-    @property
-    def translation_mode(self) -> str:
-        """MODE_STRICT or MODE_STYLE."""
-        return MODE_STRICT if self.strict else MODE_STYLE
-
-    @property
-    def operations(self) -> Tuple[str, ...]:
-        """Operation types of the stages that run, in pipeline order."""
-        selected = []
-        if self.translates:
-            selected.append(OPERATION_TRANSLATION)
-        if self.verifies:
-            selected.append(OPERATION_VERIFICATION)
-        return tuple(selected)
 
 
 class FileStatus(Enum):
@@ -168,7 +149,8 @@ class FilePipeline:
                  preview_only: bool = False,
                  preview: Optional[PreviewSelection] = None,
                  continue_stage: bool = False,
-                 progress: Optional[ProgressStorageProtocol] = None):
+                 progress: Optional[ProgressStorageProtocol] = None,
+                 canonical_imports: Optional[Mapping[str, str]] = None):
         """
         Args:
             config: Configuration of the run (logger, caches, resilience).
@@ -179,6 +161,7 @@ class FilePipeline:
             preview: Shared path filter, limit, and JSONL sink. Emission only.
             continue_stage: Reuse matching leaves from the progress database.
             progress: Open progress store. None when the stage must not touch it.
+            canonical_imports: Imported answers for this work, keyed by full cache key.
         """
         self._config = config
         self._layout = layout
@@ -188,6 +171,7 @@ class FilePipeline:
         self._preview = preview
         self._continue_stage = continue_stage
         self._progress = progress
+        self._canonical_imports = canonical_imports or {}
 
     def process(self, entry: TargetEntry, options: RunOptions,
                 glossary: Dict[str, str],
@@ -255,6 +239,8 @@ class FilePipeline:
                     self._config.logger.info(f"Loaded translated data from {translated_path}")
                     self._reject_stale_translated_structure(entry, source, data)
                     self._load_leaves_sidecar(entry)
+                    if self._continue_stage and self._progress is not None:
+                        data = self._overlay_accepted_translations(entry, data)
             data = self._run_stage(
                 entry, STAGE_REDACTED, data, source, verify_key,
                 OPERATION_VERIFICATION, glossary, runtime_configs, context_rules,
@@ -302,6 +288,7 @@ class FilePipeline:
             continue_stage=self._continue_stage,
             progress=None if self._preview_only else self._progress,
             relative_path=entry.relative_path,
+            canonical_imports=None if self._preview_only else self._canonical_imports,
         )
 
     def _write_leaves_sidecar(self, entry: TargetEntry) -> None:
@@ -313,6 +300,17 @@ class FilePipeline:
             self._config.file_ops, self._config.logger,
         ):
             self._config.logger.warning(f"Failed to write leaf status sidecar {path}")
+
+    def _overlay_accepted_translations(self, entry: TargetEntry, data: Any) -> Any:
+        """Replace translated leaves with accepted progress before verify-only."""
+        if self._progress is None:
+            return data
+        leaves = self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED)
+        if not leaves:
+            return data
+        return overlay_resume_values(
+            data, {path: leaf.value for path, leaf in leaves.items()},
+        )
 
     def _reject_stale_translated_structure(
             self, entry: TargetEntry, source: Any, translated: Any,
@@ -456,6 +454,7 @@ class TargetRunner:
         self._preview_only = preview_only
         self._preview = preview
         self._continue_stage = continue_stage
+        self._canonical_imports: Mapping[str, str] = {}
         self._sampling_omission_logged: set[Tuple[str, str]] = set()
         self._progress_kept = False
         self._partial_file_outcomes: List[FileOutcome] = []
@@ -523,12 +522,12 @@ class TargetRunner:
                     self._acquire_locks(locks)
                     self._execute(status, heartbeat)
             except LockUnavailableError as e:
-                self._config.logger.error(f"{e}; exiting - a later run will pick the work up.")
+                self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
                 status.record(EXIT_TARGET_LOCKED, str(e))
             except ConfigValidationError as e:
                 self._config.logger.error(f"Runtime configuration is invalid: {e}")
                 status.record(EXIT_CONFIG_ERROR, str(e))
-            except ProgressError as e:
+            except (ProgressError, ReviewError) as e:
                 if self._progress_kept:
                     self._config.logger.error(
                         f"{e}. Accepted progress already committed in this run was kept."
@@ -633,7 +632,7 @@ class TargetRunner:
         Lock the target, enabled cache, and result root for the whole run.
 
         Raises:
-            LockUnavailableError: If a lock is held by another run.
+            LockUnavailableError: If a lock is held by another command.
         """
         locks.enter_context(FileLock(self._target.path))
         if self._config.cache_enabled:
@@ -686,6 +685,12 @@ class TargetRunner:
         outcomes: List[FileOutcome] = []
         progress_error: Optional[ProgressError] = None
         try:
+            if self._continue_stage:
+                leaves = progress.read_work()
+                population = cache_population(leaves)
+                self._canonical_imports = population.imports
+                if config.cache_enabled:
+                    self._warm_accepted_cache(population, leaves)
             try:
                 outcomes = self._process_files(status, heartbeat, progress)
                 progress.maybe_vacuum()
@@ -697,9 +702,15 @@ class TargetRunner:
             progress.close()
 
         if progress_error is None or self._progress_kept:
-            for operation_type in self._union_operations():
-                self._config.cache_manager.save(operation_type)
-            self._config.logger.info("Cache saved.")
+            saved = [self._config.cache_manager.save(operation_type)
+                     for operation_type in self._union_operations()]
+            if all(saved):
+                self._config.logger.info("Cache saved.")
+            else:
+                self._config.logger.warning(
+                    "Some caches could not be saved; accepted progress was kept. "
+                    "The next --continue will retry cache population."
+                )
             self._report(outcomes, status)
 
         if progress_error is not None:
@@ -777,6 +788,56 @@ class TargetRunner:
                 checked.add(probe_identity)
         return True
 
+    def _request_text_by_cache_key(self, leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
+        """Recover compatible unmasked inputs; stale leaves never seed an index."""
+        inputs = WorkInputs(self._target, self._layout, leaves,
+                            self._config.file_ops, self._config.logger)
+        sources: Dict[str, str] = {}
+        for leaf in leaves:
+            if leaf.cache_key in sources:
+                continue
+            try:
+                texts = inputs.resolve(leaf)
+            except (ReviewError, FileOperationError) as exc:
+                self._config.logger.warning(f"Cannot recover accepted cache input: {exc}")
+                continue
+            if texts.source is not None:
+                sources[leaf.cache_key] = texts.source
+        return sources
+
+    def _warm_accepted_cache(
+        self, population: CachePopulation, leaves: Sequence[WorkLeaf],
+    ) -> None:
+        """
+        Write resolved accepted answers into the enabled cache before the walk.
+
+        A failed write is logged. Accepted progress is not rolled back, and the
+        next ``--continue`` tries again.
+        """
+        cache_manager = self._config.cache_manager
+        try:
+            sources = self._request_text_by_cache_key(leaves)
+            for seed in population.seeds:
+                if seed.cache_key not in sources:
+                    continue
+                fingerprints = _fingerprint_metadata(seed.fingerprints_json)
+                metadata = {'fingerprints': fingerprints} if fingerprints else None
+                cache_manager.set(
+                    operation_for_stage(seed.stage),
+                    seed.cache_key,
+                    seed.value,
+                    metadata,
+                    source_value=sources.get(seed.cache_key),
+                )
+            for operation_type in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
+                if not cache_manager.save(operation_type):
+                    raise FileOperationError(f"Could not save {operation_type} cache")
+        except Exception as exc:  # noqa: BLE001 - cache durability must not undo accepted progress
+            self._config.logger.warning(
+                "Failed to populate the cache from accepted progress; corrections stay "
+                f"in the progress database and the next --continue will retry: {exc}"
+            )
+
     def _process_files(self, status: ExitStatus,
                        heartbeat: HeartbeatWriter,
                        progress: ProgressStorageProtocol) -> List[FileOutcome]:
@@ -793,6 +854,7 @@ class TargetRunner:
             preview=self._preview,
             continue_stage=self._continue_stage,
             progress=progress,
+            canonical_imports=self._canonical_imports,
         )
         entries = self._target.entries
         outcomes: List[FileOutcome] = []

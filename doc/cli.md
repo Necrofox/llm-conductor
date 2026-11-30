@@ -7,6 +7,8 @@ llm-conductor init                          # create any missing conductor.toml,
 llm-conductor check                         # strict validate the TOML files that exist
 llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
+llm-conductor export --target PATH --package PATH
+llm-conductor import --target PATH --package PATH
 llm-conductor --version
 ```
 
@@ -22,6 +24,61 @@ layout as the frozen exe). After `pip install`: `llm-conductor …`.
 `--version` reports the version generated at build/install time. A fresh
 checkout without generated version metadata reports `0.0.0+unknown`.
 See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
+
+### Review package
+
+`export` and `import` exchange accepted leaves as one JSON package
+(`kind` `llm-conductor.review`). They do not call the model. `run`,
+`export`, and `import` are different invocations.
+
+Each invocation takes one subcommand; combining subcommands is a usage error
+(exit `2`). A typical review cycle is:
+
+```text
+llm-conductor run --target strings.json --no-cache
+# Stop gracefully with Ctrl+C after some answers have been accepted.
+llm-conductor export --target strings.json --package review.json
+# Edit only the answer fields in review.json; keep the other fields intact.
+llm-conductor import --target strings.json --package review.json
+llm-conductor run --target strings.json --continue
+```
+
+The last command republishes results and warms the enabled cache. A later
+ordinary run can use that cache. Editing a nested stage output alone does
+not update accepted progress. See the [package contract](pipeline.md#review-package)
+for identity, conflicts, and protected fragments.
+
+One work is one result root. At a time it is either a processing `run` or
+`export` / `import`. For a manifest the lock is the whole manifest and its
+`progress.sqlite`, not one file inside `[[targets]]`. A second command on
+that work exits `7` immediately and does not wait. `export` and `import` of
+the same work also exclude each other. Two different result roots still run
+in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
+
+`--target` is a JSON file or a TOML manifest, resolved like `run`.
+`--result2target`, `--llm-config`, `--glossary`, `--context`, and `--strict`
+are job flags and are forbidden with a manifest, the same way as on `run`.
+`--verb` is a session flag. `export` and `import` have no `--stage`,
+`--no-cache`, or `--cache2target`. The package always describes the whole
+work. `--package` must not alias an input, a draft, the manifest, a config,
+a glossary, or a context file, and it must not sit inside the result root,
+the cache directory, or the log directory.
+
+A package error, an identity or fingerprint mismatch, and a progress error
+exit `2`. A held work lock exits `7`. An interrupt before commit exits `130`
+and rolls the import transaction back. Success with no edits exits `0`.
+Neither command starts the model, preflight, `usage.json`, or the heartbeat.
+
+A `run` without `--continue` still replaces progress for the files and
+stages it enters. After import, the next `run --continue` republishes
+`translated/`, `redacted/`, and `final/`. Import itself does not rewrite
+those views and does not write the LLM cache. `--stage verify --continue`
+overlays accepted translations from progress onto the `translated/` view
+before proofreading, so a translation import is visible without republishing
+that view first. An explicit manifest `draft` remains the verification input.
+Without a draft, `--stage verify` without `--continue` reads `translated/` only.
+Review also supports verification-only work with an external draft or an
+existing `translated/` file, without translation rows in progress.
 
 ### `run` options
 
@@ -277,12 +334,12 @@ uses this priority order.
 |---|---|
 | `0` | Success; failure ratios within threshold |
 | `1` | Unexpected exception |
-| `2` | Usage / target / manifest / glossary / result ownership / progress database |
+| `2` | Usage / target / manifest / glossary / result ownership / progress database / review package |
 | `3` | Config invalid, or `init` could not write a template |
 | `4` | Preflight API unavailable |
 | `5` | Request or file failure ratio above `[resilience].max_failure_ratio`, or any degraded leaf when `[resilience].fail_on_any_error` is true |
 | `6` | Consecutive-failure circuit breaker tripped |
-| `7` | Target, cache dir, or result root locked by another run |
+| `7` | Target, cache dir, or result root locked by another command |
 | `130` | Interrupted (SIGINT/SIGTERM); caches saved, results incomplete |
 
 Unreadable or invalid input JSON, root `null`, draft faults, and verify-only
@@ -301,8 +358,10 @@ run exited `0`. Fix prompts/model or remeasure with `--no-cache`. See
 
 OS-level non-blocking locks cover the target, enabled cache directory, and
 every result root, including `result2target`. A second writer to the same
-work exits `7` before API calls or progress changes. SQLite's busy timeout
-handles short database contention; it does not replace the run lock.
+work exits `7` before API calls or progress changes. `export` and `import`
+take the target lock and the result-root lock for the whole command, in
+that order, and do not lock the cache directory. SQLite's busy timeout
+handles short database contention; it does not replace the work lock.
 
 Heartbeat JSON: `{cache_dir}/progress_state.json` (written even with
 `--no-cache`) is a report for external monitors, not the process exit or

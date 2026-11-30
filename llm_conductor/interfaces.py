@@ -216,6 +216,11 @@ class HasDebugMode(Protocol):
     def is_debug_mode(self) -> bool: ...
 
 @runtime_checkable
+class RuntimeValidationProtocol(HasLogger, HasDebugMode, Protocol):
+    """Logging used by validation of an already assembled runtime profile."""
+
+
+@runtime_checkable
 class HasFileOps(Protocol):
     """Component with file operations."""
 
@@ -337,6 +342,13 @@ class GlossaryConfigProtocol(Protocol):
 # ============================================================================
 # PROCESSOR CONFIGURATION PROTOCOL
 # ============================================================================
+@runtime_checkable
+class LinguisticAnalyzerProtocol(Protocol):
+    """Key-path hint lookup used when assembling a leaf request."""
+
+    def analyze(self, key_path: Any, value: str) -> Sequence[Any]: ...
+
+
 @runtime_checkable
 class ContentRulesProtocol(Protocol):
     """String eligibility and protected-fragment policy shared by both stages."""

@@ -74,7 +74,9 @@ Accepted leaves are stored in `{result}/progress.sqlite`, one database per
 result root. `run --continue` reuses a leaf only when its full request key
 still matches. A run without `--continue` replaces saved progress for each
 file and stage it enters. `translated/` and `redacted/` are views of
-committed rows. See [cli.md](cli.md).
+committed rows. A review package (`export` / `import`) moves corrections
+between checkouts; it does not replace those views. The next
+`run --continue` republishes them. See [cli.md](cli.md).
 
 ## Two ways to run
 

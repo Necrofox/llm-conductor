@@ -8,9 +8,13 @@ mask_tags()/unmask_tags() round trip - that keeps "the model echoed the
 marker correctly" and "the model's own output" unambiguous, which a
 mask_tags()-on-the-final-text shortcut would blur.
 """
+import pytest
+
 from llm_conductor.config import ValidationConfig
 from llm_conductor.constants import EXAMPLE_EN_RU_ALLOWED_SCRIPTS
-from llm_conductor.l10n.validation import validate_model_reply
+from llm_conductor.l10n.content import ContentRules
+from llm_conductor.l10n.validation import mask_review_answer, validate_model_reply
+from llm_conductor.utils import unmask_tags
 from tests.support import StubConfig
 
 
@@ -31,6 +35,38 @@ def _validate(original_value, masked_reply, unmasked_reply=None, tag_map=None,
         tag_map or {}, missing_markers or [], orphaned_markers or [],
         glossary or {}, config or _config(),
     )
+
+
+@pytest.mark.parametrize("source,answer,pattern", [
+    ("Hi {0} then {1}", "New {1} then {0}", None),
+    ("Hi {0} then {0}", "{0} New {0}", None),
+    ("Hi [T0] {0}", "[T0] New {0}", None),
+    ("ID12 label", "label ID12", r"^ID\d+"),
+    ("ID=12 label", "label 12", r"(?<=ID=)\d+"),
+    ("A AA label", "label AAA", r"AA|A"),
+    ("First\nSecond", "Second\nFirst", None),
+    ("Hi {0}", "New {1}", ""),
+])
+def test_review_fragments_roundtrip_without_regex_context_drift(source, answer, pattern):
+    rules = ContentRules() if pattern is None else ContentRules(mask_pattern=pattern)
+    masked, tag_map = mask_review_answer(source, answer, rules)
+    config = _config()
+    outcome = unmask_tags(masked, tag_map, config, rules=rules)
+    assert outcome.text == answer
+    assert validate_model_reply(source, masked, outcome.text, tag_map,
+                                outcome.missing_markers, outcome.orphaned_markers,
+                                {}, config, content_rules=rules).accepted
+
+
+@pytest.mark.parametrize("answer", ["Hi", "Hi {1}", "Hi {0} {0}"])
+def test_review_fragments_reject_missing_changed_and_duplicate_values(answer):
+    with pytest.raises(ValueError, match="protected fragments"):
+        mask_review_answer("Hi {0}", answer, ContentRules())
+
+
+def test_review_fragments_reject_fabricated_protected_fragments():
+    with pytest.raises(ValueError, match="protected fragments"):
+        mask_review_answer("Hi {0}", "<new>Hi {0}", ContentRules())
 
 
 def test_accepts_a_faithful_reply_with_matching_tags():

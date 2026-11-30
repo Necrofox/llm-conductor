@@ -201,6 +201,13 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
   not fill in-run dedup and remain non-API `resume` events, without token
   attempts or cache-hit counts. `--no-cache` and `[cache].enabled = false`
   prohibit cache population.
+  On `--continue`, one imported answer per full cache key is accepted as
+  resume before the cache is read and before the model is called, including
+  a leaf that is not in the database yet. When the cache is enabled, that
+  value is written with the usual fingerprints and value index; a later
+  resume hit does not replace it with a different string. A failed cache
+  write leaves the database as committed. The next `--continue` tries the
+  cache write again. The two stores are not one atomic commit.
 
 ## Progress database
 
@@ -222,13 +229,69 @@ contents with tables). Writers set `foreign_keys=ON`, journal mode DELETE,
 | `file_stage` | One row per `(relative_path, stage)`: operation, run fingerprint, source digest, component digests |
 | `leaf` | One accepted value per `(relative_path, stage, leaf_path)`: full `cache_key`, value, `revision`, `origin`, input digest, component fingerprints |
 
-`origin` is `model`, `cache`, `dedup`, or `legacy`. `revision` starts at 1
-and increases when that leaf path stores a new value. An unchanged resume
-hit keeps both. A pilot import stores `origin=legacy`, `revision=1`, and
-empty leaf digests. A later `--continue` whose file fingerprint still matches
-fills empty `source_digest` and `components_json` on that header and does
-not rewrite the leaves. The `leaf_cache_key` index is stored for later
-audit; resume reads by the primary key.
+`origin` is `model`, `cache`, `dedup`, `resume`, `legacy`, or `import`.
+`revision` starts at 1 and increases when that leaf path stores a new value.
+An unchanged resume hit keeps both. A pilot import stores `origin=legacy`,
+`revision=1`, and empty leaf digests. A later `--continue` whose file
+fingerprint still matches fills empty `source_digest` and `components_json`
+on that header. A matching accepted leaf fills missing `input_digest` and
+component fingerprints once, preserving its value, revision, and origin.
+Subsequent unchanged hits do not rewrite it. The `leaf_cache_key` index
+is stored for later audit; resume reads by the primary key.
+
+### Review package
+
+`export` writes `schema_version` 1, `kind` `llm-conductor.review`, and one
+record per accepted `translated` or `redacted` leaf. Identity fields are
+`relative_path`, `stage`, `leaf_path` (a JSON array of segments, the same
+compact form as the database), `cache_key`, `revision`, `input_digest`,
+`run_fingerprint`, `source`, `reference`, and `baseline`. Only `answer` is
+edited. Unknown fields or a wrong version reject the whole package.
+
+Canonicality is one accepted answer per full `cache_key` inside the current
+result root. The same source text under another key, or the same key in
+another result root, is a different answer. An unchanged record
+(`answer == baseline`) is skipped without a current-identity check, including
+after an ordinary run has replaced that row with a new revision 1. A changed
+answer whose `revision` or `baseline` no longer matches the row rejects the
+package. Two different answers for one key reject it. A leaf omitted from
+the package is not deleted.
+
+A real edit must still belong to this target. The file fingerprint, the
+leaf digest, and the recomputed full cache key (hints, glossary,
+`{RESOURCE_KEY}`, sampling, content identity) must match the record. The
+recovered request text and original reference must equal the immutable
+`source` and `reference` fields. The answer passes reply validation after
+exact protected values are masked with a new collision-free marker map.
+Their order may change; values and occurrence counts must stay intact.
+Source anchors/lookarounds select those values only on input, so translated
+surroundings may change. Missing, extra, or ambiguously overlapping literal
+occurrences reject the package. Protected-fragment checks apply even when
+the optional reply sanity checks are disabled. Rows
+with an empty `input_digest` can be exported; editing one is rejected until
+a matching `--continue` stores the digest. Relative file identities allow
+dotfiles; roots, drive prefixes, and `.`/`..` components are forbidden.
+
+Export, import validation, and cache population recover inputs with the same
+rules. Translation uses the original leaf. Verification uses an explicit
+manifest draft; otherwise accepted translation leaves overlay `translated/`.
+If no translation row exists, the view supplies the input. A present input
+digest must match this effective text; a stale view cannot override a newer
+accepted translation. Cache population skips incompatible inputs with a
+warning instead of indexing changed text under an old request key.
+
+Import plans every changed leaf of that cache key, sets `origin=import`,
+and increments `revision` only where the stored value changes. A leaf that
+already stores the canonical value keeps its `revision` and `origin`.
+Changing a translation deletes the `redacted` row at the same file and leaf
+path, including a sibling whose translation value actually changed. A
+verification edit does not invalidate translations. The plan is one SQLite
+transaction. Import does not open the LLM cache. Stage views catch up on
+the next `run --continue`. Standalone `--stage verify --continue` overlays
+accepted translation leaves from progress onto the `translated/` tree so
+imported translations are proofread without waiting for that view to be
+republished. Explicit drafts retain precedence. Without a draft,
+`--stage verify` without `--continue` reads the view file only.
 
 A fresh run replaces only the file/stage pairs it enters. Before the first
 replacement of existing rows in a process, SQLite backup produces an atomic

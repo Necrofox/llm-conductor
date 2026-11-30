@@ -66,6 +66,9 @@ llm-conductor run --target project/ui.toml
 llm-conductor run --target project/ui.toml --dry-run   # same resolver; no API
 ```
 
+For trial → review/edit → import → continue, see the
+[review workflow](doc/cli.md#review-package).
+
 Batch runs use a `.toml` run manifest (`[[targets]]`); `.list` is removed.
 Results land under `result/<target-name>/` (`translated/`, `redacted/`,
 `final/`) unless `result2target` (CLI for a lone JSON, or a field in the

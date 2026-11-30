@@ -25,9 +25,9 @@ from llm_conductor.core.api_client import create_api_client, describe_http_error
 from llm_conductor.exceptions import ConfigValidationError
 
 if TYPE_CHECKING:
-    from llm_conductor.interfaces import ConfigProtocol
+    from llm_conductor.interfaces import ConfigProtocol, RuntimeValidationProtocol
 
-def validate_runtime_config(runtime_config: Optional[dict], config: 'ConfigProtocol', operation_type: str) -> dict:
+def validate_runtime_config(runtime_config: Optional[dict], config: 'RuntimeValidationProtocol', operation_type: str) -> dict:
     """
     Validate ``runtime_config`` before it is used in API requests.
 

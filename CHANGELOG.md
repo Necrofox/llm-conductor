@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `export` and `import` exchange accepted leaves as a versioned JSON review
+  package. Import commits one canonical answer per full cache key inside the
+  current result root and drops verification rows that depended on a changed
+  translation. `run --continue` then resumes those answers and, when the
+  cache is enabled, writes them into the LLM cache. `run`, `export`, and
+  `import` are separate invocations; one work runs only one of them at a time.
+  Review supports external verification drafts and translated views, reordered
+  protected fragments, dotfile targets, and metadata completion for migrated
+  progress. Unchanged package records do not conflict with newer progress.
 - Explicit `run --continue` resumes accepted leaves independently of the
   LLM response cache, including with `--no-cache`. Progress is isolated by
   file and stage; reuse requires matching profile/source fingerprints and

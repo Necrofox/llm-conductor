@@ -335,7 +335,7 @@ EXIT_CONFIG_ERROR = 3           # missing or invalid conductor.toml / llm.toml
 EXIT_API_UNAVAILABLE = 4        # preflight check of an endpoint failed
 EXIT_FAILURE_RATIO_EXCEEDED = 5 # share of failed requests or failed files above the threshold
 EXIT_CONSECUTIVE_FAILURES = 6   # run aborted by the consecutive-failure circuit breaker
-EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another run
+EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another command
 EXIT_INTERRUPTED = 130          # stopped by a signal (128 + SIGINT); the results are incomplete
 
 # When one run hits several problems, the first code of this tuple that
@@ -431,7 +431,11 @@ PROGRESS_ORIGIN_CACHE = 'cache'
 PROGRESS_ORIGIN_DEDUP = 'dedup'
 PROGRESS_ORIGIN_RESUME = 'resume'
 PROGRESS_ORIGIN_LEGACY = 'legacy'
+PROGRESS_ORIGIN_IMPORT = 'import'
 PROGRESS_META_LEGACY_MIGRATED = 'legacy_migrated'
+# Explicit review interchange. Distinct from nested stage JSON.
+REVIEW_SCHEMA_VERSION = 1
+REVIEW_KIND = 'llm-conductor.review'
 RUN_REPORT_FILENAME = 'run_report.json'
 USAGE_REPORT_FILENAME = 'usage.json'
 LEAF_REPORT_SCHEMA_VERSION = 2

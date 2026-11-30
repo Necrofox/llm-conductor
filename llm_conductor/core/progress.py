@@ -20,7 +20,7 @@ import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor.constants import (
     PROGRESS_BUSY_TIMEOUT_MS,
@@ -40,7 +40,12 @@ from llm_conductor.constants import (
     STAGE_TRANSLATED,
 )
 from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
-from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+from llm_conductor.core.progress_types import (
+    ApplyPlan,
+    FileStageHeader,
+    StoredLeaf,
+    WorkLeaf,
+)
 from llm_conductor.exceptions import FileOperationError, ProgressError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
@@ -76,6 +81,15 @@ CREATE TABLE leaf (
         ON DELETE CASCADE
 );
 CREATE INDEX leaf_cache_key ON leaf (cache_key);
+"""
+_WORK_LEAF_SQL = """
+SELECT leaf.relative_path, leaf.stage, leaf.leaf_path, leaf.cache_key, leaf.value,
+       leaf.revision, leaf.origin, leaf.input_digest, leaf.fingerprints_json,
+       file_stage.run_fingerprint, file_stage.operation
+FROM leaf
+JOIN file_stage
+  ON leaf.relative_path = file_stage.relative_path AND leaf.stage = file_stage.stage
+ORDER BY leaf.relative_path, leaf.stage, leaf.leaf_path
 """
 
 
@@ -272,6 +286,48 @@ def sqlite_runtime_version(file_ops: FileOperationsProtocol) -> str:
     if row is None or not row[0]:
         raise ProgressError('SQLite runtime did not report a version')
     return str(row[0])
+
+
+
+def _work_leaf(row: Sequence[Any]) -> WorkLeaf:
+    return WorkLeaf(
+        relative_path=row[0],
+        stage=row[1],
+        leaf_path=row[2],
+        cache_key=row[3],
+        value=row[4],
+        revision=int(row[5]),
+        origin=row[6],
+        input_digest=row[7],
+        fingerprints_json=row[8],
+        run_fingerprint=row[9],
+        operation=row[10],
+    )
+
+
+
+def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
+    """
+    Read one committed snapshot. Does not create, migrate, or lock the work.
+
+    Raises:
+        ProgressError: The database is missing, remote, corrupt, or unsupported.
+    """
+    _require_local_directory(root)
+    db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+    if not os.path.isfile(db_path):
+        raise ProgressError(f"no accepted progress at {db_path}")
+    connection = _connect_readonly(db_path, file_ops)
+    try:
+        _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
+        connection.execute('BEGIN')
+        try:
+            rows = connection.execute(_WORK_LEAF_SQL).fetchall()
+        finally:
+            connection.rollback()
+    finally:
+        connection.close()
+    return [_work_leaf(row) for row in rows]
 
 
 
@@ -530,6 +586,36 @@ class ProgressStore:
             raise ProgressError(f"Cannot prepare progress database {self.db_path}: {exc}") from exc
 
     @classmethod
+    def open_existing(cls, root: str, file_ops: FileOperationsProtocol,
+                      logger: Logger) -> 'ProgressStore':
+        """
+        Open a database that already holds accepted progress.
+
+        Does not create a database, migrate pilot indexes, or replace rows.
+
+        Raises:
+            ProgressError: The database is missing, remote, corrupt, or unsupported.
+        """
+        _require_local_directory(root)
+        db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+        if not os.path.isfile(db_path):
+            raise ProgressError(f"no accepted progress at {db_path}")
+        try:
+            connection = file_ops.open_sqlite(db_path)
+        except sqlite3.Error as exc:
+            _copy_corrupt(db_path, root, file_ops)
+            raise ProgressError(f"Cannot open progress database {db_path}: {exc}") from exc
+        store = cls(root, db_path, connection, file_ops, logger)
+        prepared = False
+        try:
+            store._prepare_connection()
+            prepared = True
+        finally:
+            if not prepared:
+                connection.close()
+        return store
+
+    @classmethod
     def open(cls, root: str, file_ops: FileOperationsProtocol, logger: Logger, *,
              continue_mode: bool) -> 'ProgressStore':
         """
@@ -742,3 +828,55 @@ class ProgressStore:
                 raise FileOperationError(
                     f"Failed to record progress identity for {header.relative_path}: {exc}"
                 ) from exc
+
+    def read_work(self) -> List[WorkLeaf]:
+        """Return every accepted leaf in this database."""
+        with self._lock:
+            rows = self._conn.execute(_WORK_LEAF_SQL).fetchall()
+        return [_work_leaf(row) for row in rows]
+
+    def apply_review(self, plan: ApplyPlan) -> None:
+        """
+        Commit one review plan. A failure rolls the transaction back.
+
+        Raises:
+            ProgressError: A row changed since the plan was built, or SQLite failed.
+        """
+        if not plan.updates and not plan.deletes:
+            return
+        try:
+            with self._lock:
+                with self._transaction():
+                    for update in plan.updates:
+                        row = self._conn.execute(
+                            'SELECT revision, cache_key FROM leaf '
+                            'WHERE relative_path = ? AND stage = ? AND leaf_path = ?',
+                            (update.relative_path, update.stage, update.leaf_path),
+                        ).fetchone()
+                        if (
+                            row is None
+                            or int(row[0]) != update.expected_revision
+                            or row[1] != update.cache_key
+                        ):
+                            raise ProgressError(
+                                f"accepted progress changed for {update.relative_path} "
+                                f"stage {update.stage} leaf {update.leaf_path}"
+                            )
+                        self._conn.execute(
+                            'UPDATE leaf SET value = ?, revision = ?, origin = ? '
+                            'WHERE relative_path = ? AND stage = ? AND leaf_path = ?',
+                            (
+                                update.value, update.revision, update.origin,
+                                update.relative_path, update.stage, update.leaf_path,
+                            ),
+                        )
+                    for delete in plan.deletes:
+                        self._conn.execute(
+                            'DELETE FROM leaf WHERE relative_path = ? AND stage = ? AND leaf_path = ?',
+                            (delete.relative_path, delete.stage, delete.leaf_path),
+                        )
+                self.commit_count += 1
+        except ProgressError:
+            raise
+        except sqlite3.Error as exc:
+            raise ProgressError(f"Failed to import review edits: {exc}") from exc

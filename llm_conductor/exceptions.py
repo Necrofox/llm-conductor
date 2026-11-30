@@ -62,15 +62,19 @@ class ProgressError(ConductorError):
     """The progress database is unusable, remote, or cannot be replaced safely."""
 
 
+class ReviewError(ConductorError):
+    """A review package cannot be exported or imported. Nothing was written."""
+
+
 class LockUnavailableError(ConductorError):
-    """A file is exclusively locked by another run."""
+    """A file is exclusively locked by another command."""
 
     def __init__(self, path: str):
         """
         Args:
             path: The file whose lock is held elsewhere.
         """
-        super().__init__(f"{path} is locked by another run")
+        super().__init__(f"{path} is locked by another command")
         self.path = path
 
 

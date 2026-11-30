@@ -26,7 +26,7 @@ def test_second_lock_on_the_same_file_is_refused(target):
         FileLock(target).acquire()
 
     assert exc.value.path == target
-    assert "locked by another run" in str(exc.value)
+    assert "locked by another command" in str(exc.value)
 
 
 def test_released_lock_can_be_taken_again(target):

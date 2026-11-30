@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import threading
+from dataclasses import replace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
@@ -155,7 +156,8 @@ def overlay_resume_values(source: Any, values: Mapping[str, str]) -> Any:
     return tree
 
 
-def _leaf_digest(text: Optional[str]) -> Optional[str]:
+def leaf_input_digest(text: Optional[str]) -> Optional[str]:
+    """MD5 of a leaf's request text, or None when the text was not stored."""
     if text is None:
         return None
     return hashlib.md5(text.encode('utf-8')).hexdigest()
@@ -326,29 +328,38 @@ class StageResumeSession:
         input_text: Optional[str] = None,
         fingerprints: Optional[Mapping[str, str]] = None,
     ) -> None:
-        """Record an accepted leaf. Unchanged resume hits do not count or write."""
+        """Record an accepted leaf, filling missing legacy request metadata once."""
         should_commit = False
         with self._lock:
             existing = self._completed.get(leaf_path)
             if existing is None:
                 existing = self._prior.get(leaf_path)
             if existing is not None and existing.cache_key == cache_key and existing.value == value:
-                # Re-accepted unchanged: keep the row, but do not count or rewrite it.
-                self._completed[leaf_path] = existing
-                self._prior.pop(leaf_path, None)
-                return
-            revision = 1 if existing is None else existing.revision + 1
-            leaf = StoredLeaf(
-                cache_key=cache_key,
-                value=value,
-                revision=revision,
-                origin=origin,
-                input_digest=_leaf_digest(input_text),
-                fingerprints_json=(
-                    json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
-                    if fingerprints else None
-                ),
-            )
+                leaf = replace(
+                    existing,
+                    input_digest=existing.input_digest or leaf_input_digest(input_text),
+                    fingerprints_json=existing.fingerprints_json or (
+                        json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
+                        if fingerprints else None
+                    ),
+                )
+                if leaf == existing:
+                    self._completed[leaf_path] = existing
+                    self._prior.pop(leaf_path, None)
+                    return
+            else:
+                revision = 1 if existing is None else existing.revision + 1
+                leaf = StoredLeaf(
+                    cache_key=cache_key,
+                    value=value,
+                    revision=revision,
+                    origin=origin,
+                    input_digest=leaf_input_digest(input_text),
+                    fingerprints_json=(
+                        json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
+                        if fingerprints else None
+                    ),
+                )
             self._completed[leaf_path] = leaf
             self._prior.pop(leaf_path, None)
             self._pending_deletes.discard(leaf_path)

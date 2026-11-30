@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Unit tests of path helpers, result layout (llm_conductor/cli/targets.py)
-and of RunOptions (llm_conductor/cli/runner.py).
+and of RunOptions (llm_conductor/cli/run_options.py).
 """
 import ntpath
 import os
@@ -32,6 +32,7 @@ from llm_conductor.constants import (
     OPERATION_VERIFICATION,
     RESULT_OWNER_FILENAME,
 )
+from llm_conductor.core import paths as identity_helpers
 from llm_conductor.core.io import FileOperations
 from llm_conductor.exceptions import FileOperationError, TargetError
 from tests.support import RecordingLogger
@@ -126,7 +127,7 @@ def test_host_relative_path_uses_os_separators():
 @pytest.mark.parametrize("path_module", [posixpath, ntpath], ids=["posix", "windows"])
 @pytest.mark.parametrize("relative", INVALID_FILE_IDENTITIES)
 def test_host_relative_path_rejects_unsafe_identities(monkeypatch, path_module, relative):
-    monkeypatch.setattr(path_helpers, "os", SimpleNamespace(
+    monkeypatch.setattr(identity_helpers, "os", SimpleNamespace(
         path=path_module, curdir=os.curdir, pardir=os.pardir,
     ))
     with pytest.raises(ValueError, match="relative file path"):
@@ -136,7 +137,7 @@ def test_host_relative_path_rejects_unsafe_identities(monkeypatch, path_module, 
 @pytest.mark.parametrize("path_module", [posixpath, ntpath], ids=["posix", "windows"])
 @pytest.mark.parametrize("relative", ["menu/main.json", "menu//main.json", r"menu\main.json"])
 def test_host_relative_path_keeps_valid_nested_paths(monkeypatch, path_module, relative):
-    monkeypatch.setattr(path_helpers, "os", SimpleNamespace(
+    monkeypatch.setattr(identity_helpers, "os", SimpleNamespace(
         path=path_module, curdir=os.curdir, pardir=os.pardir,
     ))
     assert host_relative_path(relative) == path_module.join("menu", "main.json")

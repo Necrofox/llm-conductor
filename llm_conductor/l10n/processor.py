@@ -3,25 +3,20 @@ import json
 import os
 import threading
 import time
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
     DEFAULT_CONTENT_IDENTITY,
     FAILURE_KIND_REJECTED,
-    GLOSSARY_MARKER,
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
     LEAF_SKIP_REASON_TRANSLATION_MISSING,
-    LINGUISTIC_CONTEXT_BLOCK_TEMPLATE,
-    LINGUISTIC_CONTEXT_MARKER,
     MODE_STYLE,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
-    ORIGINAL_TEXT_BLOCK_NOTE,
-    ORIGINAL_TEXT_BLOCK_TEMPLATE,
-    ORIGINAL_TEXT_MARKER,
     PROGRESS_ORIGIN_CACHE,
     PROGRESS_ORIGIN_DEDUP,
+    PROGRESS_ORIGIN_IMPORT,
     PROGRESS_ORIGIN_MODEL,
     PROGRESS_ORIGIN_RESUME,
     REJECTED_REPLIES_SUBDIR,
@@ -31,13 +26,10 @@ from llm_conductor.constants import (
     REJECTED_REPLY_LOG_LENGTH,
     REJECTED_REPLY_META_SUFFIX,
     REJECTED_REPLY_NO_FILE_LABEL,
-    RESOURCE_KEY_MARKER,
     STATISTICS_LOG_LEVELS,
-    TRANSLATION_TEXT_MARKER,
     USAGE_NON_API_CACHE_HIT,
     USAGE_NON_API_DEDUP,
     USAGE_NON_API_RESUME,
-    VERIFICATION_TEXT_MARKER,
 )
 from llm_conductor.core.api_client import build_model_payload
 from llm_conductor.core.cache import build_sampling_identity
@@ -62,19 +54,15 @@ from llm_conductor.l10n.context import (
     KeyPath,
     LinguisticContext,
     LinguisticHint,
-    build_glossary_string,
 )
 from llm_conductor.l10n.preview import (
     PreviewSelection,
     build_preview_record,
     format_prompt_preview,
 )
+from llm_conductor.l10n.request import assemble_leaf_request
 from llm_conductor.l10n.validation import ReplyValidationResult, validate_model_reply
-from llm_conductor.utils import (
-    mask_tags,
-    split_boundary_whitespace,
-    unmask_tags,
-)
+from llm_conductor.utils import unmask_tags
 
 if TYPE_CHECKING:
     from llm_conductor.interfaces import (
@@ -133,7 +121,8 @@ class RecursiveProcessor:
                  preview_only: bool = False,
                  preview: Optional[PreviewSelection] = None,
                  verification_preliminary: bool = False,
-                 resume: Optional[StageResumeSession] = None):
+                 resume: Optional[StageResumeSession] = None,
+                 canonical_imports: Optional[Mapping[str, str]] = None):
         """
         Args:
             config: Processor-facing configuration.
@@ -145,6 +134,8 @@ class RecursiveProcessor:
             verification_preliminary: Mark offline verification requests whose
                 translation is not yet known.
             resume: Optional stage-local resume journal.
+            canonical_imports: Imported answers keyed by full cache key. A hit
+                is accepted as resume before the model and before the disk cache.
         """
         self.config = config
         self.preview_prompts = preview_prompts
@@ -152,6 +143,7 @@ class RecursiveProcessor:
         self._preview = preview
         self._verification_preliminary = verification_preliminary
         self._resume = resume
+        self._canonical_imports = dict(canonical_imports or {})
 
         self.logger = config.logger
         self.is_debug = config.is_debug_mode
@@ -543,55 +535,28 @@ class RecursiveProcessor:
                     )
                 return value
 
-        prefix, core, suffix = split_boundary_whitespace(value)
-
-        # Verification matches glossary terms against the English source, not the translation.
-        if is_verification and isinstance(original_data, str):
-            glossary_string = build_glossary_string(original_data, glossary, self.config)
-        else:
-            glossary_string = build_glossary_string(value, glossary, self.config)
-
-        # The proofreader gets the English source for alignment reference
-        # — masked with its own independent tag_map, never unmasked back,
-        # so a divergent [Tn] numbering from the translated value's own
-        # masking (below) cannot corrupt either side.
-        original_text_block = ""
-        if is_verification and isinstance(original_data, str) and original_data.strip():
-            original_prefix, original_core, original_suffix = split_boundary_whitespace(original_data)
-            masked_original, original_tag_map = mask_tags(original_core, rules)
-            masked_original = original_prefix + masked_original + original_suffix
-            original_text_block = ORIGINAL_TEXT_BLOCK_TEMPLATE.format(
-                masked_original=masked_original
-            )
-            # Note about marker numbering only when the ORIGINAL block itself
-            # carries markers; otherwise it is noise that can provoke
-            # fabricated_tag / tag_marker_mismatch.
-            if original_tag_map:
-                original_text_block += ORIGINAL_TEXT_BLOCK_NOTE
-
-        # LRU-cached and offline, so it is cheap to run before the cache lookup.
-        linguistic_hints = self.context_analyzer.analyze(path, value)
-        hints_text = "; ".join(hint.instruction for hint in linguistic_hints)
-
-        prompt_template = runtime_config['prompt']
-
-        enhanced_prompt = self._build_enhanced_prompt(
-            base_prompt=prompt_template,
-            hints=linguistic_hints,
-            glossary_string=glossary_string,
-            operation_type=operation_type,
-            original_text_block=original_text_block
+        request = assemble_leaf_request(
+            value=value,
+            path=path,
+            is_verification=is_verification,
+            original_data=original_data,
+            glossary=glossary,
+            runtime_config=runtime_config,
+            mode=mode,
+            rules=rules,
+            context_analyzer=self.context_analyzer,
+            cache_manager=self.cache_manager,
+            config=self.config,
         )
-        # The cache, dedup, and the API share one prompt. A substituted
-        # {RESOURCE_KEY} is part of that string. Without the marker the path
-        # is not inserted, so identical requests still merge.
-        resource_key: Optional[str] = None
-        if RESOURCE_KEY_MARKER in enhanced_prompt:
-            resource_key = path_label
-            request_prompt = enhanced_prompt.replace(RESOURCE_KEY_MARKER, resource_key)
-        else:
-            request_prompt = enhanced_prompt
-        masked_text, tag_map = mask_tags(core, rules)
+        glossary_string = request.glossary_string
+        linguistic_hints = list(request.hints)
+        masked_text = request.masked_text
+        tag_map = request.tag_map
+        request_prompt = request.request_prompt
+        fingerprints = request.fingerprints
+        cache_key = request.cache_key
+        allowed_scripts = request.allowed_scripts
+        prefix, core, suffix = request.prefix, request.core, request.suffix
         enhanced_config = runtime_config.copy()
         enhanced_config['prompt'] = request_prompt
         self._emit_preview(
@@ -601,45 +566,12 @@ class RecursiveProcessor:
         if self.preview_only:
             return value
 
-        # The key hashes the whole request, so identical text with different
-        # hints (`_male` / `_female`) or sampling never shares a cache/dedup entry.
         cache_manager = self.cache_manager
-        allowed_scripts = runtime_config.get('allowed_scripts', self.config.validation.allowed_scripts)
-        cache_key: Optional[str] = None
-        fingerprints: dict = {}
-        if cache_manager is not None:
-            api_url = runtime_config.get('api_url', '')
-            sampling_identity = build_sampling_identity(runtime_config)
-            fingerprints = cache_manager.compute_fingerprints(
-                operation_type=operation_type,
-                model=runtime_config['model'],
-                system_prompt=runtime_config['system_prompt'],
-                prompt_template=prompt_template,
-                hints_text=hints_text,
-                glossary_string=glossary_string,
-                mode=mode,
-                sampling_identity=sampling_identity,
-                api_url=api_url,
-                allowed_scripts=allowed_scripts,
-                content_identity=rules.identity,
-                resource_key=resource_key,
-            )
-            cache_key = cache_manager.create_cache_key(
-                operation_type=operation_type,
-                model=runtime_config['model'],
-                system_prompt=runtime_config['system_prompt'],
-                enhanced_prompt=request_prompt,
-                mode=mode,
-                value=value,
-                sampling_identity=sampling_identity,
-                api_url=api_url,
-                allowed_scripts=allowed_scripts,
-                content_identity=rules.identity,
-                resource_key=resource_key,
-            )
-
+        canonical = self._canonical_imports.get(cache_key) if cache_key is not None else None
         if self._resume is not None and cache_key is not None:
             resumed = self._resume.lookup(leaf_path, cache_key)
+            if canonical is not None:
+                resumed = canonical
             if resumed is not None:
                 if self.config.is_debug_mode:
                     self.config.logger.debug(f"Stage resume hit for {path}")
@@ -659,7 +591,8 @@ class RecursiveProcessor:
                     )
                     self._maybe_auto_save(operation_type)
                 self._note_resume_accepted(
-                    leaf_path, cache_key, resumed, origin=PROGRESS_ORIGIN_RESUME,
+                    leaf_path, cache_key, resumed,
+                    origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,
                     source_text=value, fingerprints=fingerprints,
                 )
                 return resumed
@@ -913,244 +846,6 @@ class RecursiveProcessor:
             print(format_prompt_preview(record))
         if selection is not None and selection.output_path:
             selection.add(record)
-
-    def _inject_original_text(self, prompt: str, original_text_block: str, operation_type: str) -> str:
-        """
-        Place the verification reference block, before any other marker is resolved.
-
-        Runs first in _build_enhanced_prompt(), so the {LINGUISTIC_CONTEXT}/
-        {GLOSSARY} scenarios below always see the result and keep anchoring
-        themselves relative to it - that is what keeps the trailing
-        "Text to translate:"/"Text to proofread:" label immediately followed
-        by the leaf value (nothing else gets inserted after this step runs).
-        Always a no-op for translation, since original_text_block is "" there.
-
-        Replaced at {ORIGINAL_TEXT} if the prompt declares it; otherwise
-        inserted before the sentence containing the operation's keyword
-        ("verify" here - translation never reaches this branch), same anchor
-        _find_sentence_start() gives the context/glossary fallback below; with
-        no keyword either, appended at the end as a last resort.
-
-        Args:
-            prompt: base_prompt, not yet touched by any other marker.
-            original_text_block: ORIGINAL_TEXT_BLOCK_TEMPLATE (+ optional note),
-                or "".
-            operation_type: OPERATION_TRANSLATION or OPERATION_VERIFICATION.
-
-        Returns:
-            Prompt with the reference block placed, or unchanged if there is
-            neither a marker nor a block to insert.
-        """
-        if ORIGINAL_TEXT_MARKER in prompt:
-            return self._replace_last_marker(prompt, ORIGINAL_TEXT_MARKER, original_text_block)
-        if not original_text_block:
-            return prompt
-
-        keyword = "translate" if operation_type == OPERATION_TRANSLATION else "verify"
-        keyword_pos = prompt.lower().rfind(keyword)
-        if keyword_pos != -1:
-            sentence_start = self._find_sentence_start(prompt, keyword_pos)
-            return prompt[:sentence_start] + original_text_block + prompt[sentence_start:]
-        return prompt + original_text_block
-
-    def _build_enhanced_prompt(
-        self,
-        base_prompt: str,
-        hints: List[LinguisticHint],
-        glossary_string: str,
-        operation_type: str = OPERATION_TRANSLATION,
-        original_text_block: str = ""
-    ) -> str:
-        """
-        Inject linguistic hints, the glossary and (verification only) the
-        original-text reference block into the prompt.
-
-        {ORIGINAL_TEXT} (verification only) is resolved first
-        (_inject_original_text()), independently of the scenarios below -
-        it is orthogonal to the context/glossary pairing. Everything that
-        follows then operates on the result of that step.
-
-        Injection strategy for {LINGUISTIC_CONTEXT}/{GLOSSARY} (4 scenarios):
-        1. Both markers present -> each replaced independently.
-        2. Only {LINGUISTIC_CONTEXT} -> context at the marker, glossary right after it.
-        3. Only {GLOSSARY} -> context before the marker, glossary at the marker.
-        4. No markers -> fallback (insert before "Translate"/"Verify", or append).
-
-        Rules for {LINGUISTIC_CONTEXT}/{GLOSSARY}:
-        - Only the last occurrence of each marker is replaced.
-        - Other occurrences are removed ("the clarification goes at the end").
-        - An empty block is not inserted and its marker is stripped.
-
-        Context block format: LINGUISTIC_CONTEXT_BLOCK_TEMPLATE
-        (instructions joined as "<hint1>; <hint2>; <hint3>").
-
-        Args:
-            base_prompt: Base prompt from the configuration.
-            hints: Hints, sorted by priority.
-            glossary_string: Glossary definitions block.
-            operation_type: OPERATION_TRANSLATION or OPERATION_VERIFICATION.
-            original_text_block: ORIGINAL_TEXT_BLOCK_TEMPLATE (+ optional note),
-                or "" (translation always passes "").
-
-        Returns:
-            The prompt with context, glossary and the original-text block injected.
-        """
-        base_prompt = self._inject_original_text(base_prompt, original_text_block, operation_type)
-
-        if hints:
-            hint_instructions = "; ".join(hint.instruction for hint in hints)
-            context_block = LINGUISTIC_CONTEXT_BLOCK_TEMPLATE.format(
-                instructions=hint_instructions
-            )
-        else:
-            context_block = ""
-        
-        has_context_marker = LINGUISTIC_CONTEXT_MARKER in base_prompt
-        has_glossary_marker = GLOSSARY_MARKER in base_prompt
-
-        # === SCENARIO 1: both markers present ===
-        if has_context_marker and has_glossary_marker:
-            if self.config.is_debug_mode:
-                context_pos = base_prompt.rfind(LINGUISTIC_CONTEXT_MARKER)
-                glossary_pos = base_prompt.rfind(GLOSSARY_MARKER)
-
-                if glossary_pos < context_pos:
-                    self.config.logger.debug(
-                        "WARNING: Unusual marker order detected: {GLOSSARY} appears before "
-                        "{LINGUISTIC_CONTEXT}. Consider placing context hints before glossary "
-                        "for better model comprehension."
-                    )
-
-                self.config.logger.debug("Prompt injection: using both markers")
-
-            result = self._replace_last_marker(base_prompt, LINGUISTIC_CONTEXT_MARKER, context_block)
-            result = self._replace_last_marker(result, GLOSSARY_MARKER, glossary_string)
-            return result
-
-        # === SCENARIO 2: context marker only ===
-        if has_context_marker and not has_glossary_marker:
-            if self.config.is_debug_mode:
-                self.config.logger.debug("Prompt injection: using context marker, glossary after it")
-
-            # Glossary goes right after the context.
-            combined_block = context_block + glossary_string
-            result = self._replace_last_marker(base_prompt, LINGUISTIC_CONTEXT_MARKER, combined_block)
-            return result
-
-        # === SCENARIO 3: glossary marker only ===
-        if not has_context_marker and has_glossary_marker:
-            if self.config.is_debug_mode:
-                self.config.logger.debug("Prompt injection: using glossary marker, context before it")
-
-            # Context goes right before the glossary.
-            combined_block = context_block + glossary_string
-            result = self._replace_last_marker(base_prompt, GLOSSARY_MARKER, combined_block)
-            return result
-
-        # === SCENARIO 4: no markers (fallback) ===
-
-        # Look for the operation's keyword from the end (case-insensitive).
-        keyword = "translate" if operation_type == OPERATION_TRANSLATION else "verify"
-        keyword_pos = base_prompt.lower().rfind(keyword)
-
-        if keyword_pos != -1:
-            sentence_start = self._find_sentence_start(base_prompt, keyword_pos)
-
-            if self.config.is_debug_mode:
-                self.config.logger.debug(
-                    f"Prompt injection: detected '{keyword}' at position {keyword_pos}, "
-                    f"sentence starts at {sentence_start} (operation: {operation_type})"
-                )
-
-            # Insert context + glossary before the sentence with the keyword.
-            injection = context_block + glossary_string
-            result = base_prompt[:sentence_start] + injection + base_prompt[sentence_start:]
-            return result
-
-        # Full fallback: no markers and no keyword found.
-        if self.config.is_debug_mode:
-            self.config.logger.debug(
-                "Prompt injection: fallback mode (no markers or 'Translate' found), "
-                "appending to end with explicit marker"
-            )
-
-        result = base_prompt
-
-        if context_block or glossary_string:
-            result += "\n\n"  # Visual separation
-
-            if context_block:
-                result += context_block
-
-            result += glossary_string
-            result += TRANSLATION_TEXT_MARKER if operation_type == OPERATION_TRANSLATION else VERIFICATION_TEXT_MARKER
-
-        return result
-    
-    def _replace_last_marker(self, text: str, marker: str, replacement: str) -> str:
-        """
-        Replace the last occurrence of ``marker`` with ``replacement``;
-        remove every earlier occurrence.
-
-        Thread-safe: operates only on immutable strings.
-
-        Args:
-            text: Source text.
-            marker: Marker to replace.
-            replacement: Replacement string (may be empty).
-
-        Returns:
-            Text with the last marker replaced and the rest removed.
-        """
-        if not replacement:
-            return text.replace(marker, "")
-
-        last_pos = text.rfind(marker)
-
-        if last_pos == -1:
-            return text
-
-        text_without_markers = text.replace(marker, "")
-
-        # Adjust the insert index for markers removed before last_pos.
-        markers_before = text[:last_pos].count(marker)
-        adjusted_pos = last_pos - (markers_before * len(marker))
-
-        return (
-            text_without_markers[:adjusted_pos]
-            + replacement
-            + text_without_markers[adjusted_pos:]
-        )
-
-    def _find_sentence_start(self, text: str, position: int) -> int:
-        """
-        Find the start of the sentence that contains ``position``.
-
-        Searches backward for the nearest delimiter: a double newline, a
-        single newline, ``". "``, or the start of the text.
-
-        Thread-safe: operates only on immutable strings.
-
-        Args:
-            text: Text to search.
-            position: Offset inside the sentence.
-
-        Returns:
-            Index of the sentence start.
-        """
-        double_newline = text.rfind("\n\n", 0, position)
-        if double_newline != -1:
-            return double_newline + 2  # Skip past \n\n.
-
-        single_newline = text.rfind("\n", 0, position)
-        if single_newline != -1:
-            return single_newline + 1  # Skip past \n.
-
-        dot_space = text.rfind(". ", 0, position)
-        if dot_space != -1:
-            return dot_space + 2  # Skip past ". ".
-
-        return 0
 
     def _maybe_auto_save(self, operation_type: str) -> None:
         """
@@ -1446,6 +1141,7 @@ def process_stage_recursive(
     continue_stage: bool = False,
     progress: Optional['ProgressStorageProtocol'] = None,
     relative_path: str = '',
+    canonical_imports: Optional[Mapping[str, str]] = None,
 ) -> Any:
     """
     Run one pipeline stage over a JSON tree and write the stage output file.
@@ -1469,6 +1165,7 @@ def process_stage_recursive(
         continue_stage: When True, reuse matching leaves from the progress database.
         progress: Open progress store for this result root. None skips resume.
         relative_path: Portable file identity for the progress rows.
+        canonical_imports: Imported answers for this work, keyed by full cache key.
 
     Returns:
         The processed tree, with the structure of input_data.
@@ -1498,7 +1195,7 @@ def process_stage_recursive(
         config, context_analyzer, heartbeat=heartbeat,
         preview_prompts=preview_prompts, preview_only=preview_only,
         preview=preview, verification_preliminary=verification_preliminary,
-        resume=resume_session,
+        resume=resume_session, canonical_imports=canonical_imports,
     )
 
     try:

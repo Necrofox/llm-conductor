@@ -10,7 +10,7 @@ from typing import Dict, List, Mapping, Optional, TextIO
 
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
-from llm_conductor.cli.runner import RunOptions
+from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.constants import (
     EXIT_SUCCESS,
