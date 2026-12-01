@@ -1308,13 +1308,12 @@ class Config:
 
     def print_api_metrics(self) -> None:
         """
-        Log the API performance summary for both pipeline stages.
+        Log completed leaf API calls for both pipeline stages.
 
-        total_requests counts every attempt, successful or not, so a stage
-        prints its block as soon as anything was attempted - a run where
-        every request failed still reports a request count and a failure
-        line instead of staying silent. A failure line is logged at
-        WARNING to stand out from the plain request count.
+        ``total_requests`` counts one completed leaf call, successful or not,
+        so a stage prints its block as soon as anything was attempted. HTTP
+        retries are not extra leaf calls; those attempts are in
+        ``print_stage_usage_summary``. A failure line is logged at WARNING.
         """
         metrics_snapshot = self.metrics.get_snapshot()
 
@@ -1354,6 +1353,38 @@ class Config:
                     f"rerun re-queries only those leaves and measures failure "
                     f"ratio against that smaller request set)"
                 )
+
+    def print_stage_usage_summary(self) -> None:
+        """
+        Log resume, cache, dedup, and HTTP attempts from the usage ledger.
+
+        Counts are per stage. ``API attempts`` includes retries and excludes
+        preflight. Resume leaves add no tokens and are not labeled cache hits.
+        Leaf-call timing stays in ``print_api_metrics``.
+        """
+        activity = self.usage_ledger.stage_activity()
+        lines = ['STAGE USAGE SUMMARY']
+        shown = False
+        for operation, label in (
+            (OPERATION_TRANSLATION, 'Translation'),
+            (OPERATION_VERIFICATION, 'Verification'),
+        ):
+            row = activity.get(operation)
+            if not row:
+                continue
+            attempts = row['api_attempts']
+            if not (row['resume'] or row['cache_hit'] or row['dedup'] or attempts):
+                continue
+            shown = True
+            lines.append(
+                f"  {label}: resume {row['resume']}, cache hits {row['cache_hit']}, "
+                f"dedup {row['dedup']}, API attempts {attempts} "
+                f"(successful {row['successful_attempts']}, "
+                f"failed {row['failed_attempts']}, rejected {row['rejected_attempts']})"
+            )
+        if not shown:
+            return
+        self.logger.info('\n'.join(lines))
 
     def failure_ratio_violations(self) -> List[Tuple[str, float]]:
         """

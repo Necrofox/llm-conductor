@@ -86,7 +86,13 @@ def test_review_domain_helpers_do_not_depend_on_cli(relative):
     assert not any(module.startswith("llm_conductor.cli") for module in _imported_modules(tree))
 
 
-@pytest.mark.parametrize("relative", ["cli/review.py", "cli/dry_run.py"])
+@pytest.mark.parametrize("relative", ["cli/review.py", "cli/dry_run.py", "cli/resume_audit.py"])
 def test_command_options_do_not_require_the_processing_runner(relative):
     tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
     assert "llm_conductor.cli.runner" not in _imported_modules(tree)
+
+
+@pytest.mark.parametrize("relative", ["cli/resume_audit.py", "cli/verification_input.py"])
+def test_readonly_input_consumers_do_not_import_the_sqlite_backend(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert "llm_conductor.core.progress" not in _imported_modules(tree)

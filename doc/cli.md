@@ -89,7 +89,7 @@ existing `translated/` file, without translation rows in progress.
 | `--strict` | Translation in strict mode (JSON targets only) |
 | `--no-cache` | Disable persistent cache for this run |
 | `--continue` | Resume accepted leaves from `{result}/progress.sqlite` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file. A run without this flag replaces saved progress for each file and stage it enters |
-| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Warns when accepted progress exists, without counting matches |
+| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Without `--continue`, warns when accepted progress exists and does not count matches. With `--continue`, counts which stored leaves can be resumed |
 | `--preview-prompts` | Print each shown leaf: source file, structural path, operation, final hints with origin, and the provider JSON payload. With `--dry-run`, print only. Without it, the run still calls the API (session flag) |
 | `--preview-path JSON` | Exact structural path as a JSON array (`["flat.key"]`, `["flat","key"]`, `["items",0,"name"]`). Repeatable. Filters the preview only (session flag) |
 | `--preview-limit N` | Non-negative maximum number of preview requests across all files and stages. Default: unlimited; `0` emits none. Does not limit processing or API calls (session flag) |
@@ -109,15 +109,30 @@ errors, exit `3` when a resolved profile/config fails to load (same as a real
 `run`). On success it prints an effective-settings table (index, original,
 draft, stage, strict, llm_config, glossary, context, result paths). If
 accepted progress or an unimported pilot index is readable, it warns that a
-run without `--continue` replaces that progress. It does not count matching
-leaves, and it does not migrate, snapshot, or compact. A corrupt or
-unsupported database, or a network result path, exits `2` and leaves the
-file in place.
+run without `--continue` replaces that progress. Without `--continue` it
+does not count matching leaves. It does not migrate, snapshot, or compact.
+A corrupt, unsupported, or unreadable database (including missing required
+columns or a failure while reading progress), or a network result path, exits
+`2` and leaves the file in place.
+`run --dry-run --continue` then counts, for every file and stage, loaded
+candidates, confirmed full-key matches, definite resume misses, undetermined
+verification inputs, and skipped leaves. `loaded` counts local file/stage
+candidates; `confirmed` counts accepted answers whose full request key matches,
+including canonical imported answers elsewhere in the same result root, even
+outside the current manifest. An imported answer takes precedence over a local
+candidate. Thus `confirmed` can exceed `loaded`. Without a local header or an
+applicable canonical answer, the stage is fresh and still exits `0`; a missing
+database is also fresh. A resume miss is further
+work, not an API call: cache or dedup may satisfy it, and the plan does not
+estimate that cost. An incompatible operation or file fingerprint exits `2`
+after every file is reported. On a real `--continue` that same mismatch fails
+the file and can exit `5` when the file-failure ratio is exceeded.
+`--preview-path` and `--preview-limit` do not change these audit counts.
 `--preview-prompts` with `--dry-run` then prints the provider JSON payload of
 every shown leaf and still makes no API call and writes no results.
 `--preview-path` and `--preview-limit` choose which of those requests are
-shown; they do not change the set of processed resources, the number of real
-calls, or input preflight. Using either without `--preview-prompts` or
+shown; they do not change the set of processed resources, the resume-audit
+counts, the number of real calls, or input preflight. Using either without `--preview-prompts` or
 `--preview-output` is exit 2. `--preview-output` writes one JSON object per
 shown request and does not print that preview to stdout unless
 `--preview-prompts` is also set.
@@ -147,7 +162,8 @@ writes no results.
 | API unavailable | stages that call the model | not checked | exit `4` |
 | Target / cache / result lock held | any | not checked | exit `7` |
 | Leaf degradation / request or file failure ratio | processing | not applicable | exit `5` when a failure ratio exceeds its threshold or `fail_on_any_error` is enabled and a leaf is degraded (exit `6` on circuit breaker) |
-| Stale / missing leaves sidecar gates during verify | `verify` without `draft` | not checked (sidecar optional) | warning or per-file fail as documented in [pipeline.md](pipeline.md) |
+| Saved progress operation or file fingerprint does not match | any | exit `2` when `--continue` is set, after every file is reported; without `--continue`, not a failure | the file fails on `--continue`; exit `5` when the file-failure ratio is exceeded |
+| Stale / missing leaves sidecar gates during verify | `verify` without `draft` | with `--continue`, gates apply (schema v1 exits `2`; a missing sidecar warns); without `--continue`, not checked | warning or per-file fail as documented in [pipeline.md](pipeline.md) |
 
 `translate` and `all` do not require a prior `translated/` tree (the run
 writes it). `verify` without `draft` does.

@@ -22,7 +22,7 @@ from llm_conductor.interfaces import (
     CacheManagerProtocol,
     ContentRulesProtocol,
     LinguisticAnalyzerProtocol,
-    ProcessorConfigProtocol,
+    RequestPreparationConfigProtocol,
 )
 from llm_conductor.l10n.context import KeyPath, LinguisticHint, build_glossary_string
 from llm_conductor.l10n.prompt import build_enhanced_prompt
@@ -58,7 +58,7 @@ def assemble_leaf_request(
     rules: ContentRulesProtocol,
     context_analyzer: LinguisticAnalyzerProtocol,
     cache_manager: Optional[CacheManagerProtocol],
-    config: ProcessorConfigProtocol,
+    config: RequestPreparationConfigProtocol,
 ) -> LeafRequest:
     """
     Build the request the leaf pipeline hashes.

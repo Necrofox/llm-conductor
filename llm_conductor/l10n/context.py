@@ -30,7 +30,7 @@ from llm_conductor.constants import (
 )
 
 if TYPE_CHECKING:
-    from llm_conductor.interfaces import ProcessorConfigProtocol
+    from llm_conductor.interfaces import RequestPreparationConfigProtocol
 
 @dataclass(frozen=True)
 class KeyPath:
@@ -449,7 +449,7 @@ class LinguisticContext:
     call below never runs with the lock held.
     """
 
-    def __init__(self, config: 'ProcessorConfigProtocol',
+    def __init__(self, config: 'RequestPreparationConfigProtocol',
                  rules: Tuple[ContextRule, ...] = ()):
         """
         Args:
@@ -712,7 +712,7 @@ class LinguisticContext:
         with self._cache_lock:
             self._analysis_cache.clear()
 
-def build_glossary_string(text: str, glossary: dict, config: 'ProcessorConfigProtocol',
+def build_glossary_string(text: str, glossary: dict, config: 'RequestPreparationConfigProtocol',
                          use_word_boundaries: bool = True) -> str:
     """
     Build a glossary definitions block for the terms found in text.

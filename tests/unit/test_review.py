@@ -18,6 +18,7 @@ from llm_conductor.core.review import (
     WorkLeaf,
     build_apply_plan,
     cache_population,
+    canonical_imported_answers,
     classify_edits,
     index_leaves,
     package_document,
@@ -35,6 +36,24 @@ def _leaf(**overrides) -> WorkLeaf:
     }
     values.update(overrides)
     return WorkLeaf(**values)
+
+
+def test_canonical_answers_include_empty_imports_from_other_files():
+    leaves = [
+        _leaf(value="model answer"),
+        _leaf(relative_path="outside.json", value="", origin=PROGRESS_ORIGIN_IMPORT),
+    ]
+    assert canonical_imported_answers(leaves) == {"key-1": ""}
+    assert cache_population(leaves).imports == {"key-1": ""}
+
+
+def test_conflicting_canonical_imports_are_rejected():
+    leaves = [
+        _leaf(value="first", origin=PROGRESS_ORIGIN_IMPORT),
+        _leaf(relative_path="outside.json", value="second", origin=PROGRESS_ORIGIN_IMPORT),
+    ]
+    with pytest.raises(ProgressError, match="two imported answers"):
+        canonical_imported_answers(leaves)
 
 
 def _record(leaf: WorkLeaf, **overrides) -> ReviewRecord:

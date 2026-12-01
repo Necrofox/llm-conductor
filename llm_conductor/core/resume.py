@@ -13,13 +13,16 @@ import copy
 import hashlib
 import json
 import threading
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
     CACHE_KEY_VERSION,
+    DEFAULT_CONTENT_IDENTITY,
+    MODE_STYLE,
     PROGRESS_ORIGIN_MODEL,
 )
+from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
 from llm_conductor.exceptions import FileOperationError
@@ -109,6 +112,197 @@ def run_component_fingerprints(
         name: hashlib.md5(text.encode('utf-8')).hexdigest()
         for name, text in parts.items()
     }
+
+
+# Operator-facing groups. The combined fingerprint stays the hard-fail check.
+_COMPONENT_GROUPS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ('source', ('source',)),
+    ('prompt', ('system_prompt', 'prompt_template')),
+    ('model-endpoint', ('model', 'api_url')),
+    ('sampling', ('sampling',)),
+    ('content', ('content_rules', 'allowed_scripts')),
+    ('mode', ('mode',)),
+    ('operation', ('operation',)),
+    ('cache_key_version', ('cache_key_version',)),
+)
+
+
+@dataclass(frozen=True)
+class StageResumeIdentity:
+    """File-level resume identity shared by continue and the read-only audit."""
+
+    source_digest: str
+    run_fingerprint: str
+    components: Dict[str, str]
+
+    @property
+    def components_json(self) -> str:
+        """Canonical JSON stored on ``file_stage.components_json``."""
+        return json.dumps(self.components, sort_keys=True, ensure_ascii=False)
+
+
+@dataclass(frozen=True)
+class ResumeComponentDiff:
+    """Named component groups that differ from stored digests."""
+
+    names: Tuple[str, ...]
+    details: Tuple[str, ...]
+    cause_unavailable: bool
+
+
+def stage_resume_identity(
+    *,
+    operation_type: str,
+    model: str,
+    system_prompt: str,
+    prompt_template: str,
+    mode: str,
+    sampling_identity: str,
+    api_url: str,
+    allowed_scripts: Tuple[str, ...],
+    content_identity: Tuple[str, str],
+    source_digest: str,
+) -> StageResumeIdentity:
+    """Build the file fingerprint and the per-component digests from one input."""
+    return StageResumeIdentity(
+        source_digest=source_digest,
+        run_fingerprint=build_run_fingerprint(
+            operation_type=operation_type,
+            model=model,
+            system_prompt=system_prompt,
+            prompt_template=prompt_template,
+            mode=mode,
+            sampling_identity=sampling_identity,
+            api_url=api_url,
+            allowed_scripts=allowed_scripts,
+            content_identity=content_identity,
+            source_digest=source_digest,
+        ),
+        components=run_component_fingerprints(
+            operation_type=operation_type,
+            model=model,
+            system_prompt=system_prompt,
+            prompt_template=prompt_template,
+            mode=mode,
+            sampling_identity=sampling_identity,
+            api_url=api_url,
+            allowed_scripts=allowed_scripts,
+            content_identity=content_identity,
+            source_digest=source_digest,
+        ),
+    )
+
+
+def stage_mode(runtime_config: Mapping[str, Any]) -> str:
+    """Mode string stored on the stage fingerprint and on each leaf key."""
+    return str(runtime_config.get('mode', MODE_STYLE))
+
+
+def stage_resume_identity_for_config(
+    *,
+    operation: str,
+    runtime_config: Mapping[str, Any],
+    mode: str,
+    input_data: Any,
+    original_data: Any,
+    default_processing: Any,
+    default_allowed_scripts: Any,
+) -> StageResumeIdentity:
+    """
+    Identity of one file and stage from the same fields ``--continue`` stores.
+
+    ``original_data`` wins when it is present so a changed English source
+    invalidates continue. Verification and translation both use that rule.
+    """
+    rules = runtime_config.get('processing', default_processing)
+    content_identity = tuple(getattr(rules, 'identity', DEFAULT_CONTENT_IDENTITY))
+    allowed_scripts = tuple(runtime_config.get('allowed_scripts', default_allowed_scripts))
+    fingerprint_source = original_data if original_data is not None else input_data
+    return stage_resume_identity(
+        operation_type=operation,
+        model=str(runtime_config['model']),
+        system_prompt=str(runtime_config['system_prompt']),
+        prompt_template=str(runtime_config['prompt']),
+        mode=mode,
+        sampling_identity=build_sampling_identity(runtime_config),
+        api_url=str(runtime_config.get('api_url', '')),
+        allowed_scripts=allowed_scripts,
+        content_identity=(str(content_identity[0]), str(content_identity[1])),
+        source_digest=source_fingerprint(fingerprint_source),
+    )
+
+
+def _parse_component_json(stored_json: Optional[str]) -> Optional[Mapping[str, Any]]:
+    """Return a component object, or None when the precise cause cannot be named."""
+    if stored_json is None or not str(stored_json).strip():
+        return None
+    try:
+        stored = json.loads(stored_json)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(stored, dict) or not stored:
+        return None
+    return stored
+
+
+def changed_resume_components(
+    stored_json: Optional[str],
+    current: Mapping[str, str],
+) -> ResumeComponentDiff:
+    """
+    Name stored component digests that differ from ``current``.
+
+    ``cause_unavailable`` is set when the stored JSON is missing, empty,
+    or cannot explain a fingerprint mismatch. Matching digests are not
+    turned into a guessed cause.
+    """
+    stored = _parse_component_json(stored_json)
+    if stored is None:
+        return ResumeComponentDiff(names=(), details=(), cause_unavailable=True)
+    names = []
+    details = []
+    for label, keys in _COMPONENT_GROUPS:
+        changed = []
+        for key in keys:
+            raw = stored.get(key)
+            if not isinstance(raw, str):
+                continue
+            if raw != current.get(key):
+                changed.append(key)
+        if changed:
+            names.append(label)
+            details.extend(changed)
+    if names:
+        return ResumeComponentDiff(
+            names=tuple(names), details=tuple(details), cause_unavailable=False,
+        )
+    # Comparable digests match, or the stored row omits the groups that changed.
+    return ResumeComponentDiff(names=(), details=(), cause_unavailable=True)
+
+
+def describe_resume_fingerprint_mismatch(
+    stored_json: Optional[str],
+    current: Mapping[str, str],
+) -> str:
+    """One clause for a file-level fingerprint mismatch."""
+    diff = changed_resume_components(stored_json, current)
+    if diff.cause_unavailable:
+        return 'precise cause is unavailable'
+    names = ', '.join(diff.names)
+    details = ', '.join(diff.details)
+    return f'changed: {names} ({details})'
+
+
+def resolve_resume_value(
+    cache_key: str,
+    candidate: Optional[str],
+    canonical_imports: Mapping[str, str],
+) -> Optional[str]:
+    """Prefer a canonical full-key answer over a matching local candidate.
+
+    None means there is no accepted answer; an empty string is a valid answer.
+    """
+    return canonical_imports.get(cache_key, candidate)
 
 
 def _set_at_path(tree: Any, segments: list, value: str) -> bool:
@@ -236,7 +430,7 @@ class StageResumeSession:
         self._store.complete_file_stage(self._header)
         self._prior = self._store.fetch_leaves(self.relative_path, self.stage)
         self.logger.info(
-            f"--continue: reusing {len(self._prior)} accepted leaf(ves) "
+            f"--continue: loaded {len(self._prior)} candidate leaf(ves) "
             f"from {self._store.db_path}"
         )
 

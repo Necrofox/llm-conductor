@@ -194,6 +194,40 @@ class UsageLedger:
                 bucket['total_tokens'] += prompt + completion
         return totals
 
+    def stage_activity(self) -> Dict[str, Dict[str, int]]:
+        """
+        Resume, cache, dedup, and HTTP attempt counts for the two pipeline stages.
+
+        Preflight probes stay out of these buckets. ``api_attempts`` counts
+        every HTTP try, including retries. Resume leaves are not cache hits
+        and contribute no tokens.
+        """
+        with self._lock:
+            non_api = {
+                stage: dict(counts) for stage, counts in self._non_api.items()
+            }
+            attempts = [self._attempts[attempt_id] for attempt_id in self._order]
+        report: Dict[str, Dict[str, int]] = {}
+        for stage in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
+            stage_attempts = [item for item in attempts if item.stage == stage]
+            counts = non_api.get(stage, {})
+            report[stage] = {
+                'resume': counts.get(USAGE_NON_API_RESUME, 0),
+                'cache_hit': counts.get(USAGE_NON_API_CACHE_HIT, 0),
+                'dedup': counts.get(USAGE_NON_API_DEDUP, 0),
+                'api_attempts': len(stage_attempts),
+                'successful_attempts': sum(
+                    item.outcome == USAGE_OUTCOME_SUCCESS for item in stage_attempts
+                ),
+                'failed_attempts': sum(
+                    item.outcome == USAGE_OUTCOME_FAILED for item in stage_attempts
+                ),
+                'rejected_attempts': sum(
+                    item.outcome == USAGE_OUTCOME_REJECTED for item in stage_attempts
+                ),
+            }
+        return report
+
     def build_export(self) -> Dict[str, Any]:
         """Machine-readable usage report for cost re-pricing."""
         with self._lock:

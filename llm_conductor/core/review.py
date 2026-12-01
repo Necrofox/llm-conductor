@@ -380,6 +380,22 @@ def build_apply_plan(
     return ApplyPlan(tuple(updates), tuple(deletes))
 
 
+def canonical_imported_answers(leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
+    """Resolve imported answers across the entire accepted work.
+
+    Raises:
+        ProgressError: A full request key has conflicting imported answers.
+    """
+    answers: Dict[str, str] = {}
+    for leaf in leaves:
+        if leaf.origin != PROGRESS_ORIGIN_IMPORT:
+            continue
+        if leaf.cache_key in answers and answers[leaf.cache_key] != leaf.value:
+            raise ProgressError("accepted progress has two imported answers for one cache key")
+        answers[leaf.cache_key] = leaf.value
+    return answers
+
+
 def cache_population(leaves: Sequence[WorkLeaf]) -> CachePopulation:
     """
     Resolve continue's cache seeds from committed leaves.
@@ -393,18 +409,12 @@ def cache_population(leaves: Sequence[WorkLeaf]) -> CachePopulation:
     grouped: Dict[str, List[WorkLeaf]] = defaultdict(list)
     for leaf in leaves:
         grouped[leaf.cache_key].append(leaf)
-    imports: Dict[str, str] = {}
+    imports = canonical_imported_answers(leaves)
     seeds: List[CacheSeed] = []
     for cache_key, group in grouped.items():
         imported = [leaf for leaf in group if leaf.origin == PROGRESS_ORIGIN_IMPORT]
         if imported:
-            values = {leaf.value for leaf in imported}
-            if len(values) != 1:
-                raise ProgressError(
-                    "accepted progress has two imported answers for one cache key"
-                )
-            value = imported[0].value
-            imports[cache_key] = value
+            value = imports[cache_key]
             seeds.append(CacheSeed(
                 stage=imported[0].stage,
                 cache_key=cache_key,

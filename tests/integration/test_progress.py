@@ -26,6 +26,7 @@ from llm_conductor.core.legacy_resume import (
 from llm_conductor.core.progress import (
     LegacyIndexFile,
     ProgressStore,
+    open_resume_audit_source,
     probe_progress,
     progress_exists_message,
 )
@@ -269,6 +270,37 @@ def test_index_path_must_match_its_file_location(tmp_path):
         _open(root, True)
     assert index.is_file()
     assert not (root / PROGRESS_DB_FILENAME).exists() or _count(root, 'leaf') == 0
+
+
+@pytest.mark.parametrize("audit", [False, True])
+def test_disappeared_pilot_index_is_not_silently_treated_as_fresh(tmp_path, monkeypatch, audit):
+    root = tmp_path / "result"
+    index = _write_legacy(root, "one.json", "translated", {})
+    monkeypatch.setattr(progress_module, "load_resume_index", lambda *_args: None)
+    with pytest.raises(ProgressError, match="disappeared"):
+        if audit:
+            open_resume_audit_source(str(root), FileOperations(), RecordingLogger())
+        else:
+            _open(root, True)
+    assert index.exists()
+    assert not (root / "resume.retired").exists()
+
+
+def test_valid_pilot_audit_and_migration_read_the_same_work(tmp_path):
+    root = tmp_path / "result"
+    index = _write_legacy(root, "one.json", "translated", {
+        '["a"]': ResumeLeafEntry("key", "accepted"),
+    })
+    with open_resume_audit_source(str(root), FileOperations(), RecordingLogger()) as source:
+        audited = source.read_work()
+        assert source.fetch("one.json", "translated").leaves['["a"]'].value == "accepted"
+    assert index.exists()
+    assert not (root / PROGRESS_DB_FILENAME).exists()
+    store, _ = _open(root, True)
+    try:
+        assert store.read_work() == audited
+    finally:
+        store.close()
 
 
 def test_duplicate_index_claims_abort_the_import(tmp_path):

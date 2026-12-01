@@ -11,6 +11,7 @@ import os
 from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from typing import (
     Any,
     Callable,
@@ -24,11 +25,11 @@ from typing import (
 )
 
 from llm_conductor.cli.context_file import ContextSource
-from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.exit_status import ExitStatus
 from llm_conductor.cli.glossary import GlossaryResolver, GlossarySource
 from llm_conductor.cli.heartbeat import HeartbeatWriter
 from llm_conductor.cli.preflight import validate_target_inputs
+from llm_conductor.cli.resume_audit import AuditJob, ResumeAuditor
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import (
@@ -36,6 +37,7 @@ from llm_conductor.cli.validators import (
     validate_input_data,
     validate_runtime_config,
 )
+from llm_conductor.cli.verification_input import VerificationInputReader
 from llm_conductor.cli.work_inputs import WorkInputs
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
@@ -63,12 +65,10 @@ from llm_conductor.constants import (
 )
 from llm_conductor.core.api_client import translate_key, verify_key
 from llm_conductor.core.cache import format_sampling_omission
-from llm_conductor.core.io import safe_read_file, safe_write_file
-from llm_conductor.core.leaf_report import legacy_sidecar_v1_reason
+from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.locking import FileLock
-from llm_conductor.core.progress import ProgressStore
+from llm_conductor.core.progress import ProgressStore, open_resume_audit_source
 from llm_conductor.core.progress_types import WorkLeaf
-from llm_conductor.core.resume import overlay_resume_values
 from llm_conductor.core.review import (
     CachePopulation,
     cache_population,
@@ -165,6 +165,7 @@ class FilePipeline:
         """
         self._config = config
         self._layout = layout
+        self._inputs = VerificationInputReader(config, layout)
         self._heartbeat = heartbeat
         self._preview_prompts = preview_prompts
         self._preview_only = preview_only
@@ -173,91 +174,20 @@ class FilePipeline:
         self._progress = progress
         self._canonical_imports = canonical_imports or {}
 
-    def process(self, entry: TargetEntry, options: RunOptions,
-                glossary: Dict[str, str],
-                runtime_configs: Dict[str, dict],
-                context_rules: Tuple = ()) -> FileOutcome:
+    def _write_final(self, entry: TargetEntry, data: Any) -> str:
         """
-        Process one file; never raises for a problem of this file alone.
-
-        Args:
-            entry: The input file (and optional draft).
-            options: Stage and mode selection for this file.
-            glossary: Glossary {term: translation}.
-            runtime_configs: Validated runtime_config per operation type that runs.
+        Write the final result of a file.
 
         Returns:
-            The outcome; FAILED and CRASHED are already logged.
-        """
-        logger = self._config.logger
-        try:
-            return self._process(entry, options, glossary, runtime_configs, context_rules)
-        except ProgressError:
-            raise
-        except (FileOperationError, OSError) as e:
-            logger.error(f"{entry.relative_path}: {e}")
-            return FileOutcome(entry, FileStatus.FAILED)
-        except Exception as e:  # noqa: BLE001 - one broken file must not stop the others
-            logger.error(f"{entry.relative_path}: unexpected {type(e).__name__}: {e}", include_traceback=True)
-            return FileOutcome(entry, FileStatus.CRASHED)
-
-    def _process(self, entry: TargetEntry, options: RunOptions,
-                 glossary: Dict[str, str],
-                 runtime_configs: Dict[str, dict],
-                 context_rules: Tuple = ()) -> FileOutcome:
-        """
-        The stages of one file.
+            Its path.
 
         Raises:
-            FileOperationError: If an input cannot be read or a result cannot be written.
-            OSError: If a result directory cannot be created.
+            FileOperationError: If it cannot be written.
         """
-        source = self._read_json(entry.source_path, "input data")
-        if not validate_input_data(source, entry.source_path, self._config):
-            raise FileOperationError(f"invalid input data in {entry.source_path}")
-
-        self._config.leaf_outcomes.set_active_file(entry.relative_path)
-
-        data = source
-        if options.translates:
-            data = self._run_stage(
-                entry, STAGE_TRANSLATED, data, source, translate_key,
-                OPERATION_TRANSLATION, glossary, runtime_configs, context_rules)
-            if not self._preview_only:
-                self._write_leaves_sidecar(entry)
-            if self._config.circuit_breaker.is_tripped(OPERATION_TRANSLATION):
-                return self._abort(entry, data, OPERATION_TRANSLATION)
-
-        if options.verifies:
-            if not options.translates:
-                if entry.draft_path is not None:
-                    data = self._read_json(entry.draft_path, "draft data")
-                    self._config.logger.info(f"Loaded draft data from {entry.draft_path}")
-                else:
-                    translated_path = self._layout.stage_path(STAGE_TRANSLATED, entry)
-                    data = self._read_json(translated_path, "translated data")
-                    self._config.logger.info(f"Loaded translated data from {translated_path}")
-                    self._reject_stale_translated_structure(entry, source, data)
-                    self._load_leaves_sidecar(entry)
-                    if self._continue_stage and self._progress is not None:
-                        data = self._overlay_accepted_translations(entry, data)
-            data = self._run_stage(
-                entry, STAGE_REDACTED, data, source, verify_key,
-                OPERATION_VERIFICATION, glossary, runtime_configs, context_rules,
-                verification_preliminary=self._preview_only and options.translates)
-            if not self._preview_only and (
-                options.translates or self._config.leaf_outcomes.sidecar_was_merged()
-            ):
-                self._write_leaves_sidecar(entry)
-            if self._config.circuit_breaker.is_tripped(OPERATION_VERIFICATION):
-                return self._abort(entry, data, OPERATION_VERIFICATION)
-
-        if self._preview_only:
-            return FileOutcome(entry, FileStatus.DONE)
-
-        final_path = self._write_final(entry, data)
-        self._config.logger.info(f"Final output saved to {final_path}")
-        return FileOutcome(entry, FileStatus.DONE)
+        path = self._layout.prepare(STAGE_FINAL, entry)
+        if not safe_write_file(path, data, "final output", self._config.file_ops, self._config.logger):
+            raise FileOperationError(f"failed to write {path}")
+        return path
 
     def _run_stage(self, entry: TargetEntry, stage: str, data: Any, source: Any,
                    process_func: StageFunction, operation_type: str,
@@ -301,70 +231,6 @@ class FilePipeline:
         ):
             self._config.logger.warning(f"Failed to write leaf status sidecar {path}")
 
-    def _overlay_accepted_translations(self, entry: TargetEntry, data: Any) -> Any:
-        """Replace translated leaves with accepted progress before verify-only."""
-        if self._progress is None:
-            return data
-        leaves = self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED)
-        if not leaves:
-            return data
-        return overlay_resume_values(
-            data, {path: leaf.value for path, leaf in leaves.items()},
-        )
-
-    def _reject_stale_translated_structure(
-            self, entry: TargetEntry, source: Any, translated: Any,
-    ) -> None:
-        """
-        Fail verify-only when ``translated/`` no longer matches the original shape.
-
-        Text-only leaf changes at the same path stay allowed (``source_stale``
-        handles those). Structural drift must not reach the editor or overwrite
-        ``final/``.
-        """
-        issues = compare_json_structure(source, translated)
-        if not issues:
-            return
-        detail = "\n".join(f"  {issue}" for issue in issues)
-        raise FileOperationError(
-            f"{entry.relative_path}: translated structure does not match original; "
-            f"re-run translate before verify\n{detail}"
-        )
-
-    def _load_leaves_sidecar(self, entry: TargetEntry) -> None:
-        """
-        Load translation statuses for verify-only gates (degraded / missing / stale).
-
-        Missing sidecar: verification still runs; log once that skip protection
-        is unavailable. Loading a translation record enables
-        ``translation_missing`` skips for that file only.
-        Schema v1 sidecars are rejected with an instruction to re-run translate.
-        """
-        path = self._layout.leaves_path(entry)
-        if not os.path.isfile(path):
-            if self._config.leaf_outcomes.note_sidecar_missing():
-                self._config.logger.warning(
-                    "Leaf status sidecar missing; verification cannot apply "
-                    "translation_degraded / translation_missing gates (status "
-                    "is not inferred from string equality)."
-                )
-            return
-        try:
-            payload = self._read_json(path, "leaf status sidecar")
-        except FileOperationError as exc:
-            self._config.logger.warning(f"Failed to load leaf status sidecar {path}: {exc}")
-            return
-        if not isinstance(payload, dict):
-            return
-        v1_reason = legacy_sidecar_v1_reason(payload)
-        if v1_reason is not None:
-            raise FileOperationError(
-                f"{entry.relative_path}: leaf status sidecar uses schema v1 "
-                f"({v1_reason}); re-run translate to regenerate schema v2 "
-                f"sidecars before verify"
-            )
-        self._config.leaf_outcomes.merge_sidecar(entry.relative_path, payload)
-
     def _abort(self, entry: TargetEntry, data: Any, operation_type: str) -> FileOutcome:
         """Write the partial final result of a stage stopped by the circuit breaker."""
         self._config.logger.error(
@@ -375,30 +241,98 @@ class FilePipeline:
         self._config.logger.info(f"Final output (partial) saved to {final_path}")
         return FileOutcome(entry, FileStatus.ABORTED, operation_type)
 
-    def _write_final(self, entry: TargetEntry, data: Any) -> str:
+    def _process(self, entry: TargetEntry, options: RunOptions,
+                 glossary: Dict[str, str],
+                 runtime_configs: Dict[str, dict],
+                 context_rules: Tuple = ()) -> FileOutcome:
         """
-        Write the final result of a file.
+        The stages of one file.
+
+        Raises:
+            FileOperationError: If an input cannot be read or a result cannot be written.
+            OSError: If a result directory cannot be created.
+        """
+        source = self._inputs.original(entry)
+        if not validate_input_data(source, entry.source_path, self._config):
+            raise FileOperationError(f"invalid input data in {entry.source_path}")
+
+        self._config.leaf_outcomes.set_active_file(entry.relative_path)
+
+        data = source
+        if options.translates:
+            data = self._run_stage(
+                entry, STAGE_TRANSLATED, data, source, translate_key,
+                OPERATION_TRANSLATION, glossary, runtime_configs, context_rules)
+            if not self._preview_only:
+                self._write_leaves_sidecar(entry)
+            if self._config.circuit_breaker.is_tripped(OPERATION_TRANSLATION):
+                return self._abort(entry, data, OPERATION_TRANSLATION)
+
+        if options.verifies:
+            if not options.translates:
+                overlay = None
+                if self._continue_stage and self._progress is not None:
+                    leaves = self._progress.fetch_leaves(
+                        entry.relative_path, STAGE_TRANSLATED,
+                    )
+                    if leaves:
+                        overlay = {
+                            path: leaf.value for path, leaf in leaves.items()
+                        }
+                data = self._inputs.verification_input(entry, source, overlay)
+                if entry.draft_path is not None:
+                    self._config.logger.info(f"Loaded draft data from {entry.draft_path}")
+                else:
+                    translated_path = self._layout.stage_path(STAGE_TRANSLATED, entry)
+                    self._config.logger.info(
+                        f"Loaded translated data from {translated_path}"
+                    )
+            data = self._run_stage(
+                entry, STAGE_REDACTED, data, source, verify_key,
+                OPERATION_VERIFICATION, glossary, runtime_configs, context_rules,
+                verification_preliminary=self._preview_only and options.translates)
+            if not self._preview_only and (
+                options.translates or self._config.leaf_outcomes.sidecar_was_merged()
+            ):
+                self._write_leaves_sidecar(entry)
+            if self._config.circuit_breaker.is_tripped(OPERATION_VERIFICATION):
+                return self._abort(entry, data, OPERATION_VERIFICATION)
+
+        if self._preview_only:
+            return FileOutcome(entry, FileStatus.DONE)
+
+        final_path = self._write_final(entry, data)
+        self._config.logger.info(f"Final output saved to {final_path}")
+        return FileOutcome(entry, FileStatus.DONE)
+
+    def process(self, entry: TargetEntry, options: RunOptions,
+                glossary: Dict[str, str],
+                runtime_configs: Dict[str, dict],
+                context_rules: Tuple = ()) -> FileOutcome:
+        """
+        Process one file; never raises for a problem of this file alone.
+
+        Args:
+            entry: The input file (and optional draft).
+            options: Stage and mode selection for this file.
+            glossary: Glossary {term: translation}.
+            runtime_configs: Validated runtime_config per operation type that runs.
 
         Returns:
-            Its path.
-
-        Raises:
-            FileOperationError: If it cannot be written.
+            The outcome; FAILED and CRASHED are already logged.
         """
-        path = self._layout.prepare(STAGE_FINAL, entry)
-        if not safe_write_file(path, data, "final output", self._config.file_ops, self._config.logger):
-            raise FileOperationError(f"failed to write {path}")
-        return path
+        logger = self._config.logger
+        try:
+            return self._process(entry, options, glossary, runtime_configs, context_rules)
+        except ProgressError:
+            raise
+        except (FileOperationError, OSError) as e:
+            logger.error(f"{entry.relative_path}: {e}")
+            return FileOutcome(entry, FileStatus.FAILED)
+        except Exception as e:  # noqa: BLE001 - one broken file must not stop the others
+            logger.error(f"{entry.relative_path}: unexpected {type(e).__name__}: {e}", include_traceback=True)
+            return FileOutcome(entry, FileStatus.CRASHED)
 
-    def _read_json(self, path: str, description: str) -> Any:
-        """
-        Read a JSON input.
-
-        Raises:
-            FileOperationError: If it is missing, unreadable or not valid JSON.
-        """
-        return safe_read_file(path, description, self._config.file_ops, self._config.logger,
-                              critical=True, as_text=False)
 
 
 class TargetRunner:
@@ -464,102 +398,6 @@ class TargetRunner:
         if self._preview is None:
             return True
         return self._preview.write(self._config.file_ops, self._config.logger)
-
-    def preview(self) -> int:
-        """Print effective prompts for every selected stage. No locks, API or result writes."""
-        show_stdout = True if self._preview is None else self._preview.stdout
-        pipeline = FilePipeline(
-            self._config, self._layout,
-            preview_prompts=show_stdout, preview_only=True, preview=self._preview,
-        )
-        failed = False
-        for entry in self._target.entries:
-            options = self._options_for(entry)
-            if options.translates and options.verifies:
-                self._config.logger.warning(
-                    "Offline verification preview uses original text as a placeholder; "
-                    "use a translated draft for an exact verification request."
-                )
-            glossary = self._glossary_for(entry)
-            context = self._context_for(entry)
-            runtime_configs = self._runtime_configs_for(entry, options)
-            outcome = pipeline.process(entry, options, glossary.terms, runtime_configs, context.rules)
-            failed = failed or outcome.status != FileStatus.DONE
-        if not self._write_preview():
-            failed = True
-        return EXIT_INTERNAL_ERROR if failed else EXIT_SUCCESS
-
-    def run(self) -> int:
-        """
-        Run the pipeline over every file of the target.
-
-        Returns:
-            The exit code of the run (EXIT_CODE_PRIORITY decides between problems).
-        """
-        status = ExitStatus()
-        self._log_parameters()
-        union_ops = self._union_operations()
-        # Heartbeat profile/glossary: bootstrap profile and first non-empty glossary.
-        first_glossary = next(
-            (g for g in self._glossaries.values() if g.terms),
-            GlossarySource(),
-        )
-        heartbeat = HeartbeatWriter(
-            cache_dir=self._config.cache_dir,
-            interval=self._config.heartbeat_interval,
-            interval_sec=self._config.heartbeat_interval_sec,
-            file_ops=self._config.file_ops,
-            logger=self._config.logger,
-            target=self._target,
-            profile_name=self._config.profile_name,
-            stages=union_ops,
-            glossary=first_glossary,
-        )
-        terminal_status = HEARTBEAT_STATUS_COMPLETED
-        try:
-            try:
-                with ExitStack() as locks:
-                    self._acquire_locks(locks)
-                    self._execute(status, heartbeat)
-            except LockUnavailableError as e:
-                self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
-                status.record(EXIT_TARGET_LOCKED, str(e))
-            except ConfigValidationError as e:
-                self._config.logger.error(f"Runtime configuration is invalid: {e}")
-                status.record(EXIT_CONFIG_ERROR, str(e))
-            except (ProgressError, ReviewError) as e:
-                if self._progress_kept:
-                    self._config.logger.error(
-                        f"{e}. Accepted progress already committed in this run was kept."
-                    )
-                else:
-                    self._config.logger.error(f"{e}. Nothing was processed.")
-                status.record(EXIT_USAGE_ERROR, str(e))
-
-            if not self._write_preview():
-                status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
-        except RunInterrupted:
-            terminal_status = HEARTBEAT_STATUS_INTERRUPTED
-            status.record(EXIT_INTERRUPTED, "run interrupted")
-            try:
-                self._write_preview()
-            except Exception as exc:  # noqa: BLE001 - preserve the interruption
-                self._config.logger.warning(f"Could not save interrupted preview: {exc}")
-            raise
-        except Exception:
-            status.record(EXIT_INTERNAL_ERROR, "unexpected run failure")
-            raise
-        finally:
-            if heartbeat.started and not heartbeat.finalized:
-                heartbeat.set_problems(status.records)
-                heartbeat.finalize(
-                    terminal_status,
-                    EXIT_INTERRUPTED if terminal_status == HEARTBEAT_STATUS_INTERRUPTED else status.code,
-                )
-        code = status.code
-        log = self._config.logger.info if code == EXIT_SUCCESS else self._config.logger.error
-        log(f"Run finished with exit code {code}")
-        return code
 
     def _options_for(self, entry: TargetEntry) -> RunOptions:
         """Effective stage/strict for one entry."""
@@ -640,6 +478,291 @@ class TargetRunner:
         locks.enter_context(FileLock(
             os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))
 
+    def _runtime_configs_for(self, entry: TargetEntry, options: RunOptions) -> Dict[str, dict]:
+        """
+        Validated runtime configurations of the stages that run for one entry.
+
+        Raises:
+            ConfigValidationError: If one is invalid.
+        """
+        factory = self._factories[self._profile_path_for(entry)]
+        configs: Dict[str, dict] = {}
+        if options.translates:
+            translation = factory.get_translation_config_for_mode(options.translation_mode)
+            translation['mode'] = options.translation_mode
+            configs[OPERATION_TRANSLATION] = validate_runtime_config(
+                translation, self._config, OPERATION_TRANSLATION)
+        if options.verifies:
+            verification = factory.get_verification_config()
+            verification['mode'] = MODE_VERIFICATION
+            configs[OPERATION_VERIFICATION] = validate_runtime_config(
+                verification, self._config, OPERATION_VERIFICATION)
+        profile = self._profile_path_for(entry)
+        for operation_type, runtime in configs.items():
+            notice = format_sampling_omission(runtime)
+            logged = (profile, operation_type)
+            if notice is not None and logged not in self._sampling_omission_logged:
+                self._sampling_omission_logged.add(logged)
+                self._config.logger.info(f"{operation_type}: {notice}")
+        return configs
+
+    def _endpoints_available(self) -> bool:
+        """
+        Preflight check of every endpoint required by any entry.
+
+        Skipped when [preflight].check_availability is false.
+
+        Returns:
+            False if an endpoint failed the check (the reason is logged).
+        """
+        config = self._config
+        if not config.preflight.check_availability:
+            config.logger.info("API availability check disabled ([preflight].check_availability = false)")
+            return True
+
+        checked: set[Tuple[str, str, str, str, bool]] = set()
+        for entry in self._target.entries:
+            options = self._options_for(entry)
+            runtime_configs = self._runtime_configs_for(entry, options)
+            ends = self._endpoints[self._profile_path_for(entry)]
+            pairs = []
+            if options.translates:
+                pairs.append((OPERATION_TRANSLATION, ends.translation))
+            if options.verifies:
+                pairs.append((OPERATION_VERIFICATION, ends.verification))
+            for operation_type, api in pairs:
+                omitted = runtime_configs[operation_type]['omit_parameters']
+                probe_identity = (
+                    api.url, api.model, api.api_type, api.max_tokens_param,
+                    'num_predict' in omitted,
+                )
+                if probe_identity in checked:
+                    continue
+                config.logger.info(f"Checking {operation_type} API availability "
+                                   f"({os.path.basename(self._profile_path_for(entry))})...")
+                if not check_api_availability(api.url, api.model, api.api_type, config,
+                                              api_key=api.api_key, timeout=config.preflight.timeout,
+                                              max_tokens_param=api.max_tokens_param,
+                                              omit_parameters=omitted):
+                    config.logger.error(f"{operation_type.capitalize()} API is not available. "
+                                        f"Check the profile and the API server.")
+                    return False
+                checked.add(probe_identity)
+        return True
+
+    def _write_run_artifacts(self) -> None:
+        """Write run_report.json and usage.json under the result root."""
+        root = self._layout.root
+        try:
+            os.makedirs(root, exist_ok=True)
+        except OSError as exc:
+            self._config.logger.warning(f"Cannot create result root for reports: {exc}")
+            return
+
+        report_path = os.path.join(root, RUN_REPORT_FILENAME)
+        usage_path = os.path.join(root, USAGE_REPORT_FILENAME)
+        file_ops = self._config.file_ops
+        logger = self._config.logger
+
+        if safe_write_file(
+            report_path, self._config.leaf_outcomes.build_run_report(),
+            "run report", file_ops, logger,
+        ):
+            logger.info(f"Run report written to {report_path}")
+        else:
+            logger.warning(f"Failed to write run report {report_path}")
+
+        if safe_write_file(
+            usage_path, self._config.usage_ledger.build_export(),
+            "usage report", file_ops, logger,
+        ):
+            logger.info(f"Usage report written to {usage_path}")
+        else:
+            logger.warning(f"Failed to write usage report {usage_path}")
+
+    def _warn_residual_cache_miss_ratio(self, operation_type: str, ratio: float) -> None:
+        """
+        Explain exit 5 when this run only re-queried cache misses.
+
+        Rejected replies are never cached, so a second run with a warm cache
+        may call the model only for those residual leaves. Failure ratio is
+        then measured against that smaller request set — a prior successful
+        run can still exit 5 if those leaves fail again. Cache hits > 0 is
+        the signal that this stage was a partial rerun, not a cold start.
+        """
+        cache_stats = self._config.cache_manager.get_stats(operation_type)
+        if cache_stats.get('hits', 0) <= 0:
+            return
+
+        total = (self._config.metrics.get_snapshot()
+                 .get(operation_type, {})
+                 .get('total_requests', 0))
+        self._config.logger.warning(
+            f"{operation_type}: {total} model request(s) were cache misses "
+            f"(new values or prior validation rejects - rejects are never cached). "
+            f"Failure ratio {ratio:.1%} is measured against this run's requests only; "
+            f"a prior successful run can still exit with code {EXIT_FAILURE_RATIO_EXCEEDED} "
+            f"on a cache rerun if those residual leaves fail again. "
+            f"Fix the prompt/model, or remeasure with --no-cache."
+        )
+
+    def _report(self, outcomes: List[FileOutcome], status: ExitStatus) -> None:
+        """Print the run metrics and record failure shares above [resilience].max_failure_ratio."""
+        config = self._config
+        config.print_api_metrics()
+        config.print_stage_usage_summary()
+        if any(g.terms for g in self._glossaries.values()):
+            config.print_glossary_cache_stats()
+        config.print_token_metrics()
+        config.print_leaf_outcome_banner()
+        self._write_run_artifacts()
+
+        threshold = config.resilience.max_failure_ratio
+        for operation_type, ratio in config.failure_ratio_violations():
+            message = (f"{operation_type}: failure ratio {ratio:.1%} exceeds the "
+                       f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
+            config.logger.error(message)
+            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+            self._warn_residual_cache_miss_ratio(operation_type, ratio)
+
+        failed = [o.entry.relative_path for o in outcomes if o.status is FileStatus.FAILED]
+        if failed:
+            ratio = len(failed) / len(outcomes)
+            config.logger.error(f"{len(failed)} of {len(outcomes)} file(s) failed: {', '.join(failed)}")
+            if ratio > threshold:
+                message = (f"file failure ratio {ratio:.1%} exceeds the "
+                           f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
+                config.logger.error(message)
+                status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+
+        if config.resilience.fail_on_any_error and config.leaf_outcomes.has_untreated_error():
+            message = (
+                "one or more leaves ended degraded "
+                "([resilience].fail_on_any_error is enabled)"
+            )
+            config.logger.error(message)
+            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+
+    def _process_file_entries(self, status: ExitStatus, heartbeat: HeartbeatWriter,
+                              pipeline: FilePipeline, entries: Sequence,
+                              outcomes: List[FileOutcome]) -> List[FileOutcome]:
+        """Walk entries until the circuit breaker stops the rest."""
+        for index, entry in enumerate(entries, 1):
+            options = self._options_for(entry)
+            glossary = self._glossary_for(entry)
+            context = self._context_for(entry)
+            runtime_configs = self._runtime_configs_for(entry, options)
+
+            if self._target.is_manifest:
+                self._config.logger.info("=" * 70)
+                self._config.logger.info(f"File {index}/{len(entries)}: {entry.relative_path}")
+                self._config.logger.info(
+                    f"  stage={options.stage} strict={options.strict} "
+                    f"llm_config={entry.llm_config_path or '(bootstrap)'} "
+                    f"glossary={glossary.path or '(none)'} "
+                    f"context={context.path or '(none)'}"
+                    + (f" draft={entry.draft_path}" if entry.draft_path else "")
+                )
+                self._config.logger.info("=" * 70)
+
+            heartbeat.on_file_start(entry, index)
+            outcome = pipeline.process(
+                entry, options, glossary.terms, runtime_configs, context.rules,
+            )
+            outcomes.append(outcome)
+            heartbeat.on_file_done(entry.relative_path, outcome.status.value)
+
+            if outcome.status is FileStatus.CRASHED:
+                status.record(EXIT_INTERNAL_ERROR, f"internal error while processing {entry.relative_path}")
+            if outcome.status is FileStatus.ABORTED:
+                status.record(EXIT_CONSECUTIVE_FAILURES,
+                              f"{outcome.tripped_operation} stopped by the circuit breaker")
+                skipped = len(entries) - index
+                if skipped:
+                    self._config.logger.error(f"Circuit breaker: {skipped} remaining file(s) not processed.")
+                break
+
+        return outcomes
+
+    def _process_files(self, status: ExitStatus,
+                       heartbeat: HeartbeatWriter,
+                       progress: ProgressStorageProtocol) -> List[FileOutcome]:
+        """
+        Process the files in order; the circuit breaker stops the rest.
+
+        Returns:
+            The outcomes of the processed files.
+        """
+        pipeline = FilePipeline(
+            self._config, self._layout, heartbeat=heartbeat,
+            preview_prompts=self._preview_prompts,
+            preview_only=self._preview_only,
+            preview=self._preview,
+            continue_stage=self._continue_stage,
+            progress=progress,
+            canonical_imports=self._canonical_imports,
+        )
+        entries = self._target.entries
+        outcomes: List[FileOutcome] = []
+
+        try:
+            return self._process_file_entries(
+                status, heartbeat, pipeline, entries, outcomes,
+            )
+        except ProgressError:
+            self._partial_file_outcomes = list(outcomes)
+            raise
+
+    def _request_text_by_cache_key(self, leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
+        """Recover compatible unmasked inputs; stale leaves never seed an index."""
+        inputs = WorkInputs(self._target, self._layout, leaves,
+                            self._config.file_ops, self._config.logger)
+        sources: Dict[str, str] = {}
+        for leaf in leaves:
+            if leaf.cache_key in sources:
+                continue
+            try:
+                texts = inputs.resolve(leaf)
+            except (ReviewError, FileOperationError) as exc:
+                self._config.logger.warning(f"Cannot recover accepted cache input: {exc}")
+                continue
+            if texts.source is not None:
+                sources[leaf.cache_key] = texts.source
+        return sources
+
+    def _warm_accepted_cache(
+        self, population: CachePopulation, leaves: Sequence[WorkLeaf],
+    ) -> None:
+        """
+        Write resolved accepted answers into the enabled cache before the walk.
+
+        A failed write is logged. Accepted progress is not rolled back, and the
+        next ``--continue`` tries again.
+        """
+        cache_manager = self._config.cache_manager
+        try:
+            sources = self._request_text_by_cache_key(leaves)
+            for seed in population.seeds:
+                if seed.cache_key not in sources:
+                    continue
+                fingerprints = _fingerprint_metadata(seed.fingerprints_json)
+                metadata = {'fingerprints': fingerprints} if fingerprints else None
+                cache_manager.set(
+                    operation_for_stage(seed.stage),
+                    seed.cache_key,
+                    seed.value,
+                    metadata,
+                    source_value=sources.get(seed.cache_key),
+                )
+            for operation_type in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
+                if not cache_manager.save(operation_type):
+                    raise FileOperationError(f"Could not save {operation_type} cache")
+        except Exception as exc:  # noqa: BLE001 - cache durability must not undo accepted progress
+            self._config.logger.warning(
+                "Failed to populate the cache from accepted progress; corrections stay "
+                f"in the progress database and the next --continue will retry: {exc}"
+            )
+
     def _execute(self, status: ExitStatus, heartbeat: HeartbeatWriter) -> None:
         """
         Everything that happens under the locks.
@@ -716,289 +839,122 @@ class TargetRunner:
         if progress_error is not None:
             raise progress_error
 
-    def _runtime_configs_for(self, entry: TargetEntry, options: RunOptions) -> Dict[str, dict]:
-        """
-        Validated runtime configurations of the stages that run for one entry.
-
-        Raises:
-            ConfigValidationError: If one is invalid.
-        """
-        factory = self._factories[self._profile_path_for(entry)]
-        configs: Dict[str, dict] = {}
-        if options.translates:
-            translation = factory.get_translation_config_for_mode(options.translation_mode)
-            translation['mode'] = options.translation_mode
-            configs[OPERATION_TRANSLATION] = validate_runtime_config(
-                translation, self._config, OPERATION_TRANSLATION)
-        if options.verifies:
-            verification = factory.get_verification_config()
-            verification['mode'] = MODE_VERIFICATION
-            configs[OPERATION_VERIFICATION] = validate_runtime_config(
-                verification, self._config, OPERATION_VERIFICATION)
-        profile = self._profile_path_for(entry)
-        for operation_type, runtime in configs.items():
-            notice = format_sampling_omission(runtime)
-            logged = (profile, operation_type)
-            if notice is not None and logged not in self._sampling_omission_logged:
-                self._sampling_omission_logged.add(logged)
-                self._config.logger.info(f"{operation_type}: {notice}")
-        return configs
-
-    def _endpoints_available(self) -> bool:
-        """
-        Preflight check of every endpoint required by any entry.
-
-        Skipped when [preflight].check_availability is false.
-
-        Returns:
-            False if an endpoint failed the check (the reason is logged).
-        """
-        config = self._config
-        if not config.preflight.check_availability:
-            config.logger.info("API availability check disabled ([preflight].check_availability = false)")
-            return True
-
-        checked: set[Tuple[str, str, str, str, bool]] = set()
+    def preview(self) -> int:
+        """Print effective prompts for every selected stage. No locks, API or result writes."""
+        show_stdout = True if self._preview is None else self._preview.stdout
+        pipeline = FilePipeline(
+            self._config, self._layout,
+            preview_prompts=show_stdout, preview_only=True, preview=self._preview,
+        )
+        failed = False
         for entry in self._target.entries:
             options = self._options_for(entry)
-            runtime_configs = self._runtime_configs_for(entry, options)
-            ends = self._endpoints[self._profile_path_for(entry)]
-            pairs = []
-            if options.translates:
-                pairs.append((OPERATION_TRANSLATION, ends.translation))
-            if options.verifies:
-                pairs.append((OPERATION_VERIFICATION, ends.verification))
-            for operation_type, api in pairs:
-                omitted = runtime_configs[operation_type]['omit_parameters']
-                probe_identity = (
-                    api.url, api.model, api.api_type, api.max_tokens_param,
-                    'num_predict' in omitted,
+            if options.translates and options.verifies:
+                self._config.logger.warning(
+                    "Offline verification preview uses original text as a placeholder; "
+                    "use a translated draft for an exact verification request."
                 )
-                if probe_identity in checked:
-                    continue
-                config.logger.info(f"Checking {operation_type} API availability "
-                                   f"({os.path.basename(self._profile_path_for(entry))})...")
-                if not check_api_availability(api.url, api.model, api.api_type, config,
-                                              api_key=api.api_key, timeout=config.preflight.timeout,
-                                              max_tokens_param=api.max_tokens_param,
-                                              omit_parameters=omitted):
-                    config.logger.error(f"{operation_type.capitalize()} API is not available. "
-                                        f"Check the profile and the API server.")
-                    return False
-                checked.add(probe_identity)
-        return True
-
-    def _request_text_by_cache_key(self, leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
-        """Recover compatible unmasked inputs; stale leaves never seed an index."""
-        inputs = WorkInputs(self._target, self._layout, leaves,
-                            self._config.file_ops, self._config.logger)
-        sources: Dict[str, str] = {}
-        for leaf in leaves:
-            if leaf.cache_key in sources:
-                continue
-            try:
-                texts = inputs.resolve(leaf)
-            except (ReviewError, FileOperationError) as exc:
-                self._config.logger.warning(f"Cannot recover accepted cache input: {exc}")
-                continue
-            if texts.source is not None:
-                sources[leaf.cache_key] = texts.source
-        return sources
-
-    def _warm_accepted_cache(
-        self, population: CachePopulation, leaves: Sequence[WorkLeaf],
-    ) -> None:
-        """
-        Write resolved accepted answers into the enabled cache before the walk.
-
-        A failed write is logged. Accepted progress is not rolled back, and the
-        next ``--continue`` tries again.
-        """
-        cache_manager = self._config.cache_manager
-        try:
-            sources = self._request_text_by_cache_key(leaves)
-            for seed in population.seeds:
-                if seed.cache_key not in sources:
-                    continue
-                fingerprints = _fingerprint_metadata(seed.fingerprints_json)
-                metadata = {'fingerprints': fingerprints} if fingerprints else None
-                cache_manager.set(
-                    operation_for_stage(seed.stage),
-                    seed.cache_key,
-                    seed.value,
-                    metadata,
-                    source_value=sources.get(seed.cache_key),
-                )
-            for operation_type in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
-                if not cache_manager.save(operation_type):
-                    raise FileOperationError(f"Could not save {operation_type} cache")
-        except Exception as exc:  # noqa: BLE001 - cache durability must not undo accepted progress
-            self._config.logger.warning(
-                "Failed to populate the cache from accepted progress; corrections stay "
-                f"in the progress database and the next --continue will retry: {exc}"
-            )
-
-    def _process_files(self, status: ExitStatus,
-                       heartbeat: HeartbeatWriter,
-                       progress: ProgressStorageProtocol) -> List[FileOutcome]:
-        """
-        Process the files in order; the circuit breaker stops the rest.
-
-        Returns:
-            The outcomes of the processed files.
-        """
-        pipeline = FilePipeline(
-            self._config, self._layout, heartbeat=heartbeat,
-            preview_prompts=self._preview_prompts,
-            preview_only=self._preview_only,
-            preview=self._preview,
-            continue_stage=self._continue_stage,
-            progress=progress,
-            canonical_imports=self._canonical_imports,
-        )
-        entries = self._target.entries
-        outcomes: List[FileOutcome] = []
-
-        try:
-            return self._process_file_entries(
-                status, heartbeat, pipeline, entries, outcomes,
-            )
-        except ProgressError:
-            self._partial_file_outcomes = list(outcomes)
-            raise
-
-    def _process_file_entries(self, status: ExitStatus, heartbeat: HeartbeatWriter,
-                              pipeline: FilePipeline, entries: Sequence,
-                              outcomes: List[FileOutcome]) -> List[FileOutcome]:
-        """Walk entries until the circuit breaker stops the rest."""
-        for index, entry in enumerate(entries, 1):
-            options = self._options_for(entry)
             glossary = self._glossary_for(entry)
             context = self._context_for(entry)
             runtime_configs = self._runtime_configs_for(entry, options)
+            outcome = pipeline.process(entry, options, glossary.terms, runtime_configs, context.rules)
+            failed = failed or outcome.status != FileStatus.DONE
+        if not self._write_preview():
+            failed = True
+        return EXIT_INTERNAL_ERROR if failed else EXIT_SUCCESS
 
-            if self._target.is_manifest:
-                self._config.logger.info("=" * 70)
-                self._config.logger.info(f"File {index}/{len(entries)}: {entry.relative_path}")
-                self._config.logger.info(
-                    f"  stage={options.stage} strict={options.strict} "
-                    f"llm_config={entry.llm_config_path or '(bootstrap)'} "
-                    f"glossary={glossary.path or '(none)'} "
-                    f"context={context.path or '(none)'}"
-                    + (f" draft={entry.draft_path}" if entry.draft_path else "")
-                )
-                self._config.logger.info("=" * 70)
+    def audit_continue(self) -> int:
+        """Delegate the prepared file settings to the read-only resume auditor.
 
-            heartbeat.on_file_start(entry, index)
-            outcome = pipeline.process(
-                entry, options, glossary.terms, runtime_configs, context.rules,
-            )
-            outcomes.append(outcome)
-            heartbeat.on_file_done(entry.relative_path, outcome.status.value)
-
-            if outcome.status is FileStatus.CRASHED:
-                status.record(EXIT_INTERNAL_ERROR, f"internal error while processing {entry.relative_path}")
-            if outcome.status is FileStatus.ABORTED:
-                status.record(EXIT_CONSECUTIVE_FAILURES,
-                              f"{outcome.tripped_operation} stopped by the circuit breaker")
-                skipped = len(entries) - index
-                if skipped:
-                    self._config.logger.error(f"Circuit breaker: {skipped} remaining file(s) not processed.")
-                break
-
-        return outcomes
-
-    def _report(self, outcomes: List[FileOutcome], status: ExitStatus) -> None:
-        """Print the run metrics and record failure shares above [resilience].max_failure_ratio."""
-        config = self._config
-        config.print_api_metrics()
-        if any(g.terms for g in self._glossaries.values()):
-            config.print_glossary_cache_stats()
-        config.print_token_metrics()
-        config.print_leaf_outcome_banner()
-        self._write_run_artifacts()
-
-        threshold = config.resilience.max_failure_ratio
-        for operation_type, ratio in config.failure_ratio_violations():
-            message = (f"{operation_type}: failure ratio {ratio:.1%} exceeds the "
-                       f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
-            config.logger.error(message)
-            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
-            self._warn_residual_cache_miss_ratio(operation_type, ratio)
-
-        failed = [o.entry.relative_path for o in outcomes if o.status is FileStatus.FAILED]
-        if failed:
-            ratio = len(failed) / len(outcomes)
-            config.logger.error(f"{len(failed)} of {len(outcomes)} file(s) failed: {', '.join(failed)}")
-            if ratio > threshold:
-                message = (f"file failure ratio {ratio:.1%} exceeds the "
-                           f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
-                config.logger.error(message)
-                status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
-
-        if config.resilience.fail_on_any_error and config.leaf_outcomes.has_untreated_error():
-            message = (
-                "one or more leaves ended degraded "
-                "([resilience].fail_on_any_error is enabled)"
-            )
-            config.logger.error(message)
-            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
-
-    def _write_run_artifacts(self) -> None:
-        """Write run_report.json and usage.json under the result root."""
-        root = self._layout.root
-        try:
-            os.makedirs(root, exist_ok=True)
-        except OSError as exc:
-            self._config.logger.warning(f"Cannot create result root for reports: {exc}")
-            return
-
-        report_path = os.path.join(root, RUN_REPORT_FILENAME)
-        usage_path = os.path.join(root, USAGE_REPORT_FILENAME)
-        file_ops = self._config.file_ops
-        logger = self._config.logger
-
-        if safe_write_file(
-            report_path, self._config.leaf_outcomes.build_run_report(),
-            "run report", file_ops, logger,
-        ):
-            logger.info(f"Run report written to {report_path}")
-        else:
-            logger.warning(f"Failed to write run report {report_path}")
-
-        if safe_write_file(
-            usage_path, self._config.usage_ledger.build_export(),
-            "usage report", file_ops, logger,
-        ):
-            logger.info(f"Usage report written to {usage_path}")
-        else:
-            logger.warning(f"Failed to write usage report {usage_path}")
-
-    def _warn_residual_cache_miss_ratio(self, operation_type: str, ratio: float) -> None:
+        Returns:
+            EXIT_SUCCESS for a compatible plan, otherwise EXIT_USAGE_ERROR.
         """
-        Explain exit 5 when this run only re-queried cache misses.
+        jobs = []
+        for entry in self._target.entries:
+            options = self._options_for(entry)
+            jobs.append(AuditJob(
+                entry=entry, options=options,
+                runtime_configs=self._runtime_configs_for(entry, options),
+                glossary=self._glossary_for(entry).terms,
+                context_rules=self._context_for(entry).rules,
+            ))
+        return ResumeAuditor(
+            self._config, self._layout, jobs,
+            partial(open_resume_audit_source, self._layout.root,
+                    self._config.file_ops, self._config.logger),
+        ).run()
 
-        Rejected replies are never cached, so a second run with a warm cache
-        may call the model only for those residual leaves. Failure ratio is
-        then measured against that smaller request set — a prior successful
-        run can still exit 5 if those leaves fail again. Cache hits > 0 is
-        the signal that this stage was a partial rerun, not a cold start.
+    def run(self) -> int:
         """
-        cache_stats = self._config.cache_manager.get_stats(operation_type)
-        if cache_stats.get('hits', 0) <= 0:
-            return
+        Run the pipeline over every file of the target.
 
-        total = (self._config.metrics.get_snapshot()
-                 .get(operation_type, {})
-                 .get('total_requests', 0))
-        self._config.logger.warning(
-            f"{operation_type}: {total} model request(s) were cache misses "
-            f"(new values or prior validation rejects - rejects are never cached). "
-            f"Failure ratio {ratio:.1%} is measured against this run's requests only; "
-            f"a prior successful run can still exit with code {EXIT_FAILURE_RATIO_EXCEEDED} "
-            f"on a cache rerun if those residual leaves fail again. "
-            f"Fix the prompt/model, or remeasure with --no-cache."
+        Returns:
+            The exit code of the run (EXIT_CODE_PRIORITY decides between problems).
+        """
+        status = ExitStatus()
+        self._log_parameters()
+        union_ops = self._union_operations()
+        # Heartbeat profile/glossary: bootstrap profile and first non-empty glossary.
+        first_glossary = next(
+            (g for g in self._glossaries.values() if g.terms),
+            GlossarySource(),
         )
+        heartbeat = HeartbeatWriter(
+            cache_dir=self._config.cache_dir,
+            interval=self._config.heartbeat_interval,
+            interval_sec=self._config.heartbeat_interval_sec,
+            file_ops=self._config.file_ops,
+            logger=self._config.logger,
+            target=self._target,
+            profile_name=self._config.profile_name,
+            stages=union_ops,
+            glossary=first_glossary,
+        )
+        terminal_status = HEARTBEAT_STATUS_COMPLETED
+        try:
+            try:
+                with ExitStack() as locks:
+                    self._acquire_locks(locks)
+                    self._execute(status, heartbeat)
+            except LockUnavailableError as e:
+                self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
+                status.record(EXIT_TARGET_LOCKED, str(e))
+            except ConfigValidationError as e:
+                self._config.logger.error(f"Runtime configuration is invalid: {e}")
+                status.record(EXIT_CONFIG_ERROR, str(e))
+            except (ProgressError, ReviewError) as e:
+                if self._progress_kept:
+                    self._config.logger.error(
+                        f"{e}. Accepted progress already committed in this run was kept."
+                    )
+                else:
+                    self._config.logger.error(f"{e}. Nothing was processed.")
+                status.record(EXIT_USAGE_ERROR, str(e))
+
+            if not self._write_preview():
+                status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
+        except RunInterrupted:
+            terminal_status = HEARTBEAT_STATUS_INTERRUPTED
+            status.record(EXIT_INTERRUPTED, "run interrupted")
+            try:
+                self._write_preview()
+            except Exception as exc:  # noqa: BLE001 - preserve the interruption
+                self._config.logger.warning(f"Could not save interrupted preview: {exc}")
+            raise
+        except Exception:
+            status.record(EXIT_INTERNAL_ERROR, "unexpected run failure")
+            raise
+        finally:
+            if heartbeat.started and not heartbeat.finalized:
+                heartbeat.set_problems(status.records)
+                heartbeat.finalize(
+                    terminal_status,
+                    EXIT_INTERRUPTED if terminal_status == HEARTBEAT_STATUS_INTERRUPTED else status.code,
+                )
+        code = status.code
+        log = self._config.logger.info if code == EXIT_SUCCESS else self._config.logger.error
+        log(f"Run finished with exit code {code}")
+        return code
 
 
 def load_glossaries_for_target(

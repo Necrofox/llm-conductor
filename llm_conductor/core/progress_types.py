@@ -1,6 +1,6 @@
 """Immutable records shared by progress storage and stage sessions."""
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Mapping, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,14 @@ class WorkLeaf:
     fingerprints_json: Optional[str]
     run_fingerprint: str
     operation: str
+
+
+@dataclass(frozen=True)
+class ResumeAuditStage:
+    """Accepted header and leaves visible to a read-only resume audit."""
+
+    header: Optional[FileStageHeader]
+    leaves: Mapping[str, StoredLeaf]
 
 
 @dataclass(frozen=True)

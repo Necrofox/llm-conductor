@@ -188,8 +188,11 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
   keys can retain different stochastic answers. `--continue` requires a
   matching operation and file-level profile/source fingerprint, then checks
   each full request key. Verification fingerprints the original source.
-  Context/glossary changes are checked per leaf. Missing progress starts
-  fresh; rejected/degraded leaves are never done. Unvisited prior rows
+  Context/glossary changes are checked per leaf. The opening `--continue`
+  line reports how many candidate leaves were loaded. Confirmed reuse is
+  counted only in the final stage summary. Missing local progress starts
+  fresh unless a canonical imported answer matches the full request key;
+  rejected/degraded leaves are never done. Unvisited prior rows
   survive repeated interruption as candidates whose keys must still match.
   The [save cadence](configuration.md#resume) counts changes rather than
   unchanged hits. A failed periodic commit rolls back and retains the dirty
@@ -238,6 +241,27 @@ on that header. A matching accepted leaf fills missing `input_digest` and
 component fingerprints once, preserving its value, revision, and origin.
 Subsequent unchanged hits do not rewrite it. The `leaf_cache_key` index
 is stored for later audit; resume reads by the primary key.
+
+### Read-only resume audit
+
+`run --dry-run --continue` reads accepted progress without opening a writable
+connection, migrating a pilot index, or calling the model. When
+`progress.sqlite` exists, that file is the only source; an unimported
+`resume/` index is reported and not mixed in. When the database is absent, a
+pilot index is parsed in memory and is not retired. Audit and migration both
+reject indexes whose declared file/stage disagrees with their location.
+Candidates and canonical imported answers are read from one snapshot of the
+whole result root. The audit uses the same canonical-answer precedence as
+processing; it does not seed or read the response cache. See
+[CLI audit counts and exit codes](cli.md) for the counter definitions.
+A fingerprint mismatch
+names the changed component groups when `components_json` is present. Empty
+or missing component digests say that the precise cause is unavailable.
+Verification for `stage=all` is counted only where the translation result is
+already known: a confirmed translation supplies its accepted answer, and a
+content skip keeps the original string. Any other verification leaf is
+undetermined and is not hashed. A stored path the current walk does not visit
+stays in the loaded count and is not a resume miss.
 
 ### Review package
 
@@ -367,10 +391,14 @@ The final log banner includes explicit `untranslated` / `degraded` /
 
 ## Metrics
 
-API metrics count every leaf call; failures break down by kind; validator
-rejections are counted separately. `usage.json` additionally counts every
-HTTP attempt (including retries) and preflight probes; a reply rejected by
-content validation keeps its token totals but is marked `rejected` via the
-attempt id (safe if leaves later run concurrently). Token banners and
-stage summaries are English. Clean log-file retention depends on
+API metrics count every completed leaf call; failures break down by kind;
+validator rejections are counted separately. A retry is not another leaf
+call. `usage.json` additionally counts every HTTP attempt (including retries)
+and preflight probes; a reply rejected by content validation keeps its token
+totals but is marked `rejected` via the attempt id (safe if leaves later run
+concurrently). The stage usage summary reports resume, cache hits, dedup, and
+HTTP attempts from that ledger for translation and verification separately.
+Preflight stays in its own bucket. Resume adds no tokens and is not a cache
+hit. Leaf-call timing and the failure-ratio threshold stay on the leaf-call
+counts. Token banners and stage summaries are English. Clean log-file retention depends on
 `[logging].level` (see schema / `init` comments).

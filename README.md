@@ -20,7 +20,7 @@ working example (often English→another language), not a product limit.
 - Key-context hints from `context.toml` (the `init` catalog covers `_male` / `_female` / `_plural` / …)
 - Glossary injection, formatting-tag masking, disk cache + in-run dedup
 - Reply validation, consecutive-failure breaker, OS locks, progress heartbeat
-- Explicit `--continue` from a per-result progress database; a run without it replaces that checkpoint
+- Explicit `--continue` from a per-result progress database; a run without it replaces that checkpoint. `run --dry-run --continue` reports which stored leaves can actually be resumed
 - Independent transports for translation vs verification
 
 ## Quick start

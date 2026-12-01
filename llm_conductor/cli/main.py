@@ -545,8 +545,10 @@ def _execute_run(config: Config, args: argparse.Namespace,
             config, target, layout, profiles, glossaries, contexts,
             default_options=options, bootstrap_llm=locations.llm_path,
         )
+        if code != EXIT_SUCCESS:
+            return code
         wants_preview = args.preview_prompts or args.preview_output
-        if code != EXIT_SUCCESS or not wants_preview:
+        if not args.continue_stage and not wants_preview:
             return code
         factories = {
             path: RuntimeConfigFactory(data) for path, data in profiles.items()
@@ -558,12 +560,19 @@ def _execute_run(config: Config, args: argparse.Namespace,
             )
             for path, data in profiles.items()
         }
-        return TargetRunner(
+        runner = TargetRunner(
             config, target, layout, factories, endpoints, glossaries, contexts,
             default_options=options, preview_prompts=args.preview_prompts,
             preview_only=True, preview=preview,
             continue_stage=bool(args.continue_stage),
-        ).preview()
+        )
+        if args.continue_stage:
+            code = runner.audit_continue()
+            if code != EXIT_SUCCESS:
+                return code
+        if not wants_preview:
+            return code
+        return runner.preview()
 
     factories = {
         path: RuntimeConfigFactory(data) for path, data in profiles.items()

@@ -1,17 +1,14 @@
 # -*- coding: utf-8 -*-
-import json
 import os
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
-    DEFAULT_CONTENT_IDENTITY,
     FAILURE_KIND_REJECTED,
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
     LEAF_SKIP_REASON_TRANSLATION_MISSING,
-    MODE_STYLE,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROGRESS_ORIGIN_CACHE,
@@ -32,7 +29,6 @@ from llm_conductor.constants import (
     USAGE_NON_API_RESUME,
 )
 from llm_conductor.core.api_client import build_model_payload
-from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.leaf_report import (
     hash_text,
@@ -44,9 +40,9 @@ from llm_conductor.core.leaf_report import (
 )
 from llm_conductor.core.resume import (
     StageResumeSession,
-    build_run_fingerprint,
-    run_component_fingerprints,
-    source_fingerprint,
+    resolve_resume_value,
+    stage_mode,
+    stage_resume_identity_for_config,
 )
 from llm_conductor.core.shutdown import is_shutdown_requested
 from llm_conductor.exceptions import FileOperationError, RunInterrupted
@@ -55,6 +51,8 @@ from llm_conductor.l10n.context import (
     LinguisticContext,
     LinguisticHint,
 )
+from llm_conductor.l10n.descend import original_child
+from llm_conductor.l10n.leaf_gate import LeafDisposition, classify_leaf_gate
 from llm_conductor.l10n.preview import (
     PreviewSelection,
     build_preview_record,
@@ -345,11 +343,9 @@ class RecursiveProcessor:
 
         for key, value in data.items():
             child_path = path.append(key)
-
-            # Matching node in original_data (verification stage).
-            original_value = None
-            if is_verification and isinstance(original_data, dict):
-                original_value = original_data.get(key)
+            original_value = original_child(
+                original_data, key, is_verification=is_verification,
+            )
             
             result[key] = self.traverse(
                 data=value,
@@ -387,11 +383,9 @@ class RecursiveProcessor:
 
         for idx, value in enumerate(data):
             child_path = path.append(idx)
-
-            # Matching element in original_data (verification stage).
-            original_value = None
-            if is_verification and isinstance(original_data, list) and idx < len(original_data):
-                original_value = original_data[idx]
+            original_value = original_child(
+                original_data, idx, is_verification=is_verification,
+            )
             
             result.append(
                 self.traverse(
@@ -487,53 +481,62 @@ class RecursiveProcessor:
         translation = (
             outcomes.get_translation_record(leaf_path) if is_verification else None
         )
-        if is_verification and (
-            translation is not None
-            and translation.source_hash
-            and isinstance(original_data, str)
-            and hash_text(original_data) != translation.source_hash
-        ):
+        disposition = classify_leaf_gate(
+            value=value,
+            is_verification=is_verification,
+            original_data=original_data,
+            rules=rules,
+            translation_source_hash=(
+                translation.source_hash if translation is not None else None
+            ),
+            translation_recorded=translation is not None,
+            sidecar_merged=outcomes.sidecar_was_merged() if is_verification else False,
+            translation_degraded=(
+                outcomes.is_translation_degraded(leaf_path) if is_verification else False
+            ),
+        )
+        if disposition is LeafDisposition.SOURCE_STALE:
+            restored = original_data if isinstance(original_data, str) else value
             with self._stats_lock:
                 self.stats['failed_leaves'] += 1
-            outcomes.record(leaf_path, operation_type, make_source_stale(original_data))
+            outcomes.record(leaf_path, operation_type, make_source_stale(restored))
             self.config.logger.warning(
                 f"Stale translation for {path_label}: original changed since "
                 f"translate; restoring current original (no editor call)"
             )
-            return original_data
+            return restored
 
-        if not rules.accepts(value):
+        if disposition is LeafDisposition.CONTENT_SKIP:
             with self._stats_lock:
                 self.stats['skipped_leaves'] += 1
             outcomes.record(leaf_path, operation_type, make_skipped(value))
             return value
 
-        if is_verification:
-            if outcomes.sidecar_was_merged() and translation is None:
-                with self._stats_lock:
-                    self.stats['skipped_leaves'] += 1
-                outcomes.record(
-                    leaf_path,
-                    operation_type,
-                    make_verify_skipped(
-                        value, reason=LEAF_SKIP_REASON_TRANSLATION_MISSING,
-                    ),
+        if disposition is LeafDisposition.VERIFY_MISSING:
+            with self._stats_lock:
+                self.stats['skipped_leaves'] += 1
+            outcomes.record(
+                leaf_path,
+                operation_type,
+                make_verify_skipped(
+                    value, reason=LEAF_SKIP_REASON_TRANSLATION_MISSING,
+                ),
+            )
+            if self.config.is_debug_mode:
+                self.config.logger.debug(
+                    f"Skipping verification for {path_label}: translation_missing"
                 )
-                if self.config.is_debug_mode:
-                    self.config.logger.debug(
-                        f"Skipping verification for {path_label}: translation_missing"
-                    )
-                return value
+            return value
 
-            if outcomes.is_translation_degraded(leaf_path):
-                with self._stats_lock:
-                    self.stats['skipped_leaves'] += 1
-                outcomes.record(leaf_path, operation_type, make_verify_skipped(value))
-                if self.config.is_debug_mode:
-                    self.config.logger.debug(
-                        f"Skipping verification for {path_label}: translation_degraded"
-                    )
-                return value
+        if disposition is LeafDisposition.VERIFY_DEGRADED:
+            with self._stats_lock:
+                self.stats['skipped_leaves'] += 1
+            outcomes.record(leaf_path, operation_type, make_verify_skipped(value))
+            if self.config.is_debug_mode:
+                self.config.logger.debug(
+                    f"Skipping verification for {path_label}: translation_degraded"
+                )
+            return value
 
         request = assemble_leaf_request(
             value=value,
@@ -570,8 +573,7 @@ class RecursiveProcessor:
         canonical = self._canonical_imports.get(cache_key) if cache_key is not None else None
         if self._resume is not None and cache_key is not None:
             resumed = self._resume.lookup(leaf_path, cache_key)
-            if canonical is not None:
-                resumed = canonical
+            resumed = resolve_resume_value(cache_key, resumed, self._canonical_imports)
             if resumed is not None:
                 if self.config.is_debug_mode:
                     self.config.logger.debug(f"Stage resume hit for {path}")
@@ -1078,29 +1080,16 @@ def _open_resume_session(
         FileOperationError: Fingerprint or operation mismatch on continue.
         ProgressError: Replacing an existing stage could not be snapshotted.
     """
-    rules = runtime_config.get('processing', config.processing)
-    content_identity = getattr(rules, 'identity', DEFAULT_CONTENT_IDENTITY)
-    allowed_scripts = runtime_config.get(
-        'allowed_scripts', config.validation.allowed_scripts,
-    )
-    sampling_identity = build_sampling_identity(runtime_config)
     # Fingerprint the English source so a changed original invalidates continue.
-    fingerprint_source = original_data if original_data is not None else input_data
-    source_digest = source_fingerprint(fingerprint_source)
-    fingerprint_kwargs = {
-        'operation_type': operation,
-        'model': runtime_config['model'],
-        'system_prompt': runtime_config['system_prompt'],
-        'prompt_template': runtime_config['prompt'],
-        'mode': mode,
-        'sampling_identity': sampling_identity,
-        'api_url': runtime_config.get('api_url', ''),
-        'allowed_scripts': tuple(allowed_scripts),
-        'content_identity': tuple(content_identity),
-        'source_digest': source_digest,
-    }
-    run_fp = build_run_fingerprint(**fingerprint_kwargs)
-    components = run_component_fingerprints(**fingerprint_kwargs)
+    identity = stage_resume_identity_for_config(
+        operation=operation,
+        runtime_config=runtime_config,
+        mode=mode,
+        input_data=input_data,
+        original_data=original_data,
+        default_processing=config.processing,
+        default_allowed_scripts=config.validation.allowed_scripts,
+    )
 
     return StageResumeSession(
         store=progress,
@@ -1108,9 +1097,9 @@ def _open_resume_session(
         stage=stage_name,
         operation=operation,
         relative_path=relative_path,
-        run_fingerprint=run_fp,
-        source_digest=source_digest,
-        components_json=json.dumps(components, sort_keys=True, ensure_ascii=False),
+        run_fingerprint=identity.run_fingerprint,
+        source_digest=identity.source_digest,
+        components_json=identity.components_json,
         stage_path=output_path,
         file_ops=config.file_ops,
         logger=config.logger,
@@ -1170,7 +1159,7 @@ def process_stage_recursive(
     Returns:
         The processed tree, with the structure of input_data.
     """
-    current_mode = runtime_config.get('mode', MODE_STYLE)
+    current_mode = stage_mode(runtime_config)
 
     config.logger.info(f"Starting {stage_name} stage (recursive mode)...")
 

@@ -20,7 +20,7 @@ import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Self, Sequence, Tuple
 
 from llm_conductor.constants import (
     PROGRESS_BUSY_TIMEOUT_MS,
@@ -43,6 +43,7 @@ from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
 from llm_conductor.core.progress_types import (
     ApplyPlan,
     FileStageHeader,
+    ResumeAuditStage,
     StoredLeaf,
     WorkLeaf,
 )
@@ -91,6 +92,10 @@ JOIN file_stage
   ON leaf.relative_path = file_stage.relative_path AND leaf.stage = file_stage.stage
 ORDER BY leaf.relative_path, leaf.stage, leaf.leaf_path
 """
+_FILE_STAGE_SQL = (
+    'SELECT relative_path, stage, operation, run_fingerprint, source_digest, components_json '
+    'FROM file_stage'
+)
 
 
 @dataclass(frozen=True)
@@ -190,7 +195,8 @@ def _user_tables(connection: sqlite3.Connection) -> frozenset:
 
 
 
-def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
+def _require_readable_schema(connection: sqlite3.Connection) -> None:
+    """Reject a database whose version or tables this program cannot read."""
     version = int(connection.execute('PRAGMA user_version').fetchone()[0])
     if version != PROGRESS_SCHEMA_VERSION:
         raise ProgressError(
@@ -199,6 +205,13 @@ def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
         )
     if not _SCHEMA_TABLES.issubset(_user_tables(connection)):
         raise ProgressError('progress database is missing its tables')
+    connection.execute(_WORK_LEAF_SQL + ' LIMIT 0')
+    connection.execute(_FILE_STAGE_SQL + ' LIMIT 0')
+    connection.execute('SELECT key, value FROM meta LIMIT 0')
+
+
+def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
+    _require_readable_schema(connection)
     row = connection.execute('SELECT 1 FROM leaf LIMIT 1').fetchone()
     if row is not None:
         return True
@@ -331,6 +344,238 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
 
 
 
+def read_file_stage(
+    connection: sqlite3.Connection, relative_path: str, stage: str,
+) -> Optional[FileStageHeader]:
+    """Return one file/stage header from an open connection, or None."""
+    row = connection.execute(
+        _FILE_STAGE_SQL + ' WHERE relative_path = ? AND stage = ?',
+        (relative_path, stage),
+    ).fetchone()
+    if row is None:
+        return None
+    return FileStageHeader(
+        relative_path=row[0], stage=row[1], operation=row[2],
+        run_fingerprint=row[3], source_digest=row[4], components_json=row[5],
+    )
+
+
+def read_stage_leaves(
+    connection: sqlite3.Connection, relative_path: str, stage: str,
+) -> Dict[str, StoredLeaf]:
+    """Return accepted leaves for one file and stage from an open connection."""
+    rows = connection.execute(
+        'SELECT leaf_path, cache_key, value, revision, origin, input_digest, fingerprints_json '
+        'FROM leaf WHERE relative_path = ? AND stage = ?',
+        (relative_path, stage),
+    ).fetchall()
+    return {
+        row[0]: StoredLeaf(
+            cache_key=row[1], value=row[2], revision=row[3], origin=row[4],
+            input_digest=row[5], fingerprints_json=row[6],
+        )
+        for row in rows
+    }
+
+
+def _load_legacy_documents(
+    indexes: Sequence[LegacyIndexFile],
+    file_ops: FileOperationsProtocol,
+    logger: Logger,
+) -> List[Tuple[LegacyIndexFile, ResumeIndex]]:
+    """Read and validate pilot identities before audit or migration."""
+    documents: List[Tuple[LegacyIndexFile, ResumeIndex]] = []
+    seen: Dict[Tuple[str, str], str] = {}
+    for item in indexes:
+        try:
+            loaded = load_resume_index(item.path, file_ops, logger)
+        except FileOperationError as exc:
+            raise ProgressError(str(exc)) from exc
+        if loaded is None:
+            raise ProgressError(f"resume index disappeared before reading: {item.path}")
+        if loaded.stage != item.stage or loaded.relative_path != item.relative_path:
+            raise ProgressError(
+                f"resume index {item.path} claims stage {loaded.stage!r} "
+                f"path {loaded.relative_path!r}; the file location is "
+                f"stage {item.stage!r} path {item.relative_path!r}"
+            )
+        key = (item.relative_path, item.stage)
+        if key in seen:
+            raise ProgressError(
+                f"resume indexes {seen[key]} and {item.path} both claim "
+                f"{item.relative_path} stage {item.stage}"
+            )
+        seen[key] = item.path
+        documents.append((item, loaded))
+    return documents
+
+
+def _load_legacy_audit_stages(
+    files: Sequence[LegacyIndexFile],
+    file_ops: FileOperationsProtocol,
+    logger: Logger,
+) -> Dict[Tuple[str, str], ResumeAuditStage]:
+    """Parse pilot indexes into memory. Conflicting file/stage pairs fail."""
+    stages: Dict[Tuple[str, str], ResumeAuditStage] = {}
+    for item, index in _load_legacy_documents(files, file_ops, logger):
+        key = (item.relative_path, item.stage)
+        header = FileStageHeader(
+            relative_path=index.relative_path,
+            stage=index.stage,
+            operation=index.operation,
+            run_fingerprint=index.run_fingerprint,
+            source_digest=None,
+            components_json=None,
+        )
+        leaves = {
+            path: StoredLeaf(
+                cache_key=entry.cache_key,
+                value=entry.value,
+                revision=1,
+                origin=PROGRESS_ORIGIN_LEGACY,
+                input_digest=None,
+                fingerprints_json=None,
+            )
+            for path, entry in index.leaves.items()
+        }
+        stages[key] = ResumeAuditStage(header=header, leaves=leaves)
+    return stages
+
+
+class ResumeAuditSource:
+    """
+    Read-only view of accepted progress for one result root.
+
+    A database is opened with ``mode=ro`` and ``query_only``, then held in one
+    deferred read transaction until ``close``. Pilot JSON is loaded into memory
+    only when no database file exists. Nothing is created, migrated, written as
+    a maintenance snapshot, compacted, or retired.
+    """
+
+    def __init__(
+        self,
+        connection: Optional[sqlite3.Connection],
+        legacy: Optional[Dict[Tuple[str, str], ResumeAuditStage]],
+        *,
+        unimported_legacy: bool,
+        legacy_only: bool,
+        db_path: str = "",
+    ) -> None:
+        self._connection = connection
+        self._db_path = db_path
+        self._legacy = legacy or {}
+        self.unimported_legacy = unimported_legacy
+        self.legacy_only = legacy_only
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Roll back the read transaction and close the connection, if one was opened.
+
+        Raises:
+            ProgressError: SQLite cannot close the snapshot cleanly.
+        """
+        connection = self._connection
+        if connection is None:
+            return
+        self._connection = None
+        try:
+            try:
+                if connection.in_transaction:
+                    connection.rollback()
+            finally:
+                connection.close()
+        except sqlite3.Error as exc:
+            raise ProgressError(f"Cannot close progress snapshot {self._db_path}: {exc}") from exc
+
+    def fetch(self, relative_path: str, stage: str) -> ResumeAuditStage:
+        """Read one stage, translating SQLite failures into progress errors.
+
+        Raises:
+            ProgressError: The snapshot cannot supply the requested stage.
+        """
+        if self._connection is None:
+            return self._legacy.get((relative_path, stage), ResumeAuditStage(None, {}))
+        try:
+            header = read_file_stage(self._connection, relative_path, stage)
+            leaves = {} if header is None else read_stage_leaves(
+                self._connection, relative_path, stage,
+            )
+            return ResumeAuditStage(header, leaves)
+        except sqlite3.Error as exc:
+            raise ProgressError(
+                f"Cannot read stage {relative_path} ({stage}) from {self._db_path}: {exc}"
+            ) from exc
+
+    def read_work(self) -> List[WorkLeaf]:
+        """Read all accepted answers from this same snapshot.
+
+        Raises:
+            ProgressError: SQLite cannot read the accepted work.
+        """
+        if self._connection is not None:
+            try:
+                return [_work_leaf(row) for row in self._connection.execute(_WORK_LEAF_SQL)]
+            except sqlite3.Error as exc:
+                raise ProgressError(f"Cannot read accepted work from {self._db_path}: {exc}") from exc
+        return [
+            WorkLeaf(
+                relative_path=path, stage=stage, leaf_path=leaf_path,
+                cache_key=leaf.cache_key, value=leaf.value, revision=leaf.revision,
+                origin=leaf.origin, input_digest=leaf.input_digest,
+                fingerprints_json=leaf.fingerprints_json,
+                run_fingerprint=snapshot.header.run_fingerprint,
+                operation=snapshot.header.operation,
+            )
+            for (path, stage), snapshot in self._legacy.items()
+            if snapshot.header is not None
+            for leaf_path, leaf in snapshot.leaves.items()
+        ]
+
+
+def open_resume_audit_source(
+    root: str,
+    file_ops: FileOperationsProtocol,
+    logger: Logger,
+) -> ResumeAuditSource:
+    """
+    Open accepted progress for a read-only resume audit.
+
+    Raises:
+        ProgressError: The database cannot be read locally or pilot indexes are invalid.
+    """
+    _require_local_directory(root)
+    legacy_files = _legacy_indexes(root)
+    db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+    if os.path.isfile(db_path):
+        connection = _connect_readonly(db_path, file_ops)
+        ready = False
+        try:
+            connection.execute('BEGIN')
+            _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
+            _require_readable_schema(connection)
+            ready = True
+        except sqlite3.Error as exc:
+            raise ProgressError(f"Cannot open progress snapshot {db_path}: {exc}") from exc
+        finally:
+            if not ready:
+                connection.close()
+        return ResumeAuditSource(
+            connection, None,
+            unimported_legacy=bool(legacy_files), legacy_only=False, db_path=db_path,
+        )
+    if not legacy_files:
+        return ResumeAuditSource(None, {}, unimported_legacy=False, legacy_only=False)
+    return ResumeAuditSource(
+        None, _load_legacy_audit_stages(legacy_files, file_ops, logger),
+        unimported_legacy=False, legacy_only=True,
+    )
+
+
 def progress_exists_message(root: str) -> str:
     """Warning text for a dry-run that found accepted progress. No leaf counts."""
     return (
@@ -360,6 +605,8 @@ def probe_progress(root: str, logger: Logger, file_ops: FileOperationsProtocol) 
         try:
             _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
             has_rows = _has_accepted_rows(connection)
+        except sqlite3.Error as exc:
+            raise ProgressError(f"Cannot inspect progress database {db_path}: {exc}") from exc
         finally:
             connection.close()
     if has_rows or _legacy_indexes(root):
@@ -522,29 +769,7 @@ class ProgressStore:
         A bad, conflicting or unreadable index rolls the transaction back and
         leaves the JSON directory in place. Retirement happens only after commit.
         """
-        documents: List[Tuple[LegacyIndexFile, ResumeIndex]] = []
-        seen: Dict[Tuple[str, str], str] = {}
-        for item in indexes:
-            try:
-                loaded = load_resume_index(item.path, self.file_ops, self.logger)
-            except FileOperationError as exc:
-                raise ProgressError(str(exc)) from exc
-            if loaded is None:
-                raise ProgressError(f"resume index disappeared before migration: {item.path}")
-            if loaded.stage != item.stage or loaded.relative_path != item.relative_path:
-                raise ProgressError(
-                    f"resume index {item.path} claims stage {loaded.stage!r} "
-                    f"path {loaded.relative_path!r}; the file location is "
-                    f"stage {item.stage!r} path {item.relative_path!r}"
-                )
-            key = (item.relative_path, item.stage)
-            if key in seen:
-                raise ProgressError(
-                    f"resume indexes {seen[key]} and {item.path} both claim "
-                    f"{item.relative_path} stage {item.stage}"
-                )
-            seen[key] = item.path
-            documents.append((item, loaded))
+        documents = _load_legacy_documents(indexes, self.file_ops, self.logger)
         self._import_legacy_documents(documents)
         self._retire_legacy_directory()
 
@@ -679,33 +904,12 @@ class ProgressStore:
     def fetch_file_stage(self, relative_path: str, stage: str) -> Optional[FileStageHeader]:
         """Return the header for one file and stage, or None when it was never stored."""
         with self._lock:
-            row = self._conn.execute(
-                'SELECT relative_path, stage, operation, run_fingerprint, source_digest, components_json '
-                'FROM file_stage WHERE relative_path = ? AND stage = ?',
-                (relative_path, stage),
-            ).fetchone()
-        if row is None:
-            return None
-        return FileStageHeader(
-            relative_path=row[0], stage=row[1], operation=row[2],
-            run_fingerprint=row[3], source_digest=row[4], components_json=row[5],
-        )
+            return read_file_stage(self._conn, relative_path, stage)
 
     def fetch_leaves(self, relative_path: str, stage: str) -> Dict[str, StoredLeaf]:
         """Load accepted leaves for one file and stage."""
         with self._lock:
-            rows = self._conn.execute(
-                'SELECT leaf_path, cache_key, value, revision, origin, input_digest, fingerprints_json '
-                'FROM leaf WHERE relative_path = ? AND stage = ?',
-                (relative_path, stage),
-            ).fetchall()
-        return {
-            row[0]: StoredLeaf(
-                cache_key=row[1], value=row[2], revision=row[3], origin=row[4],
-                input_digest=row[5], fingerprints_json=row[6],
-            )
-            for row in rows
-        }
+            return read_stage_leaves(self._conn, relative_path, stage)
 
     def replace_file_stage(self, relative_path: str, stage: str) -> None:
         """

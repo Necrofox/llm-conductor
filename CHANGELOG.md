@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `run --dry-run --continue` reports which accepted leaves can be resumed,
+  without migrating or writing progress. The audit accounts for canonical
+  imported answers across the result root, validates pilot-index locations,
+  and returns exit 2 for unreadable progress, including late read failures.
+  A real `--continue` logs loaded
+  candidates, and the final stage summary counts resume, cache, dedup, and
+  HTTP attempts from the usage ledger. Leaf-call metrics and the
+  failure-ratio threshold stay on completed leaf calls.
 - `export` and `import` exchange accepted leaves as a versioned JSON review
   package. Import commits one canonical answer per full cache key inside the
   current result root and drops verification rows that depended on a changed

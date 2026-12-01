@@ -24,7 +24,12 @@ from typing import (
 )
 
 from llm_conductor.constants import DEFAULT_CONTENT_IDENTITY
-from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+from llm_conductor.core.progress_types import (
+    FileStageHeader,
+    ResumeAuditStage,
+    StoredLeaf,
+    WorkLeaf,
+)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -150,6 +155,7 @@ class UsageLedgerProtocol(Protocol):
         failure_kind: Optional[str] = None,
     ) -> bool: ...
     def stage_token_totals(self) -> dict: ...
+    def stage_activity(self) -> dict: ...
     def build_export(self) -> dict: ...
 
 # ============================================================================
@@ -186,6 +192,18 @@ class FileOperationsProtocol(Protocol):
     def write_text_with_retry(self, file_path: str, data: str,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
+
+class ResumeAuditSourceProtocol(Protocol):
+    """Read accepted stages and the whole work from one snapshot."""
+
+    @property
+    def unimported_legacy(self) -> bool: ...
+    @property
+    def legacy_only(self) -> bool: ...
+
+    def fetch(self, relative_path: str, stage: str) -> ResumeAuditStage: ...
+    def read_work(self) -> List[WorkLeaf]: ...
+
 
 class ProgressStorageProtocol(Protocol):
     """Accepted-progress operations used by a stage; no SQL or lifecycle API."""
@@ -364,6 +382,35 @@ class ContentRulesProtocol(Protocol):
     def protected_fragments(self, text: str) -> List[str]: ...
 
 
+class RequestPreparationConfigProtocol(HasLogger, HasDebugMode, Protocol):
+    """Services used to assemble a request without running the processor."""
+
+    @property
+    def glossary_patterns_cache(self) -> GlossaryPatternCacheProtocol: ...
+    @property
+    def validation(self) -> ValidationConfigProtocol: ...
+
+
+class VerificationInputConfigProtocol(HasLogger, HasFileOps, Protocol):
+    """Read inputs and merge file-scoped translation provenance."""
+
+    @property
+    def leaf_outcomes(self) -> LeafOutcomeRecorderProtocol: ...
+
+
+class ResumeAuditConfigProtocol(
+    RequestPreparationConfigProtocol, VerificationInputConfigProtocol, Protocol,
+):
+    """Read-only request preparation and traversal settings for resume audit."""
+
+    @property
+    def processing(self) -> ContentRulesProtocol: ...
+    @property
+    def cache_manager(self) -> CacheManagerProtocol: ...
+    @property
+    def max_recursion_depth(self) -> int: ...
+
+
 @runtime_checkable
 class ProcessorConfigProtocol(Protocol):
     """
@@ -499,6 +546,7 @@ class ConfigProtocol(ProcessorConfigProtocol, CacheConfigProtocol, Protocol):
     def get_translation_config_for_mode(self, mode: str) -> dict: ...
     def get_verification_config(self) -> dict: ...
     def print_api_metrics(self) -> None: ...
+    def print_stage_usage_summary(self) -> None: ...
     def print_token_metrics(self) -> None: ...
     def print_leaf_outcome_banner(self) -> None: ...
     def failure_ratio_violations(self) -> List[Tuple[str, float]]: ...
