@@ -3,18 +3,22 @@
 Integration tests for the HTTP layer: call_model_api / make_request_with_retry /
 check_api_availability on top of responses (no real network).
 
-Failure policy §4.3: call_model_api() never raises; it returns a CallOutcome
-with success=False and text = the original value — so every degradation
-branch is checked both on the result and on the metrics.
+Failure policy §4.3: a request or parsing failure does not raise;
+call_model_api() returns a CallOutcome with success=False and text = the
+original value. A stop raises RunInterrupted.
 """
 import json
+import signal
+import time
 
 import pytest
 import requests
+import responses
 
 from llm_conductor.cli.validators import check_api_availability
 from llm_conductor.constants import (
     DEFAULT_OPENAI_PREFLIGHT_MAX_TOKENS,
+    HTTP_WAIT_POLL_SEC,
     MAX_RETRY_AFTER_SECONDS,
     MODE_STRICT,
     MODE_STYLE,
@@ -23,6 +27,7 @@ from llm_conductor.constants import (
     OPERATION_VERIFICATION,
     SAMPLING_OMITTABLE_PARAMETERS,
 )
+from llm_conductor.core import shutdown
 from llm_conductor.core.api_client import (
     CallOutcome,
     build_model_payload,
@@ -30,6 +35,7 @@ from llm_conductor.core.api_client import (
     translate_key,
     verify_key,
 )
+from llm_conductor.exceptions import RunInterrupted
 from llm_conductor.l10n.context import KeyPath, LinguisticContext
 from llm_conductor.l10n.preview import PreviewSelection
 from llm_conductor.l10n.processor import RecursiveProcessor
@@ -303,6 +309,18 @@ def test_unknown_api_type_falls_back_to_ollama(make_config, http):
 # Retries and exhausted attempts
 # ============================================================================
 
+def _assert_backoff(delays, expected):
+    """Each expected delay is the sum of the poll steps that waited it out."""
+    cursor = 0
+    for target in expected:
+        total = 0.0
+        while cursor < len(delays) and total + 1e-9 < target:
+            total += delays[cursor]
+            cursor += 1
+        assert total == pytest.approx(target)
+    assert cursor == len(delays)
+
+
 def test_retry_with_exponential_backoff_then_success(make_config, http, no_sleep):
     config = make_config(translation__api__max_retries=3, translation__api__retry_backoff_factor=2)
     http.post(OLLAMA_URL, status=500)
@@ -311,7 +329,118 @@ def test_retry_with_exponential_backoff_then_success(make_config, http, no_sleep
 
     assert translate_key("Hello", config, _runtime(config)).text == "Привет"
     assert len(http.calls) == 3
-    assert no_sleep == [1, 2]                         # backoff_factor ** attempt
+    _assert_backoff(no_sleep, [1, 2])                 # backoff_factor ** attempt
+
+
+def test_soft_stop_keeps_a_successful_response_and_skips_retries(make_config, http, no_sleep):
+    config = make_config(translation__api__max_retries=3)
+
+    def answer(_request):
+        shutdown.signal_handler(signal.SIGINT, None)
+        return (200, {}, json.dumps(ollama_reply("Привет")))
+
+    http.add_callback(responses.POST, OLLAMA_URL, callback=answer)
+
+    assert translate_key("Hello", config, _runtime(config)).text == "Привет"
+    assert len(http.calls) == 1
+    assert no_sleep == []
+
+
+def test_soft_stop_after_a_transport_error_does_not_retry(make_config, http, no_sleep):
+    config = make_config(translation__api__max_retries=3)
+
+    def fail(_request):
+        shutdown.signal_handler(signal.SIGINT, None)
+        return (500, {}, '{"error":"down"}')
+
+    http.add_callback(responses.POST, OLLAMA_URL, callback=fail)
+
+    with pytest.raises(RunInterrupted) as exc:
+        translate_key("Hello", config, _runtime(config))
+
+    assert not exc.value.forced
+    assert len(http.calls) == 1
+    assert no_sleep == []
+
+
+def test_soft_stop_on_timeout_does_not_retry(make_config, http, no_sleep):
+    config = make_config(translation__api__max_retries=3)
+
+    def fail(_request):
+        shutdown.signal_handler(signal.SIGINT, None)
+        raise requests.Timeout('slow')
+
+    http.add_callback(responses.POST, OLLAMA_URL, callback=fail)
+
+    with pytest.raises(RunInterrupted):
+        translate_key('Hello', config, _runtime(config))
+
+    assert len(http.calls) == 1
+    assert no_sleep == []
+
+
+def test_soft_stop_during_backoff_ends_on_the_next_poll(make_config, http, monkeypatch):
+    config = make_config(translation__api__max_retries=3)
+    delays = []
+
+    def sleep(seconds):
+        delays.append(seconds)
+        shutdown.signal_handler(signal.SIGINT, None)
+
+    monkeypatch.setattr(time, 'sleep', sleep)
+    http.post(OLLAMA_URL, status=429, headers={'Retry-After': '30'})
+
+    with pytest.raises(RunInterrupted):
+        translate_key('Hello', config, _runtime(config))
+
+    assert len(http.calls) == 1
+    assert delays
+    assert sum(delays) <= HTTP_WAIT_POLL_SEC
+
+
+def test_repeated_stop_does_not_accept_the_response_body(make_config, http):
+    config = make_config()
+
+    def answer(_request):
+        shutdown.signal_handler(signal.SIGINT, None)
+        shutdown.signal_handler(signal.SIGINT, None)
+        return (200, {}, json.dumps(ollama_reply("Привет")))
+
+    http.add_callback(responses.POST, OLLAMA_URL, callback=answer)
+
+    with pytest.raises(RunInterrupted) as exc:
+        translate_key("Hello", config, _runtime(config))
+
+    assert not exc.value.forced
+    assert len(http.calls) == 1
+
+
+def test_abandoned_retry_records_both_started_attempts(make_config, http, no_sleep):
+    config = make_config(translation__api__max_retries=3)
+    http.post(OLLAMA_URL, status=500)
+
+    def abandon(_request):
+        shutdown.signal_handler(signal.SIGINT, None)
+        shutdown.signal_handler(signal.SIGINT, None)
+        return (200, {}, json.dumps(ollama_reply('unused')))
+
+    http.add_callback(responses.POST, OLLAMA_URL, callback=abandon)
+    with pytest.raises(RunInterrupted):
+        translate_key('Hello', config, _runtime(config))
+    attempts = config.usage_ledger.build_export()['attempts']
+    assert [item['attempt'] for item in attempts] == [1, 2]
+    assert [item['failure_kind'] for item in attempts] == ['network', 'interrupted']
+    assert all(item['usage_unknown'] and item['outcome'] == 'failed' for item in attempts)
+    assert len(http.calls) == 2
+
+
+def test_stop_before_admission_records_no_api_attempt(make_config, http):
+    config = make_config()
+    shutdown._shutdown_manager.request_shutdown()
+    with pytest.raises(RunInterrupted):
+        translate_key('Hello', config, _runtime(config))
+    assert config.usage_ledger.build_export()['attempts'] == []
+    assert len(http.calls) == 0
 
 
 def test_exhausted_retries_degrade_to_original_and_count_failure(make_config, http, no_sleep):
@@ -320,7 +449,7 @@ def test_exhausted_retries_degrade_to_original_and_count_failure(make_config, ht
 
     assert translate_key("Hello", config, _runtime(config)).text == "Hello"
     assert len(http.calls) == 3
-    assert len(no_sleep) == 2                         # no wait after the last attempt
+    _assert_backoff(no_sleep, [1, 2])                 # no wait after the last attempt
     metrics = _metrics(config)
     assert (metrics['total_requests'], metrics['failed_requests']) == (1, 1)
     assert config.logger.contains("API request failed", level='WARNING')
@@ -607,7 +736,7 @@ def test_retry_after_is_capped(make_config, http, no_sleep):
     http.post(OLLAMA_URL, json=ollama_reply("Привет"))
 
     assert translate_key("Hello", config, _runtime(config)).text == "Привет"
-    assert no_sleep == [MAX_RETRY_AFTER_SECONDS]
+    _assert_backoff(no_sleep, [MAX_RETRY_AFTER_SECONDS])
 
 
 @pytest.mark.parametrize("body", [

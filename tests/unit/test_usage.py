@@ -2,7 +2,9 @@
 """Unit tests for UsageLedger."""
 from llm_conductor.constants import (
     OPERATION_TRANSLATION,
+    OPERATION_VERIFICATION,
     USAGE_NON_API_CACHE_HIT,
+    USAGE_NON_API_RESUME,
     USAGE_OUTCOME_FAILED,
     USAGE_OUTCOME_REJECTED,
     USAGE_OUTCOME_SUCCESS,
@@ -84,3 +86,34 @@ def test_mark_attempt_rejected_by_id_is_concurrency_safe():
     assert sum(item["rejected_attempts"] for item in row) == 1
     assert sum(item["successful_attempts"] for item in row) == 1
     assert sum(item["prompt_tokens"] for item in row) == 8
+
+
+def test_stage_activity_keeps_resume_out_of_cache_hits_and_preflight():
+    ledger = UsageLedger()
+    ledger.record_non_api(OPERATION_TRANSLATION, USAGE_NON_API_RESUME, 3)
+    ledger.record_attempt(
+        provider="ollama", model="qwen", stage=OPERATION_TRANSLATION,
+        attempt=1, outcome=USAGE_OUTCOME_FAILED, usage_unknown=True,
+    )
+    ledger.record_attempt(
+        provider="ollama", model="qwen", stage=OPERATION_TRANSLATION,
+        attempt=2, outcome=USAGE_OUTCOME_SUCCESS,
+        prompt_tokens=7, completion_tokens=3,
+    )
+    ledger.record_attempt(
+        provider="ollama", model="qwen", stage=USAGE_STAGE_PREFLIGHT,
+        attempt=1, outcome=USAGE_OUTCOME_SUCCESS,
+        prompt_tokens=1, completion_tokens=1,
+    )
+
+    activity = ledger.stage_activity()
+    assert USAGE_STAGE_PREFLIGHT not in activity
+    translation = activity[OPERATION_TRANSLATION]
+    assert translation["resume"] == 3
+    assert translation["cache_hit"] == 0
+    assert translation["dedup"] == 0
+    assert translation["api_attempts"] == 2
+    assert translation["failed_attempts"] == 1
+    assert translation["successful_attempts"] == 1
+    assert activity[OPERATION_VERIFICATION]["api_attempts"] == 0
+    assert activity[OPERATION_VERIFICATION]["resume"] == 0

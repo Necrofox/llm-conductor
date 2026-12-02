@@ -16,23 +16,35 @@ import atexit
 import os
 import signal
 import sys
-from typing import Dict, List, Tuple
+from dataclasses import dataclass
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor import __version__
-from llm_conductor.cli.context_file import ContextResolver, load_contexts_for_target
+from llm_conductor.cli.context_file import (
+    ContextResolver,
+    ContextSource,
+    load_contexts_for_target,
+)
 from llm_conductor.cli.dry_run import run_dry_run
+from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
-from llm_conductor.cli.paths import validate_preview_output
+from llm_conductor.cli.paths import validate_package_path, validate_preview_output
 from llm_conductor.cli.preflight import validate_target_inputs
+from llm_conductor.cli.review import export_work, import_work, undo_work
 from llm_conductor.cli.run_manifest import is_legacy_list_path, is_run_manifest_path
+from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.runner import (
     ProfileEndpoints,
-    RunOptions,
     TargetRunner,
     load_glossaries_for_target,
 )
-from llm_conductor.cli.targets import ResultLayout, TargetResolver
+from llm_conductor.cli.targets import (
+    ResultLayout,
+    RunTarget,
+    TargetEntry,
+    TargetResolver,
+)
 from llm_conductor.config import (
     Config,
     ConfigData,
@@ -48,15 +60,20 @@ from llm_conductor.constants import (
     EXIT_INTERNAL_ERROR,
     EXIT_INTERRUPTED,
     EXIT_SUCCESS,
+    EXIT_TARGET_LOCKED,
     EXIT_USAGE_ERROR,
+    GLOSSARY_FILENAME,
     LEGACY_LIST_EXTENSION,
     MANIFEST_EXTENSION,
+    OPERATION_TRANSLATION,
+    OPERATION_VERIFICATION,
     RUN_STAGE_ALL,
     TARGET_CACHE_DIR_NAME,
     VALID_LOG_LEVELS,
     VALID_RUN_STAGES,
 )
 from llm_conductor.core.io import FileOperations
+from llm_conductor.core.progress import probe_progress, sqlite_runtime_version
 from llm_conductor.core.shutdown import (
     _shutdown_manager,
     cleanup_on_exit,
@@ -65,13 +82,17 @@ from llm_conductor.core.shutdown import (
 from llm_conductor.exceptions import (
     ConfigValidationError,
     FileOperationError,
+    LockUnavailableError,
+    ProgressError,
+    ReviewError,
     RunInterrupted,
     TargetError,
 )
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
+from llm_conductor.schema import CONDUCTOR_SCHEMA
 
 # Job flags forbidden with a TOML run manifest (precedence B). Session flags
-# (--verb, --no-cache, --dry-run) remain allowed.
+# (--verb, --no-cache, --continue, --dry-run) remain allowed.
 _JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
     ('stage', '--stage'),
     ('strict', '--strict'),
@@ -81,6 +102,30 @@ _JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
     ('result2target', '--result2target'),
     ('cache2target', '--cache2target'),
 )
+
+# Job flags forbidden on export/import of a TOML run manifest. ``--verb`` stays.
+_REVIEW_JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
+    ('strict', '--strict'),
+    ('llm_config', '--llm-config'),
+    ('glossary', '--glossary'),
+    ('context', '--context'),
+    ('result2target', '--result2target'),
+)
+
+
+def _install_interrupt_signals(handler) -> None:
+    """Register SIGINT/SIGTERM for the rest of this process."""
+    signal.signal(signal.SIGINT, handler)
+    signal.signal(signal.SIGTERM, handler)
+
+
+def _raise_review_interrupted(signum, _frame) -> None:
+    """Turn a review-command signal into ``RunInterrupted`` without saving caches."""
+    try:
+        name = signal.Signals(signum).name
+    except ValueError:
+        name = f"signal {signum}"
+    raise RunInterrupted(name)
 
 
 def _non_negative_int(text: str) -> int:
@@ -92,6 +137,11 @@ def _non_negative_int(text: str) -> int:
     if value < 0:
         raise argparse.ArgumentTypeError("must be >= 0")
     return value
+
+
+def _reject_overlapping_inputs(layout: ResultLayout, target: RunTarget) -> None:
+    """Refuse inputs that a stage write could overwrite."""
+    layout.check_disjoint(target)
 
 
 def _preview_selection_from_args(args: argparse.Namespace) -> PreviewSelection:
@@ -121,8 +171,49 @@ def _preview_selection_from_args(args: argparse.Namespace) -> PreviewSelection:
     )
 
 
+def _add_review_command(subcommands, name: str, help_text: str, *, package_help: str) -> None:
+    """Register export or import. Neither command calls the model."""
+    command = subcommands.add_parser(name, help=help_text)
+    command.add_argument(
+        '--target', required=True, metavar='PATH',
+        help=f'Input .json file, or a {MANIFEST_EXTENSION} run manifest with [[targets]]',
+    )
+    command.add_argument('--package', required=True, metavar='PATH', help=package_help)
+    if name == 'import':
+        command.add_argument('--dry-run', action='store_true', help='Preview changes without writing files')
+        command.add_argument('--details', action='store_true', help='Show every affected structural path')
+    command.add_argument(
+        '--strict', action='store_true',
+        help='Strict translation mode for checking edited answers '
+             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+    )
+    command.add_argument('--llm-config', metavar='PATH', help=(
+        'Model profile to use instead of llm.toml next to conductor.toml '
+        f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)'
+    ))
+    command.add_argument(
+        '--context', metavar='PATH',
+        help='Key-context TOML used to check edited answers '
+             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+    )
+    command.add_argument(
+        '--glossary', metavar='PATH',
+        help='Glossary JSON used to check edited answers '
+             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+    )
+    command.add_argument(
+        '--verb', metavar='LEVEL', type=str.upper, choices=VALID_LOG_LEVELS,
+        help=f"Log level instead of [logging].level: {', '.join(VALID_LOG_LEVELS)}",
+    )
+    command.add_argument(
+        '--result2target', action='store_true',
+        help='Use result/ next to the target instead of the shared result/<target name>/ '
+             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    """Command line of the three subcommands."""
+    """Command line of the subcommands."""
     parser = argparse.ArgumentParser(
         prog='llm-conductor',
         description='JSON localization with language models (Ollama and OpenAI-compatible APIs)',
@@ -133,7 +224,9 @@ def _build_parser() -> argparse.ArgumentParser:
         action='version',
         version=f'%(prog)s {__version__}',
     )
-    subcommands = parser.add_subparsers(dest='command', metavar='{run,init,check}')
+    subcommands = parser.add_subparsers(
+        dest='command', metavar='{run,init,check,export,import,undo-import}',
+    )
 
     llm_config_help = 'Model profile to use instead of llm.toml next to conductor.toml'
 
@@ -159,6 +252,12 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         '--no-cache', action='store_true',
         help='Neither read nor write the disk cache (in-memory deduplication still works)',
+    )
+    run.add_argument(
+        '--continue', dest='continue_stage', action='store_true',
+        help='Resume accepted leaves from the progress database (explicit; no silent auto-resume). '
+             'Reuse only leaves whose full cache_key still matches; fingerprint mismatch fails the file. '
+             'A run without this flag replaces saved progress. Session flag; allowed with a run manifest',
     )
     run.add_argument(
         '--dry-run', action='store_true',
@@ -222,6 +321,24 @@ def _build_parser() -> argparse.ArgumentParser:
     check = subcommands.add_parser('check', help='Validate conductor.toml and the model profile and exit')
     check.add_argument('--llm-config', metavar='PATH', help=llm_config_help)
 
+    _add_review_command(
+        subcommands, 'export',
+        'Write a review package for the accepted progress of one result root',
+        package_help='Where to write the review package JSON',
+    )
+    _add_review_command(
+        subcommands, 'import',
+        'Apply edited answers from a review package into accepted progress',
+        package_help='Review package JSON to apply',
+    )
+
+    undo = subcommands.add_parser('undo-import', help='Undo the last nonempty import for one work')
+    undo.add_argument('--target', required=True, metavar='PATH')
+    undo.add_argument('--dry-run', action='store_true', help='Preview restoration without writing files')
+    undo.add_argument('--details', action='store_true', help='Show every restored structural path')
+    undo.add_argument('--no-cache', action='store_true', help='Leave cache cleanup pending without accessing caches')
+    undo.add_argument('--result2target', action='store_true', help='Use result/ next to a JSON target')
+    undo.add_argument('--verb', type=str.upper, choices=VALID_LOG_LEVELS)
     return parser
 
 
@@ -248,8 +365,15 @@ def _command_check(locations: ConfigLocations) -> int:
         print(f"Error: {e}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
+    try:
+        sqlite_version = sqlite_runtime_version(FileOperations())
+    except ProgressError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_INTERNAL_ERROR
+
     print(f"OK: {locations.conductor_path}")
     print(f"OK: {locations.llm_path} (profile: {data.profile_name})")
+    print(f"OK: SQLite {sqlite_version}")
     if os.path.isfile(os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)):
         print(f"OK: {os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)}")
     return EXIT_SUCCESS
@@ -281,7 +405,7 @@ def _reject_job_flags_for_manifest(args: argparse.Namespace) -> None:
     raise TargetError(
         f"Job flags {', '.join(passed)} are not allowed with a {MANIFEST_EXTENSION} "
         f"run manifest (set them in the manifest instead; session flags "
-        f"--verb / --no-cache / --dry-run still apply)"
+        f"--verb / --no-cache / --continue / --dry-run still apply)"
     )
 
 
@@ -295,7 +419,7 @@ def _run_overrides(args: argparse.Namespace, *, cache2target: bool,
     )
 
 
-def _load_profiles(conductor_path: str, llm_paths: List[str],
+def _load_profiles(conductor_path: str, llm_paths: Sequence[str],
                    overrides: RunOverrides) -> Dict[str, ConfigData]:
     """
     Load unique llm profiles against the same conductor.toml.
@@ -312,6 +436,71 @@ def _load_profiles(conductor_path: str, llm_paths: List[str],
         # copy so RuntimeConfigFactory sees the same conductor-side settings.
         profiles[llm_path] = loader.load(conductor_path, llm_path, overrides)
     return profiles
+
+
+@dataclass(frozen=True)
+class _PreparedTarget:
+    """Resolved command inputs before the full Config and log files exist."""
+
+    locations: ConfigLocations
+    target: RunTarget
+    llm_paths: Tuple[str, ...]
+    result2target: bool
+    cache2target: bool
+
+
+def _prepare_target(args: argparse.Namespace, app_dir: str) -> _PreparedTarget:
+    """Resolve target/profile precedence shared by run, export, and import.
+
+    Raises:
+        TargetError: The input or manifest cannot be resolved.
+    """
+    llm_override = None if is_run_manifest_path(args.target) else args.llm_config
+    locations = ConfigLocations.resolve(app_dir, llm_override)
+    early_logger = ConfigLogger.create(log_to_file=False)
+    early_ops = FileOperations(logger=early_logger)
+    target = TargetResolver(
+        early_ops, early_logger, conductor_dir=os.path.dirname(locations.conductor_path),
+    ).resolve(args.target)
+    if target.is_manifest and target.settings is not None:
+        result2target = target.settings.result2target
+        cache2target = target.settings.cache2target
+        if args.verb is None and target.settings.verb is not None:
+            args.verb = target.settings.verb
+        llm_paths = tuple(dict.fromkeys(
+            entry.llm_config_path or locations.llm_path for entry in target.entries
+        ))
+        locations = ConfigLocations(locations.conductor_path, llm_paths[0])
+    else:
+        result2target = bool(args.result2target)
+        cache2target = bool(getattr(args, 'cache2target', False))
+        llm_paths = (locations.llm_path,)
+    return _PreparedTarget(locations, target, llm_paths, result2target, cache2target)
+
+
+def _protected_paths(locations: ConfigLocations, target: RunTarget,
+                     profiles: Mapping[str, ConfigData],
+                     glossaries: Mapping[Optional[str], GlossarySource],
+                     contexts: Mapping[Optional[str], ContextSource],
+                     extra_paths: Sequence[Optional[str]] = ()) -> List[str]:
+    """Collect explicit inputs and discovered resource files for output guards."""
+    paths = [target.path, locations.conductor_path, locations.llm_path, *profiles]
+    for entry in target.entries:
+        paths.extend(path for path in (
+            entry.source_path, entry.draft_path, entry.llm_config_path,
+            entry.glossary_path, entry.context_path,
+        ) if path is not None)
+    paths.extend(source.path for source in glossaries.values() if source.path is not None)
+    paths.extend(source.path for source in contexts.values() if source.path is not None)
+    paths.extend(os.path.abspath(path) for path in extra_paths if path is not None)
+    for directory, filename in (
+        (target.directory, GLOSSARY_FILENAME), (target.directory, CONTEXT_FILENAME),
+        (os.path.dirname(locations.conductor_path), CONTEXT_FILENAME),
+    ):
+        candidate = os.path.join(directory, filename)
+        if os.path.isfile(candidate):
+            paths.append(candidate)
+    return list(dict.fromkeys(paths))
 
 
 def _execute_run(config: Config, args: argparse.Namespace,
@@ -346,14 +535,8 @@ def _execute_run(config: Config, args: argparse.Namespace,
     layout = ResultLayout.for_target(
         target, os.path.dirname(locations.conductor_path), result2target,
     )
-    layout.check_disjoint(target)
-    protected_paths = [target.path, locations.conductor_path, *profiles]
-    for entry in target.entries:
-        protected_paths.append(entry.source_path)
-        if entry.draft_path is not None:
-            protected_paths.append(entry.draft_path)
-    protected_paths.extend(source.path for source in glossaries.values() if source.path is not None)
-    protected_paths.extend(source.path for source in contexts.values() if source.path is not None)
+    _reject_overlapping_inputs(layout, target)
+    protected_paths = _protected_paths(locations, target, profiles, glossaries, contexts)
     validate_preview_output(
         preview.output_path, input_paths=protected_paths,
         reserved_dirs=(layout.root, config.cache_dir, config.log_dir),
@@ -363,6 +546,11 @@ def _execute_run(config: Config, args: argparse.Namespace,
     options = RunOptions(stage=stage, strict=args.strict)
 
     if args.dry_run:
+        try:
+            probe_progress(layout.root, config.logger, config.file_ops)
+        except ProgressError as e:
+            config.logger.error(f"{e}. Nothing was processed.")
+            return EXIT_USAGE_ERROR
         layout.check_owner(target.path, config.file_ops, config.logger)
         validate_target_inputs(
             target, config.file_ops, config.logger, layout=layout, default_stage=stage,
@@ -375,8 +563,10 @@ def _execute_run(config: Config, args: argparse.Namespace,
             config, target, layout, profiles, glossaries, contexts,
             default_options=options, bootstrap_llm=locations.llm_path,
         )
+        if code != EXIT_SUCCESS:
+            return code
         wants_preview = args.preview_prompts or args.preview_output
-        if code != EXIT_SUCCESS or not wants_preview:
+        if not args.continue_stage and not wants_preview:
             return code
         factories = {
             path: RuntimeConfigFactory(data) for path, data in profiles.items()
@@ -388,11 +578,19 @@ def _execute_run(config: Config, args: argparse.Namespace,
             )
             for path, data in profiles.items()
         }
-        return TargetRunner(
+        runner = TargetRunner(
             config, target, layout, factories, endpoints, glossaries, contexts,
             default_options=options, preview_prompts=args.preview_prompts,
             preview_only=True, preview=preview,
-        ).preview()
+            continue_stage=bool(args.continue_stage),
+        )
+        if args.continue_stage:
+            code = runner.audit_continue()
+            if code != EXIT_SUCCESS:
+                return code
+        if not wants_preview:
+            return code
+        return runner.preview()
 
     factories = {
         path: RuntimeConfigFactory(data) for path, data in profiles.items()
@@ -409,6 +607,7 @@ def _execute_run(config: Config, args: argparse.Namespace,
         default_options=options,
         preview_prompts=args.preview_prompts,
         preview=preview,
+        continue_stage=bool(args.continue_stage),
     ).run()
 
 
@@ -451,40 +650,14 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
             print(f"Error: {e}", file=sys.stderr)
             return EXIT_USAGE_ERROR
 
-    # Resolve conductor location without --llm-config for manifests (job flag).
-    llm_override = None if is_run_manifest_path(target_path) else args.llm_config
-    locations = ConfigLocations.resolve(app_dir, llm_override)
-    conductor_dir = os.path.dirname(locations.conductor_path)
-
-    # Resolve the target before creating the full Config so schema/path errors
-    # can exit 2 without a half-initialized logger.
-    early_logger = ConfigLogger.create(log_to_file=False)
-    early_ops = FileOperations(logger=early_logger)
     try:
-        target = TargetResolver(early_ops, early_logger, conductor_dir=conductor_dir).resolve(
-            args.target,
-        )
+        prepared = _prepare_target(args, app_dir)
     except TargetError as e:
         print(f"Error: {e}", file=sys.stderr)
         return EXIT_USAGE_ERROR
-
-    if target.is_manifest and target.settings is not None:
-        result2target = target.settings.result2target
-        cache2target = target.settings.cache2target
-        # Manifest verb is the base; CLI --verb overrides (session flag).
-        if args.verb is None and target.settings.verb is not None:
-            args.verb = target.settings.verb
-        llm_paths = []
-        for entry in target.entries:
-            path = entry.llm_config_path or locations.llm_path
-            if path not in llm_paths:
-                llm_paths.append(path)
-        bootstrap_llm = llm_paths[0]
-        locations = ConfigLocations(locations.conductor_path, bootstrap_llm)
-    else:
-        result2target = args.result2target
-        cache2target = args.cache2target
-        llm_paths = [locations.llm_path]
+    locations, target = prepared.locations, prepared.target
+    llm_paths = prepared.llm_paths
+    result2target, cache2target = prepared.result2target, prepared.cache2target
 
     overrides = _run_overrides(
         args, cache2target=cache2target,
@@ -506,9 +679,13 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
     if locations.llm_path not in profiles:
         profiles[locations.llm_path] = profiles[llm_paths[0]]
 
-    _shutdown_manager.register_config(config)
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
+    def save_caches() -> None:
+        config.cache_manager.save(OPERATION_TRANSLATION)
+        config.cache_manager.save(OPERATION_VERIFICATION)
+
+    _shutdown_manager.clear()
+    _shutdown_manager.register_services(config.logger, save_caches)
+    _install_interrupt_signals(signal_handler)
     atexit.register(cleanup_on_exit)
 
     code = EXIT_INTERNAL_ERROR
@@ -520,7 +697,8 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
         config.logger.error(f"{e}. Nothing was processed.")
         code = EXIT_USAGE_ERROR
     except RunInterrupted:
-        # ShutdownManager has already logged the signal and saved the caches.
+        # The pipeline already flushed accepted progress and saved caches
+        # unless the stop was forced during finalization.
         config.logger.warning(f"Run interrupted; exiting with code {EXIT_INTERRUPTED}")
         code = EXIT_INTERRUPTED
     except Exception as e:  # noqa: BLE001 - last resort: log the traceback, exit with EXIT_INTERNAL_ERROR
@@ -530,12 +708,193 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
         config.logger.error("=" * 70)
         code = EXIT_INTERNAL_ERROR
     finally:
-        _shutdown_manager.register_config(None)
+        _shutdown_manager.register_services(None, None)
         # A non-zero exit can reflect a problem logged below ERROR (e.g. the
         # WARNING of an interrupted run) - the log of such a run is kept too.
         config.close_log_files(always_keep=code != EXIT_SUCCESS)
 
     return code
+
+
+def _review_job_flags(args: argparse.Namespace) -> List[str]:
+    """Job flags passed to export or import."""
+    passed: List[str] = []
+    for attr, flag in _REVIEW_JOB_FLAG_ATTRS:
+        value = getattr(args, attr, None)
+        if attr in ('strict', 'result2target'):
+            if value:
+                passed.append(flag)
+        elif value is not None:
+            passed.append(flag)
+    return passed
+
+
+def _command_review(args: argparse.Namespace, app_dir: str) -> int:
+    """
+    Export or import the review package of one result root.
+
+    Returns:
+        The exit code. A package, identity, or progress error is 2. A held
+        work lock is 7. An interrupt before commit is 130.
+    """
+    target_path = os.path.abspath(args.target)
+    if is_legacy_list_path(target_path):
+        print(
+            f"Error: {LEGACY_LIST_EXTENSION} manifests are no longer supported "
+            f"(target was {target_path}).",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE_ERROR
+    if is_run_manifest_path(target_path):
+        passed = _review_job_flags(args)
+        if passed:
+            print(
+                f"Error: Job flags {', '.join(passed)} are not allowed with a "
+                f"{MANIFEST_EXTENSION} run manifest (set them in the manifest instead; "
+                f"the session flag --verb still applies)",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE_ERROR
+
+    try:
+        prepared = _prepare_target(args, app_dir)
+    except TargetError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_USAGE_ERROR
+    locations, target = prepared.locations, prepared.target
+    llm_paths, result2target = prepared.llm_paths, prepared.result2target
+    bootstrap_llm = locations.llm_path
+
+    overrides = RunOverrides(
+        log_level=args.verb,
+        cache_enabled=False,
+        cache_dir=(os.path.join(target.directory, TARGET_CACHE_DIR_NAME)
+                   if prepared.cache2target else None),
+    )
+    try:
+        profiles = _load_profiles(locations.conductor_path, llm_paths, overrides)
+        config = Config.create_from_files(
+            locations.conductor_path, locations.llm_path,
+            log_to_file=not bool(getattr(args, 'dry_run', False)), overrides=overrides,
+            log_name=os.path.basename(args.target),
+        )
+    except (FileOperationError, ConfigValidationError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+
+    if locations.llm_path not in profiles:
+        profiles[locations.llm_path] = profiles[llm_paths[0]]
+
+    _install_interrupt_signals(_raise_review_interrupted)
+
+    code = EXIT_INTERNAL_ERROR
+    try:
+        config.logger.info("=" * 70)
+        config.logger.info(f"LLM-CONDUCTOR {__version__} - REVIEW {args.command.upper()}")
+        config.logger.info("=" * 70)
+        layout = ResultLayout.for_target(
+            target, os.path.dirname(locations.conductor_path), result2target,
+        )
+        _reject_overlapping_inputs(layout, target)
+        layout.check_owner(target.path, config.file_ops, config.logger)
+        package_path = os.path.abspath(args.package)
+        glossaries: Dict[Optional[str], GlossarySource] = {}
+        contexts: Dict[Optional[str], ContextSource] = {}
+        if args.command == 'import':
+            glossaries = load_glossaries_for_target(
+                target, config.file_ops, config.logger, cli_glossary=args.glossary,
+            )
+            contexts = load_contexts_for_target(
+                target, config.file_ops, config.logger,
+                cli_context=args.context,
+                program_dir=os.path.dirname(locations.conductor_path),
+            )
+        protected = _protected_paths(
+            locations, target, profiles, glossaries, contexts,
+            extra_paths=(args.glossary, args.context),
+        )
+        validate_package_path(
+            package_path, input_paths=protected,
+            reserved_dirs=(layout.root, config.cache_dir, config.log_dir),
+        )
+        if args.command == 'export':
+            export_work(config, target, layout, package_path)
+        else:
+            factories = {path: RuntimeConfigFactory(data) for path, data in profiles.items()}
+            import_work(
+                config, target, layout, package_path,
+                factories=factories,
+                glossaries=glossaries,
+                contexts=contexts,
+                default_options=RunOptions(stage=RUN_STAGE_ALL, strict=bool(args.strict)),
+                bootstrap_llm=bootstrap_llm,
+                dry_run=bool(getattr(args, 'dry_run', False)),
+                details=bool(getattr(args, 'details', False)),
+            )
+        code = EXIT_SUCCESS
+    except (KeyboardInterrupt, RunInterrupted):
+        config.logger.warning(f"Review interrupted; exiting with code {EXIT_INTERRUPTED}")
+        code = EXIT_INTERRUPTED
+    except LockUnavailableError as e:
+        config.logger.error(f"{e}; exiting - a later command will pick the work up.")
+        code = EXIT_TARGET_LOCKED
+    except ConfigValidationError as e:
+        config.logger.error(f"Runtime configuration is invalid: {e}")
+        code = EXIT_CONFIG_ERROR
+    except (ReviewError, ProgressError, TargetError, FileOperationError) as e:
+        config.logger.error(f"{e}")
+        code = EXIT_USAGE_ERROR
+    except Exception as e:  # noqa: BLE001 - last resort: log the traceback, exit with EXIT_INTERNAL_ERROR
+        config.logger.error("=" * 70)
+        config.logger.error(f"Unexpected failure: {type(e).__name__}: {e}")
+        config.logger.error("Full traceback:", include_traceback=True)
+        config.logger.error("=" * 70)
+        code = EXIT_INTERNAL_ERROR
+    finally:
+        config.close_log_files(always_keep=code != EXIT_SUCCESS)
+    return code
+
+
+def _command_undo(args: argparse.Namespace, app_dir: str) -> int:
+    """Resolve storage and restore review state without loading a model profile."""
+    logger = ConfigLogger.create(log_to_file=False, log_level=args.verb or 'INFO')
+    file_ops = FileOperations(logger=logger)
+    try:
+        locations = ConfigLocations.resolve(app_dir)
+        document = ConfigFileLoader(logger=logger, file_ops=file_ops).read_document(
+            locations.conductor_path, 'configuration')
+        settings = CONDUCTOR_SCHEMA.resolve(document, locations.conductor_path)
+        cache_enabled = settings['cache']['enabled'] and not args.no_cache
+    except (FileOperationError, ConfigValidationError) as exc:
+        logger.error(str(exc))
+        return EXIT_CONFIG_ERROR
+    try:
+        path = os.path.abspath(args.target)
+        if is_legacy_list_path(path):
+            raise TargetError(f'{LEGACY_LIST_EXTENSION} manifests are no longer supported')
+        if is_run_manifest_path(path):
+            if args.result2target:
+                raise TargetError('--result2target is allowed only with JSON targets')
+            target = TargetResolver(file_ops, logger,
+                                    conductor_dir=os.path.dirname(locations.conductor_path)).resolve(path)
+            result2target = bool(target.settings and target.settings.result2target)
+        else:
+            target = RunTarget(path, (TargetEntry(path, os.path.basename(path)),))
+            result2target = args.result2target
+        layout = ResultLayout.for_target(target, os.path.dirname(locations.conductor_path), result2target)
+        _install_interrupt_signals(_raise_review_interrupted)
+        undo_work(target, layout, file_ops, logger, dry_run=args.dry_run,
+                  details=args.details, cache_enabled=cache_enabled)
+        return EXIT_SUCCESS
+    except (KeyboardInterrupt, RunInterrupted):
+        logger.warning('Undo interrupted; a committed restoration and pending cleanup are preserved.')
+        return EXIT_INTERRUPTED
+    except LockUnavailableError as exc:
+        logger.error(str(exc))
+        return EXIT_TARGET_LOCKED
+    except (ReviewError, ProgressError, TargetError, FileOperationError) as exc:
+        logger.error(str(exc))
+        return EXIT_USAGE_ERROR
 
 
 def _dispatch(argv=None) -> int:
@@ -555,6 +914,10 @@ def _dispatch(argv=None) -> int:
     if args.command == 'check':
         locations = ConfigLocations.resolve(app_dir, getattr(args, 'llm_config', None))
         return _command_check(locations)
+    if args.command in ('export', 'import'):
+        return _command_review(args, app_dir)
+    if args.command == 'undo-import':
+        return _command_undo(args, app_dir)
     return _command_run(args, app_dir)
 
 

@@ -59,6 +59,18 @@ def test_markdown_has_no_tab_separated_tables(path: Path) -> None:
     assert tabbed == [], f"{path.name}: tab characters instead of markdown table, lines {tabbed}"
 
 
+def test_cli_docs_state_review_command_rules() -> None:
+    """export/import stay separate from run, and from each other on one work."""
+    text = (DOC_DIR / "cli.md").read_text(encoding="utf-8")
+    assert "export" in text and "import" in text
+    assert "llm-conductor.review" in text
+    assert "exit `2`" in text
+    assert "exits `7`" in text
+    assert "Each invocation takes one subcommand" in text
+    assert "llm-conductor export --target strings.json --package review.json" in text
+    assert "llm-conductor run --target strings.json --continue" in text
+
+
 def test_published_docs_exist() -> None:
     """Human docs and the agent index must be present in a clean checkout."""
     expected = {

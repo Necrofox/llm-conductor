@@ -498,6 +498,23 @@ class LimitsConfig:
 
 
 @dataclass(frozen=True)
+class ResumeConfig:
+    """Accepted-progress commit cadence ([resume] of conductor.toml)."""
+
+    save_interval: int
+
+    def validate(self) -> None:
+        """
+        Raises:
+            ConfigValidationError: If save_interval is negative.
+        """
+        if self.save_interval < 0:
+            raise ConfigValidationError(
+                f"resume.save_interval must be non-negative, got {self.save_interval}"
+            )
+
+
+@dataclass(frozen=True)
 class HeartbeatConfig:
     """Progress-state rewrite cadence ([heartbeat] of conductor.toml)."""
 
@@ -604,6 +621,7 @@ class ConfigData:
     preflight: PreflightConfig
     limits: LimitsConfig
     heartbeat: HeartbeatConfig
+    resume: ResumeConfig
     resilience: ResilienceConfig
     validation: ValidationConfig
     processing: ContentRules
@@ -680,6 +698,7 @@ class ConfigData:
             preflight=PreflightConfig(**llm["preflight"]),
             limits=LimitsConfig(**conductor["limits"]),
             heartbeat=HeartbeatConfig(**conductor["heartbeat"]),
+            resume=ResumeConfig(**conductor["resume"]),
             resilience=ResilienceConfig(**conductor["resilience"]),
             processing=ContentRules(**llm["processing"]),
             validation=ValidationConfig(
@@ -732,6 +751,7 @@ class ConfigData:
         self.preflight.validate()
         self.limits.validate()
         self.heartbeat.validate()
+        self.resume.validate()
         self.resilience.validate()
         self.validation.validate()
 
@@ -1199,6 +1219,11 @@ class Config:
         return self.data.cache_auto_save_interval
 
     @property
+    def resume_save_interval(self) -> int:
+        """Delegates to ConfigData.resume. How often accepted progress is committed."""
+        return self.data.resume.save_interval
+
+    @property
     def cache_dir(self) -> str:
         """Delegates to ConfigData."""
         return self.data.cache_dir
@@ -1283,13 +1308,12 @@ class Config:
 
     def print_api_metrics(self) -> None:
         """
-        Log the API performance summary for both pipeline stages.
+        Log completed leaf API calls for both pipeline stages.
 
-        total_requests counts every attempt, successful or not, so a stage
-        prints its block as soon as anything was attempted - a run where
-        every request failed still reports a request count and a failure
-        line instead of staying silent. A failure line is logged at
-        WARNING to stand out from the plain request count.
+        ``total_requests`` counts one completed leaf call, successful or not,
+        so a stage prints its block as soon as anything was attempted. HTTP
+        retries are not extra leaf calls; those attempts are in
+        ``print_stage_usage_summary``. A failure line is logged at WARNING.
         """
         metrics_snapshot = self.metrics.get_snapshot()
 
@@ -1329,6 +1353,38 @@ class Config:
                     f"rerun re-queries only those leaves and measures failure "
                     f"ratio against that smaller request set)"
                 )
+
+    def print_stage_usage_summary(self) -> None:
+        """
+        Log resume, cache, dedup, and HTTP attempts from the usage ledger.
+
+        Counts are per stage. ``API attempts`` includes retries and excludes
+        preflight. Resume leaves add no tokens and are not labeled cache hits.
+        Leaf-call timing stays in ``print_api_metrics``.
+        """
+        activity = self.usage_ledger.stage_activity()
+        lines = ['STAGE USAGE SUMMARY']
+        shown = False
+        for operation, label in (
+            (OPERATION_TRANSLATION, 'Translation'),
+            (OPERATION_VERIFICATION, 'Verification'),
+        ):
+            row = activity.get(operation)
+            if not row:
+                continue
+            attempts = row['api_attempts']
+            if not (row['resume'] or row['cache_hit'] or row['dedup'] or attempts):
+                continue
+            shown = True
+            lines.append(
+                f"  {label}: resume {row['resume']}, cache hits {row['cache_hit']}, "
+                f"dedup {row['dedup']}, API attempts {attempts} "
+                f"(successful {row['successful_attempts']}, "
+                f"failed {row['failed_attempts']}, rejected {row['rejected_attempts']})"
+            )
+        if not shown:
+            return
+        self.logger.info('\n'.join(lines))
 
     def failure_ratio_violations(self) -> List[Tuple[str, float]]:
         """

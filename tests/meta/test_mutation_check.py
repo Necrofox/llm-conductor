@@ -1,5 +1,6 @@
 """Exercise mutation classification with real, isolated pytest subprocesses."""
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
@@ -14,6 +15,55 @@ def runner():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_all_mutation_anchors_match_exactly_once(runner):
+    invalid = [
+        (name, relative, (runner.REPO / relative).read_text(encoding='utf-8').count(old))
+        for name, relative, old, *_ in runner.MUTANTS
+        if (runner.REPO / relative).read_text(encoding='utf-8').count(old) != 1
+    ]
+    assert invalid == []
+
+
+def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(runner, tmp_path, monkeypatch):
+    paths = ['tests/unit/test_other.py', 'tests/system/test_api_clients.py',
+             'tests/integration/test_api_call.py', 'tests/integration/test_http_wait.py']
+    for relative in paths:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('def test_example(): pass\n', encoding='utf-8')
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, '', '')
+
+    monkeypatch.setattr(runner.subprocess, 'run', run)
+    assert runner._run_pytest(tmp_path, priority='api_client')[0] == 'SURVIVED'
+    selected = [item for item in commands[0] if item.endswith('.py')]
+    assert sorted(selected) == sorted(paths)
+    assert selected[:3] == [paths[3], paths[2], paths[1]]
+
+
+def test_restored_same_size_source_does_not_reuse_mutated_bytecode(runner, tmp_path, monkeypatch):
+    source = tmp_path / 'subject.py'
+    fixed_timestamp = 1_700_000_000
+    original_write = Path.write_text
+
+    def write(path, *args, **kwargs):
+        result = original_write(path, *args, **kwargs)
+        if path == source:
+            os.utime(path, (fixed_timestamp, fixed_timestamp))
+        return result
+
+    monkeypatch.setattr(Path, 'write_text', write)
+    source.write_text('VALUE = 1\n', encoding='utf-8')
+    (tmp_path / 'pytest.ini').write_text('[pytest]\npythonpath = .\n', encoding='utf-8')
+    (tmp_path / 'test_probe.py').write_text(
+        'import subject\ndef test_value():\n    assert subject.VALUE == 1\n', encoding='utf-8')
+    assert runner._run_mutant(tmp_path, 'subject.py', 'VALUE = 1', 'VALUE = 2')[0] == 'KILLED'
+    assert runner._run_pytest(tmp_path)[0] == 'SURVIVED'
 
 
 @pytest.mark.parametrize(("test_source", "expected"), [

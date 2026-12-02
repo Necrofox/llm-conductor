@@ -67,6 +67,25 @@ is a harness error. The copy includes `examples/` for template checks.
 setup/teardown, import, timeout, or runner failure). Fix the harness before
 interpreting mutation coverage. Harness errors fail the command even for an
 equivalent mutant and never count as kills.
+The harness invalidates the changed module's bytecode before each mutation
+and after restoration, so same-size edits cannot reuse a stale mutant.
+
+For a persistence comparison, give the offline benchmark a checkout of the
+JSON resume implementation (for example, commit `591f204`):
+
+```bash
+python tools/benchmark_progress.py --baseline <checkout> --baseline-label 591f204 --output history/progress-benchmark.json
+```
+
+The default fixture has 40,000 nested string leaves and a save interval of
+10. Each backend runs in a separate process, first fresh and then fully
+resumed. The report separates fixture preparation, storage startup, the
+walk/exports, and close. It counts actual serialized JSON bytes, SQLite
+commits/autocommit writes, and OS write-transfer requests/bytes including
+SQLite journals (Windows and Linux). OS transfers include cached IO and do
+not measure physical media writes. API, cache, preview and validation costs
+are excluded. The report records the baseline label and source digest; do not
+publish machine timings as general performance guarantees.
 
 ## Conventions
 

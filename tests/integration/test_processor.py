@@ -30,10 +30,15 @@ from llm_conductor.core import shutdown
 from llm_conductor.core.api_client import CallOutcome
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.leaf_report import make_degraded, make_ok
-from llm_conductor.exceptions import ConfigValidationError, FileOperationError
+from llm_conductor.exceptions import (
+    ConfigValidationError,
+    FileOperationError,
+    RunInterrupted,
+)
 from llm_conductor.l10n.context import KeyPath, LinguisticContext, default_context_rules
 from llm_conductor.l10n.preview import PreviewSelection
 from llm_conductor.l10n.processor import RecursiveProcessor, process_stage_recursive
+from llm_conductor.l10n.prompt import build_enhanced_prompt
 
 SAMPLE = {
     "meta": {"version": 3, "enabled": True, "ratio": 0.75, "owner": None},
@@ -427,14 +432,14 @@ def test_shutdown_request_stops_processing(make_config):
     shutdown._shutdown_manager.request_shutdown(force=True)
     model = FakeModel()
 
-    result, _ = _run(make_config(), SAMPLE, model)
+    with pytest.raises(RunInterrupted):
+        _run(make_config(), SAMPLE, model)
 
-    assert result == SAMPLE
     assert model.calls == []
 
 
 def test_tripped_circuit_breaker_stops_processing(make_config):
-    """traverse() returns the tree unchanged once the breaker is tripped — same as shutdown."""
+    """traverse() returns the tree unchanged once the breaker is tripped."""
     config = make_config(resilience__max_consecutive_failures=1)
     assert config.circuit_breaker.record_failure(OPERATION_TRANSLATION) is True
     model = FakeModel()
@@ -648,9 +653,8 @@ def test_cached_value_is_unmasked_original_text(make_config):
 
 def _key_for_leaf(config, value, path=("t",), mode=MODE_STYLE):
     """Replay the key computation from _process_leaf for a leaf with no hints/glossary."""
-    processor = RecursiveProcessor(config, LinguisticContext(config, default_context_rules()))
     runtime = config.get_translation_config_for_mode(mode)
-    prompt = processor._build_enhanced_prompt(runtime['prompt'], [], "", OPERATION_TRANSLATION)
+    prompt = build_enhanced_prompt(runtime['prompt'], [], "", OPERATION_TRANSLATION)
     return config.cache_manager.create_cache_key(
         OPERATION_TRANSLATION, runtime['model'], runtime['system_prompt'], prompt, mode, value,
         build_sampling_identity(runtime),
@@ -1038,7 +1042,7 @@ def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, ve
     mode = MODE_VERIFICATION if verification else MODE_STYLE
     runtime = config.get_verification_config() if verification else config.get_translation_config_for_mode(MODE_STYLE)
     runtime["prompt"] = "Key {RESOURCE_KEY}\nText to process:\n"
-    enhanced = processor._build_enhanced_prompt(
+    enhanced = build_enhanced_prompt(
         runtime["prompt"], [], "", operation, "",
     )
     rules = runtime.get("processing", config.processing)

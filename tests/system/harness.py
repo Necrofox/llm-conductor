@@ -82,6 +82,7 @@ class EchoModel:
         self.requests = []
         self.fail_model_calls = False
         self.on_model_call: Optional[Callable[[int], None]] = None
+        self.on_probe: Optional[Callable[[], None]] = None
         # Substrings of the user message that trigger a content-validation
         # reject (literal newline in the reply). Used to leave residual
         # uncached leaves for cache-rerun scenarios.
@@ -93,6 +94,8 @@ class EchoModel:
         self.requests.append(payload)
 
         if content == "test":
+            if self.on_probe is not None:
+                self.on_probe()
             return 200, {}, json.dumps(ollama_reply("ok"))
         if self.on_model_call is not None:
             self.on_model_call(len(self.model_calls))

@@ -25,6 +25,8 @@ Equivalent mutations (5th tuple element = True) do not change behaviour
 and are expected to survive; the list is for the history of findings:
   - unmask_order: [T1] is not a prefix of [T10] (closing bracket), so
     replacement order in unmask_tags() has no effect — doc/pipeline.md;
+  - review_import_writes_cache: review commands construct a non-persistent
+    cache manager, so an injected save has no disk effects;
 """
 import shutil
 import subprocess
@@ -45,6 +47,100 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ("review_reindexes_every_record", "llm_conductor/cli/review.py",
+     "classify_edits(ReviewPackage((record,)), leaves_by_identity)",
+     "classify_edits(ReviewPackage((record,)), index_leaves(leaves))",
+     "import repeatedly scans the whole accepted selection for every record"),
+    ("review_work_root_not_held", "llm_conductor/cli/runner.py",
+     "held_directories=(self._layout.root, config.cache_dir)",
+     "held_directories=(config.cache_dir,)",
+     "historical cache cleanup conflicts with the command's own work lock"),
+    ("undo_conflicts_ignored", "llm_conductor/core/review.py",
+     "    if errors:\n        raise ReviewError('Undo is not applicable; nothing was restored:",
+     "    if False:\n        raise ReviewError('Undo is not applicable; nothing was restored:",
+     "undo overwrites subsequent accepted progress"),
+    ("import_group_guard_ignored", "llm_conductor/core/progress.py",
+     "                    if plan.affected_keys:", "                    if False:",
+     "import fails to recheck unchanged members of its affected key group"),
+    ("import_journal_not_saved", "llm_conductor/core/progress.py",
+     "                    record_import(self._conn, plan, before, _review_snapshot(self._conn))",
+     "                    pass", "accepted import commits without its undo journal"),
+    ("undo_cache_not_revoked", "llm_conductor/core/progress_review.py",
+     "    connection.execute('UPDATE cache_write SET revoked=1 WHERE operation_id=?', (plan.operation_id,))",
+     "    pass", "undo fails to preserve its cache cleanup obligation"),
+    ("cache_intent_not_registered", "llm_conductor/core/cache.py",
+     "                observer.prepare_cache_write(self.cache_dir, cache_type, cache_to_save)",
+     "                pass", "a saved imported answer has no durable registration"),
+    ("cleanup_save_skipped", "llm_conductor/cli/cache_reconcile.py",
+     "                    file_ops.write_json_atomic(path, data)",
+     "                    pass", "cleanup acknowledges deletion without saving the cache"),
+    ("cleanup_intent_assumed_written", "llm_conductor/cli/cache_reconcile.py",
+     "written = bool(obligation.confirmed or isinstance(entry, dict)",
+     "written = bool(True or isinstance(entry, dict)",
+     "an unconfirmed intention authorizes deleting a foreign cache value"),
+    ("migration_backup_skipped", "llm_conductor/core/progress.py",
+     "                self.file_ops.write_binary_atomic(destination, backup)",
+     "                pass", "migration changes the database without preserving its backup"),
+    ("undo_reuses_deleted_revision", "llm_conductor/core/progress_review.py",
+     "SELECT revision + 1\n          FROM leaf_revision", "SELECT 1\n          FROM leaf_revision",
+     "recreated accepted rows reuse an old revision identity"),
+    ("progress_failed_commit_not_rolled_back", "llm_conductor/core/progress.py",
+     "            if self._conn.in_transaction:\n                self._conn.rollback()",
+     "            if False and self._conn.in_transaction:\n                self._conn.rollback()",
+     "a failed COMMIT prevents every subsequent retry"),
+    ("progress_header_conflict_ignored", "llm_conductor/core/progress.py",
+     "        if identity != (header.operation, header.run_fingerprint):",
+     "        if False:", "answers from a conflicting profile enter another header"),
+    ("progress_result2target_unlocked", "llm_conductor/cli/runner.py",
+     "        locks.enter_context(FileLock(root_lock, create=True))",
+     "        if self._layout.shared_by_name:\n            locks.enter_context(FileLock(root_lock, create=True))",
+     "result2target allows concurrent writers to the same work"),
+    ("resume_cache_not_populated", "llm_conductor/l10n/processor.py",
+     "                if self.cache_enabled and cache_manager is not None:",
+     "                if False and cache_manager is not None:",
+     "resume hits fail to populate an enabled cache"),
+    ("resume_ignores_cache_disable", "llm_conductor/l10n/processor.py",
+     "                if self.cache_enabled and cache_manager is not None:",
+     "                if cache_manager is not None:",
+     "resume hits populate the cache despite --no-cache or config disabling it"),
+    ("resume_cache_autosave_skipped", "llm_conductor/l10n/processor.py",
+     "                    self._maybe_auto_save(operation_type)",
+     "                    pass", "resumed cache entries bypass periodic auto-save"),
+    ("resume_index_mode_inferred", "llm_conductor/core/legacy_resume.py",
+     '    data = safe_read_file(path, "resume index", file_ops, logger, as_text=False)',
+     '    data = safe_read_file(path, "resume index", file_ops, logger)',
+     "resume indexes for extensionless targets are read as plain text"),
+    ("resume_missing_index_fatal", "llm_conductor/core/legacy_resume.py",
+     "    if not os.path.exists(path):\n        return None\n",
+     "    if False:\n        return None\n", "missing resume indexes fail a fresh stage"),
+    ("resume_wrong_key_reused", "llm_conductor/core/resume.py",
+     "            if entry is None or entry.cache_key != cache_key:",
+     "            if entry is None:", "resume reuses a changed full request key"),
+    ("resume_prior_dropped", "llm_conductor/core/resume.py",
+     "            leaves = {**self._prior, **self._completed}",
+     "            leaves = dict(self._completed)", "another interruption discards unvisited prior progress"),
+    ("resume_periodic_failure_degrades", "llm_conductor/core/resume.py",
+     '            self.logger.warning(f"Failed to flush stage resume; will retry: {exc}")',
+     "            raise", "periodic IO failure escapes into leaf degradation"),
+    ("resume_shutdown_flush_skipped", "llm_conductor/l10n/processor.py",
+     "resume_session is not None and resume_session.flush_for_shutdown()",
+     "resume_session is not None and True",
+     "graceful interruption loses the stage journal"),
+    ("resume_forced_flush", "llm_conductor/l10n/processor.py",
+     "        if not exc.forced:\n",
+     "        if True:\n", "forced interruption still flushes stage progress"),
+    ("resume_silent_without_continue", "llm_conductor/core/resume.py",
+     "        if not self.continue_mode:\n            return None\n",
+     "        if False:\n            return None\n",
+     "a fresh run reuses saved leaves"),
+    ("resume_unchanged_hit_counts", "llm_conductor/core/resume.py",
+     "            if existing is not None and existing.cache_key == cache_key and existing.value == value:",
+     "            if False and existing is not None and existing.cache_key == cache_key and existing.value == value:",
+     "an unchanged resume hit is written again and counts toward the save interval"),
+    ("resume_json_retired_before_commit", "llm_conductor/core/progress.py",
+     "        self._import_legacy_documents(documents)\n        self._retire_legacy_directory()",
+     "        self._retire_legacy_directory()\n        self._import_legacy_documents(documents)",
+     "pilot JSON is removed before the migration transaction commits"),
     ("cache_openai_limit_selector_ignored", "llm_conductor/core/cache.py",
      "payload['max_tokens_param'] = runtime_config.get('max_tokens_param', DEFAULT_MAX_TOKENS_PARAM)",
      "payload['max_tokens_param'] = DEFAULT_MAX_TOKENS_PARAM",
@@ -67,8 +163,8 @@ MUTANTS = [
      "                with commit_lock:\n", "                if True:\n",
      "timeout returns while an old replacement can still commit"),
     ("run_heartbeat_not_finalized", "llm_conductor/cli/runner.py",
-     "            if heartbeat.started and not heartbeat.finalized:",
-     "            if False:", "unexpected failures leave heartbeat running"),
+     "                elif heartbeat.started and not heartbeat.finalized:",
+     "                elif False:", "unexpected failures leave heartbeat running"),
     ("preflight_omission_ignored", "llm_conductor/cli/validators.py",
      "            omit_parameters=omit_parameters)", "            omit_parameters=())",
      "preflight sends an excluded reply-length field"),
@@ -82,14 +178,14 @@ MUTANTS = [
      "if not re.search(r'\\[' + re.escape(prefix) + r'\\d+\\]', text):",
      "if True:",
      "mask: prefix selection ignores collision with a literal"),
-    ("original_text_after_label", "llm_conductor/l10n/processor.py",
+    ("original_text_after_label", "llm_conductor/l10n/prompt.py",
      "return prompt[:sentence_start] + original_text_block + prompt[sentence_start:]",
      "return prompt + original_text_block",
      "verify: [ORIGINAL] block is inserted after the text label, not before it"),
     ("mask_no_newline", "llm_conductor/constants.py", r"|(?:\n)|", "|", "regex does not mask \\n"),
     ("content_joins_fragments", "llm_conductor/l10n/content.py", "parts.extend((core[previous:start], CONTENT_MASK_REPLACEMENT))", "parts.extend((core[previous:start], ''))", "content eligibility joins text across protection"),
     ("content_gate_disabled", "llm_conductor/l10n/content.py", "return self._required.search(self.eligibility_text(text)) is not None", "return True", "content eligibility ignores the required pattern"),
-    ("custom_mask_ignored", "llm_conductor/l10n/processor.py", "masked_text, tag_map = mask_tags(core, rules)", "masked_text, tag_map = mask_tags(core)", "model masking ignores the custom content policy"),
+    ("custom_mask_ignored", "llm_conductor/l10n/request.py", "masked_text, tag_map = mask_tags(core, rules)", "masked_text, tag_map = mask_tags(core)", "model masking ignores the custom content policy"),
     ("profile_content_ignored", "llm_conductor/l10n/processor.py", "rules = runtime_config.get('processing', self.config.processing)", "rules = self.config.processing", "manifest processing uses the bootstrap profile"),
     ("key_no_content", "llm_conductor/core/cache.py", "api_url, sorted(set(allowed_scripts)), content_identity,", "api_url, sorted(set(allowed_scripts)),", "cache key ignores content policy"),
     ("key_no_resource_namespace", "llm_conductor/core/cache.py",
@@ -120,11 +216,11 @@ MUTANTS = [
     ("inherit_priority", "llm_conductor/l10n/context.py", "priority=max(hint.priority - 5, 1)", "priority=hint.priority", "inherited hint without priority demotion"),
     ("hints_sort_asc", "llm_conductor/l10n/context.py", "hints.sort(reverse=True)", "hints.sort()", "hints sorted by ascending priority"),
     ("ancestor_order", "llm_conductor/l10n/context.py", "for ancestor_path in reversed(ancestors):", "for ancestor_path in ancestors:", "inheritance from distant ancestor, not nearest"),
-    ("replace_first_marker", "llm_conductor/l10n/processor.py", "last_pos = text.rfind(marker)", "last_pos = text.find(marker)", "replaces the first marker instead of the last"),
-    ("sentence_off_by_one", "llm_conductor/l10n/processor.py", "return single_newline + 1  # Skip past \\n.", "return single_newline", "sentence start: off-by-one"),
+    ("replace_first_marker", "llm_conductor/l10n/prompt.py", "last_pos = text.rfind(marker)", "last_pos = text.find(marker)", "replaces the first marker instead of the last"),
+    ("sentence_off_by_one", "llm_conductor/l10n/prompt.py", "        return single_newline + 1", "        return single_newline", "sentence start: off-by-one"),
     ("dedup_by_value", "llm_conductor/l10n/processor.py", "                if cache_key in self._dedup_index:\n                    _, translated = self._dedup_index[cache_key]", "                if value in self._dedup_index:\n                    _, translated = self._dedup_index[value]", "dedup by value (full-key regression)"),
     ("dedup_store_value", "llm_conductor/l10n/processor.py", "self._dedup_index[cache_key] = (path, unmasked_result)", "self._dedup_index[value] = (path, unmasked_result)", "dedup stored under the value"),
-    ("verify_no_original", "llm_conductor/l10n/processor.py", "                original_value = original_data.get(key)", "                original_value = None", "verification loses the original in a dict"),
+    ("verify_no_original", "llm_conductor/l10n/descend.py", "        return original.get(segment)", "        return None", "verification loses the original in a dict"),
     ("list_reversed", "llm_conductor/l10n/processor.py", "            result.append(\n", "            result.insert(0,\n", "list traversal reverses order"),
     ("invalid_verify_masked", "llm_conductor/l10n/processor.py", "                self.config.metrics.record_rejection(operation_type)\n\n                if self.config.circuit_breaker.record_failure(operation_type):\n                    self._log_circuit_breaker_trip(operation_type)\n\n                with self._stats_lock:\n                    self.stats['failed_leaves'] += 1\n\n                error_kind = validation.reason or FAILURE_KIND_REJECTED\n                outcomes.record(\n                    leaf_path, operation_type, make_degraded(value, error_kind)\n                )\n                # Reclassify by attempt id so concurrent leaves cannot race\n                # on “last success” when validation rejects a paid reply.\n                if outcome.usage_attempt_id is not None:\n                    self.config.usage_ledger.mark_attempt_rejected(\n                        outcome.usage_attempt_id, failure_kind=error_kind,\n                    )\n                return value", "                self.config.metrics.record_rejection(operation_type)\n\n                if self.config.circuit_breaker.record_failure(operation_type):\n                    self._log_circuit_breaker_trip(operation_type)\n\n                with self._stats_lock:\n                    self.stats['failed_leaves'] += 1\n\n                error_kind = validation.reason or FAILURE_KIND_REJECTED\n                outcomes.record(\n                    leaf_path, operation_type, make_degraded(value, error_kind)\n                )\n                # Reclassify by attempt id so concurrent leaves cannot race\n                # on “last success” when validation rejects a paid reply.\n                if outcome.usage_attempt_id is not None:\n                    self.config.usage_ledger.mark_attempt_rejected(\n                        outcome.usage_attempt_id, failure_kind=error_kind,\n                    )\n                return outcome.text", "rejected verification returns masked text"),
     ("usage_reject_skipped", "llm_conductor/l10n/processor.py", "                if outcome.usage_attempt_id is not None:\n                    self.config.usage_ledger.mark_attempt_rejected(\n                        outcome.usage_attempt_id, failure_kind=error_kind,\n                    )\n", "", "validation reject leaves usage outcome as success"),
@@ -136,8 +232,44 @@ MUTANTS = [
     ("no_strip", "llm_conductor/core/api_client.py", "result_value = parsed.text.strip()", "result_value = parsed.text", "model reply is not stripped"),
     ("openai_no_auth", "llm_conductor/core/api_client.py", "if api_type == 'openai' and isinstance(api_key, str) and api_key.strip():", "if False:", "no Bearer in the request"),
     ("metrics_no_total", "llm_conductor/core/metrics.py", "            metrics['total_requests'] += 1\n\n            if failed:", "            if failed:", "total_requests stops growing"),
-    ("cleanup_guard", "llm_conductor/core/shutdown.py", "            if self._shutdown_requested:\n                return", "            if False:\n                return", "atexit after a signal saves again"),
-    ("shutdown_one_cache", "llm_conductor/core/shutdown.py", "                    self._config_instance.cache_manager.save(OPERATION_TRANSLATION)\n                    self._config_instance.cache_manager.save(OPERATION_VERIFICATION)\n                except Exception as e:  # noqa: BLE001 - signal path must finish and raise RunInterrupted", "                    self._config_instance.cache_manager.save(OPERATION_TRANSLATION)\n                except Exception as e:  # noqa: BLE001 - signal path must finish and raise RunInterrupted", "signal saves only the translation cache"),
+    ("cleanup_guard", "llm_conductor/core/shutdown.py",
+     "            if self._shutdown_requested:\n                return\n\n            save_caches = self._save_caches",
+     "            if False:\n                return\n\n            save_caches = self._save_caches",
+     "atexit after a signal saves again"),
+    ("shutdown_one_cache", "llm_conductor/cli/runner.py",
+     "                (OPERATION_TRANSLATION, OPERATION_VERIFICATION)\n",
+     "                (OPERATION_TRANSLATION,)\n",
+     "a stop saves only the translation cache"),
+    ("stop_still_retries", "llm_conductor/core/api_client.py",
+     "    if is_shutdown_requested():\n        raise_if_stop_requested()\n",
+     "    if False:\n        raise_if_stop_requested()\n",
+     "retry backoff does not stop cooperatively"),
+    ("handler_saves_cache", "llm_conductor/core/shutdown.py",
+     "    action = _shutdown_manager.note_signal(_signal_name(signum))\n",
+     ("    action = _shutdown_manager.note_signal(_signal_name(signum))\n"
+      "    if _shutdown_manager._save_caches is not None:\n"
+      "        _shutdown_manager._save_caches()\n"),
+     "signal handler writes caches while caller locks may be held"),
+    ("stop_admission_ignored", "llm_conductor/core/shutdown.py",
+     "            if self._generation is not owner._generation or owner._shutdown_requested:",
+     "            if self._generation is not owner._generation:",
+     "a worker admits HTTP after an accepted stop"),
+    ("stop_usage_lost", "llm_conductor/core/api_client.py",
+     "            if exc.attempt_started:\n",
+     "            if False:\n",
+     "an abandoned started HTTP attempt disappears from usage"),
+    ("stop_preflight_error_wins", "llm_conductor/cli/runner.py",
+     "                raise_if_stop_requested()\n                if not available:",
+     "                if not available:",
+     "a failed preflight hides the accepted stop"),
+    ("stop_first_finalization_forced", "llm_conductor/core/shutdown.py",
+     "            if self._phase == STOP_PHASE_RUNNING:",
+     "            if self._phase == STOP_PHASE_RUNNING and not self._finalizing:",
+     "the first stop aborts normal finalization"),
+    ("stop_terminal_heartbeat_stale", "llm_conductor/cli/heartbeat.py",
+     "                    signal_name = stop_signal() if stop_signal is not None else None",
+     "                    signal_name = None",
+     "a stop during terminal heartbeat IO leaves completed status"),
     ("openai_key_optional", "llm_conductor/config.py", "if self.api_type == 'openai' and not self.api_key:", "if False:", "openai without a key passes validation"),
     ("strict_style_swap", "llm_conductor/config.py", "if mode == MODE_STRICT:\n            trans_config = self.config_data.translation_strict", "if mode != MODE_STRICT:\n            trans_config = self.config_data.translation_strict", "strict/style modes swapped"),
     ("num_ctx_unchecked", "llm_conductor/cli/validators.py", "if 'num_ctx' in runtime_config and runtime_config['num_ctx'] <= 0:", "if False:", "num_ctx <= 0 is skipped"),
@@ -151,7 +283,7 @@ MUTANTS = [
     ("heartbeat_durable", "llm_conductor/cli/heartbeat.py", "                sync=False,\n", "                sync=True,\n", "heartbeat requests durable storage on every update"),
     ("depth_off", "llm_conductor/l10n/processor.py", "if current_depth > self.max_recursion_depth:", "if current_depth > self.max_recursion_depth + 1:", "depth limit is 1 too high"),
     ("unmask_silent_debug", "llm_conductor/utils.py", "if missing_markers and config.is_debug_mode:", "if False:", "lost markers are not logged"),
-    ("glossary_by_translation", "llm_conductor/l10n/processor.py", "glossary_string = build_glossary_string(original_data, glossary, self.config)", "glossary_string = build_glossary_string(value, glossary, self.config)", "verification glossary keyed off the translation"),
+    ("glossary_by_translation", "llm_conductor/l10n/request.py", "glossary_string = build_glossary_string(original_data, dict(glossary), config)", "glossary_string = build_glossary_string(value, dict(glossary), config)", "verification glossary keyed off the translation"),
     # Configuration layer: strict TOML schema, key lookup, path anchoring, init.
     ('schema_unknown_ignored', 'llm_conductor/schema.py', 'errors.append(f"unknown key \'{key}\' in {location}{self._suggestion(key, known)}")', '(f"unknown key \'{key}\' in {location}{self._suggestion(key, known)}")', 'unknown TOML keys are silently accepted'),
     ('context_array_unknown', 'llm_conductor/schema.py', '                setting = array.find(key)\n                if setting is None:\n                    errors.append(f"unknown key \'{key}\' in {where}{self._suggestion(key, known)}")', '                setting = array.find(key)\n                if setting is None:\n                    (f"unknown key \'{key}\' in {where}{self._suggestion(key, known)}")', 'unknown context fields are silently accepted'),
@@ -165,18 +297,21 @@ MUTANTS = [
     ("init_overwrites", "llm_conductor/cli/init.py", "        if os.path.exists(path):\n", "        if False:\n", "init overwrites an existing profile"),
     # The run command: stages, cache switches, manifests, locks, exit codes.
     ("preflight_always", "llm_conductor/cli/runner.py", "        if not config.preflight.check_availability:", "        if False:", "[preflight].check_availability is ignored"),
-    ("stage_verify_uses_source", "llm_conductor/cli/runner.py", "                data = self._read_json(translated_path, \"translated data\")", "                data = source", "--stage verify proofreads the English source"),
-    ("first_stage_cache_unsaved", "llm_conductor/cli/runner.py", "        for operation_type in self._union_operations():\n            self._config.cache_manager.save(operation_type)", "        for operation_type in self._union_operations()[1:]:\n            self._config.cache_manager.save(operation_type)", "the cache of the first stage is not saved"),
+    ("stage_verify_uses_source", "llm_conductor/cli/verification_input.py", "        data = self._read_json(translated_path, \"translated data\")", "        data = source", "--stage verify proofreads the English source"),
+    ("first_stage_cache_unsaved", "llm_conductor/cli/runner.py",
+     "            saved = [self._config.cache_manager.save(operation) for operation in operations]",
+     "            saved = [self._config.cache_manager.save(operation) for operation in operations[1:]]",
+     "the cache of the first stage is not saved"),
     ("file_failure_stops_run", "llm_conductor/cli/runner.py", "            logger.error(f\"{entry.relative_path}: {e}\")\n            return FileOutcome(entry, FileStatus.FAILED)", "            raise", "a failed file aborts the whole run"),
     ("file_ratio_ignored", "llm_conductor/cli/runner.py", "            if ratio > threshold:", "            if False:", "failed files never fail the run"),
-    ("cache_not_locked", "llm_conductor/cli/runner.py", "        if self._config.cache_enabled:\n            locks.enter_context(", "        if False:\n            locks.enter_context(", "the cache directory is not locked"),
+    ("cache_not_locked", "llm_conductor/cli/runner.py", "        if self._config.cache_enabled:\n            cache_lock =", "        if False:\n            cache_lock =", "the cache directory is not locked"),
     ("no_cache_ignored", "llm_conductor/cli/main.py", "cache_enabled=False if args.no_cache else None,", "cache_enabled=None,", "--no-cache has no effect"),
     ("disabled_cache_saved", "llm_conductor/core/cache.py", "        if not self.persistent:\n            return True\n\n        cache_filename", "        cache_filename", "a disabled cache is still written"),
     ("glossary_from_cwd", "llm_conductor/cli/glossary.py", "candidate = os.path.join(target.directory, GLOSSARY_FILENAME)", "candidate = GLOSSARY_FILENAME", "the implicit glossary is read from the cwd again"),
     ("manifest_escape", "llm_conductor/cli/paths.py", "    if os.path.normcase(source_path) == os.path.normcase(base_dir) or not is_inside(source_path, base_dir):", "    if os.path.normcase(source_path) == os.path.normcase(base_dir):", "manifest paths may leave the manifest directory"),
     ("manifest_base_not_normalized", "llm_conductor/cli/paths.py", "    base_dir = os.path.abspath(base_dir)\n", "", "base directory aliases bypass self-path rejection"),
     ("result_identity_unchecked", "llm_conductor/cli/targets.py", "            host_relative_path(self.relative_path)\n", "            pass\n", "unsafe file identities reach the result layout"),
-    ("host_identity_unchecked", "llm_conductor/cli/paths.py", "        raise ValueError(\n            \"Expected a non-empty relative file path without roots, drive prefixes or dot components\")", "        return portable_relative_path(portable)", "unsafe host-relative paths are accepted"),
+    ("host_identity_unchecked", "llm_conductor/core/paths.py", "        raise ValueError(\n            \"Expected a non-empty relative file path without roots, drive prefixes or dot components\")", "        return portable_relative_path(portable)", "unsafe host-relative paths are accepted"),
     ("manifest_absolute", "llm_conductor/cli/paths.py", "    if drive or MANIFEST_DRIVE_PATTERN.match(portable) or os.path.isabs(portable) or portable.startswith('/'):", "    if False:", "absolute manifest paths are accepted"),
     ("manifest_duplicates", "llm_conductor/cli/run_manifest.py", "            if original_key in first_original:", "            if False:", "duplicate manifest entries are accepted"),
     ("inside_by_prefix", "llm_conductor/cli/paths.py", "        return os.path.commonpath([path_key, dir_key]) == dir_key", "        return path_key.startswith(dir_key)", "a common string prefix counts as containment"),
@@ -185,6 +320,175 @@ MUTANTS = [
     ("interrupt_is_exception", "llm_conductor/exceptions.py", "class RunInterrupted(BaseException):", "class RunInterrupted(Exception):", "Ctrl+C is swallowed by the degradation `except Exception`"),
     ("interrupt_exit_zero", "llm_conductor/cli/main.py", "        code = EXIT_INTERRUPTED\n    except Exception", "        code = EXIT_SUCCESS\n    except Exception", "an interrupted run exits with 0"),
     ("ratio_beats_breaker", "llm_conductor/constants.py", "    EXIT_CONSECUTIVE_FAILURES,\n    EXIT_FAILURE_RATIO_EXCEEDED,", "    EXIT_FAILURE_RATIO_EXCEEDED,\n    EXIT_CONSECUTIVE_FAILURES,", "exit code priority: 5 wins over 6"),
+    ("review_unchanged_overwrites", "llm_conductor/core/review.py",
+     "            if leaf.value == answer:\n                continue",
+     "            if False:\n                continue",
+     "an unchanged canonical value still rewrites the row"),
+    ("review_sibling_not_updated", "llm_conductor/core/review.py",
+     "        for leaf in by_key.get(cache_key, []):",
+     "        for leaf in [leaf for leaf in by_key.get(cache_key, []) if any(edit.leaf.relative_path == leaf.relative_path and edit.leaf.stage == leaf.stage and edit.leaf.leaf_path == leaf.leaf_path for edit in edits)]:",
+     "a sibling with the same cache key keeps the old answer"),
+    ("review_verification_kept", "llm_conductor/core/review.py",
+     "        if dependent is not None and dependent.input_kind != INPUT_FROZEN_DRAFT:\n            deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))",
+     "        if False:\n            deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))",
+     "a changed translation leaves its verification row in place"),
+    ("review_continue_warms_disabled_cache", "llm_conductor/cli/runner.py",
+     "                if config.cache_enabled:",
+     "                if True:",
+     "continue writes accepted answers into a disabled cache"),
+    ("review_import_writes_cache", "llm_conductor/cli/review.py",
+     "                store.apply_review(plan)",
+     "                store.apply_review(plan)\n                config.cache_manager.save(OPERATION_TRANSLATION)",
+     "save of the non-persistent review cache has no disk effects", True),
+    ("review_identity_by_source_text", "llm_conductor/cli/review.py",
+     "    if request.cache_key != record.cache_key:",
+     "    if current != record.source:",
+     "a review edit is matched by leaf text instead of the full cache key"),
+    ("review_result_lock_skipped", "llm_conductor/cli/review.py",
+     "        locks.enter_context(FileLock(\n            os.path.join(result_root, CACHE_LOCK_FILENAME), create=True,\n        ))",
+     "        pass",
+     "export or import opens a work without the result lock"),
+    ("review_unchanged_classified_as_edit", "llm_conductor/core/review.py",
+     "        if record.answer == record.baseline:", "        if False:",
+     "unchanged records conflict with newer accepted state"),
+    ("review_immutable_text_unchecked", "llm_conductor/cli/review.py",
+     "    if current is None or current != record.source or original != record.reference:",
+     "    if current is None:", "edited source/reference fields are silently accepted"),
+    ("review_draft_input_ignored", "llm_conductor/cli/work_inputs.py",
+     "        if entry.draft_path is not None:", "        if False:",
+     "review uses a translated view instead of the explicit draft"),
+    ("review_input_digest_ignored", "llm_conductor/cli/work_inputs.py",
+     "        if leaf.input_digest and (source is None or leaf_input_digest(source) != leaf.input_digest):",
+     "        if False:", "changed input text is indexed under an old accepted request key"),
+    ("review_fragment_counts_ignored", "llm_conductor/l10n/validation.py",
+     "    if (Counter(tag_map.values()) != Counter(fragments)\n            or _has_fabricated_fragments(masked, answer, tag_map, rules)):",
+     "    if False:", "a human answer can lose or duplicate protected fragments"),
+    ("resume_metadata_backfill_skipped", "llm_conductor/core/resume.py",
+     "                    input_digest=existing.input_digest or leaf_input_digest(input_text),",
+     "                    input_digest=existing.input_digest,",
+     "migrated accepted leaves can never become reviewable"),
+    ("review_cache_false_ignored", "llm_conductor/cli/runner.py",
+     "                if not cache_manager.save(operation_type):\n                    raise FileOperationError(f\"Could not save {operation_type} cache\")",
+     "                cache_manager.save(operation_type)",
+     "cache-save False is reported as successful reconciliation"),
+    ("review_new_leaf_loses_provenance", "llm_conductor/l10n/processor.py",
+     "origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,",
+     "origin=PROGRESS_ORIGIN_RESUME,", "new canonical leaves lose their import provenance"),
+    ("review_file_identity_unchecked", "llm_conductor/core/review.py",
+     "        host_relative_path(relative_path)", "        pass",
+     "review accepts rooted, drive-prefixed or traversing file identities"),
+    ("audit_foreign_key_matches", "llm_conductor/cli/resume_audit.py",
+     "            and stored.cache_key == request.cache_key",
+     "            and True",
+     "a changed leaf cache key is reported as a confirmed resume match"),
+    ("audit_unknown_translation_hashed", "llm_conductor/cli/resume_audit.py",
+     ("        if isinstance(value, _UnknownTranslation):\n"
+      "            tally.undetermined += 1\n"
+      "            return\n"),
+     ("        if isinstance(value, _UnknownTranslation):\n"
+      "            value = original if isinstance(original, str) else \"\"\n"),
+     "an unknown verification input is hashed as the original text"),
+    ("audit_draft_gets_accepted_overlay", "llm_conductor/cli/verification_input.py",
+     ("        if entry.draft_path is not None:\n"
+      "            return self._read_json(entry.draft_path, \"draft data\")\n"),
+     ("        if entry.draft_path is not None:\n"
+      "            data = self._read_json(entry.draft_path, \"draft data\")\n"
+      "            if saved is not None:\n"
+      "                overlay = {path: leaf.value for path, leaf in saved.leaves.items()}\n"
+      "                data = overlay_resume_values(data, overlay)\n"
+      "            return data\n"),
+     "a verify draft is replaced by accepted translation before the audit"),
+    ("audit_unvisited_stored_path_is_a_miss", "llm_conductor/cli/resume_audit.py",
+     ("    walk(data, original_data, KeyPath(segments=()), 0)\n"
+      "    return tally\n"),
+     ("    walk(data, original_data, KeyPath(segments=()), 0)\n"
+      "    if record_matches:\n"
+      "        for leaf_path in leaves:\n"
+      "            tally.misses += 1\n"
+      "    return tally\n"),
+     "stored paths outside the current tree are reported as resume misses"),
+    ("audit_preview_limit_narrows", "llm_conductor/cli/main.py",
+     "        if args.continue_stage:\n",
+     "        if args.continue_stage and args.preview_limit is None:\n",
+     "a preview limit skips the resume audit"),
+    ("summary_resume_called_cache_hit", "llm_conductor/config.py",
+     'f"  {label}: resume {row[\'resume\']}, cache hits {row[\'cache_hit\']}, "',
+     'f"  {label}: resume {row[\'cache_hit\']}, cache hits {row[\'cache_hit\']}, "',
+     "the stage summary labels resumed leaves as cache hits"),
+    ("summary_attempts_from_leaf_metrics", "llm_conductor/config.py",
+     "            attempts = row['api_attempts']",
+     "            attempts = self.metrics.get_snapshot().get(operation, {}).get('total_requests', 0)",
+     "HTTP retries disappear because the summary counts leaf calls"),
+    ("audit_opens_progress_writable", "llm_conductor/core/progress.py",
+     ("        connection = _connect_readonly(db_path, file_ops)\n"
+      "        ready = False\n"),
+     ("        connection = file_ops.open_sqlite(db_path)\n"
+      "        ready = False\n"),
+     "the resume audit opens the progress database for writing"),
+    ("continue_logs_reusing", "llm_conductor/core/resume.py",
+     'f"--continue: loaded {len(self._prior)} candidate leaf(ves) "',
+     'f"--continue: reusing {len(self._prior)} accepted leaf(ves) "',
+     "continue claims leaves are reused before their keys are checked"),
+    ("mismatch_hides_named_component", "llm_conductor/core/resume.py",
+     "            names=tuple(names), details=tuple(details), cause_unavailable=False,",
+     "            names=tuple(names), details=tuple(details), cause_unavailable=True,",
+     "a known component change is reported as an unavailable cause"),
+    ("audit_canonical_answer_ignored", "llm_conductor/cli/resume_audit.py",
+     "            resolve_resume_value(request.cache_key, candidate, canonical_imports)",
+     "            candidate", "audit projects a local answer instead of the canonical import"),
+    ("audit_fresh_canonical_ignored", "llm_conductor/cli/resume_audit.py",
+     "        record_matches=snapshot.header is not None or bool(canonical_imports),",
+     "        record_matches=snapshot.header is not None,",
+     "audit ignores canonical answers when the local stage has no header"),
+    ("resume_canonical_precedence_lost", "llm_conductor/core/resume.py",
+     "    return canonical_imports.get(cache_key, candidate)",
+     "    return candidate", "continue ignores canonical imported answers"),
+    ("pilot_location_unchecked", "llm_conductor/core/progress.py",
+     "        if loaded.stage != item.stage or loaded.relative_path != item.relative_path:",
+     "        if False:", "audit and migration trust misplaced pilot indexes"),
+    ("audit_late_progress_error_escapes", "llm_conductor/cli/resume_audit.py",
+     "        except (ProgressError, FileOperationError) as exc:",
+     "        except FileOperationError as exc:", "late snapshot failures become internal errors"),
+    ("audit_sqlite_work_error_escapes", "llm_conductor/core/progress.py",
+     '                raise ProgressError(f"Cannot read accepted work from {self._db_path}: {exc}") from exc',
+     "                raise", "SQLite read failures escape the progress boundary"),
+    ("writable_schema_columns_unchecked", "llm_conductor/core/progress.py",
+     "            _require_readable_schema(self._conn)", "            pass",
+     "a writable open accepts a schema missing required columns"),
+    ("zero_version_columns_unchecked", "llm_conductor/core/progress.py",
+     "                _require_schema_columns(self._conn)", "                pass",
+     "a malformed version-zero database is marked current before validation"),
+    ("export_uses_strict_request_recovery", "llm_conductor/cli/review.py",
+     "        texts = inputs.resolve_for_export(leaf)", "        texts = inputs.resolve(leaf)",
+     "a stale verification or unselected file blocks whole-work export"),
+    ("export_unselected_source_unprotected", "llm_conductor/cli/review.py",
+     "input_paths=[inputs.export_source_path(leaf.relative_path) for leaf in leaves]",
+     "input_paths=[]", "a package overwrites an unselected source in the same work"),
+    ("verify_committed_provenance_ignored", "llm_conductor/cli/verification_input.py",
+     "        if saved is not None and saved.header is not None:", "        if False:",
+     "standalone verification trusts stale sidecar gates instead of committed progress"),
+    ("verify_stale_input_accepted", "llm_conductor/cli/verification_input.py",
+     "                compatible = leaf.input_digest == leaf_input_digest(original)",
+     "                compatible = True", "a committed translation hides a changed original"),
+    ("shutdown_sidecar_not_published", "llm_conductor/l10n/processor.py",
+     "                    on_shutdown_checkpoint()", "                    pass",
+     "graceful checkpoint does not publish translation provenance"),
+    ("forced_terminal_heartbeat_started", "llm_conductor/cli/runner.py",
+     "                if is_forced_stop():\n                    heartbeat.abort()",
+     "                if False:\n                    heartbeat.abort()",
+     "forced finalization still enters heartbeat saves"),
+    ("heartbeat_abort_waits_for_lock", "llm_conductor/cli/heartbeat.py",
+     "        self._aborted.set()",
+     "        with self._lock:\n            self._aborted.set()",
+     "forced heartbeat abort blocks on its current writer"),
+    ("forced_problem_update_pulse_kept", "llm_conductor/cli/runner.py",
+     "                if is_forced_stop() and not heartbeat.finalized:",
+     "                if False:",
+     "a forced signal during heartbeat metadata leaves its pulse active"),
+    ("empty_translation_provenance_lost", "llm_conductor/l10n/processor.py",
+     "            config.leaf_outcomes.mark_translation_started()",
+     "            pass",
+     "a stop before the first leaf lets originals enter standalone verification"),
 ]
 
 
@@ -195,6 +499,12 @@ def _prepare_copy(work: Path) -> None:
         shutil.copy2(REPO / name, work / name)
 
 
+def _discard_bytecode(path: Path) -> None:
+    """Invalidate only this module's caches, including optimization variants."""
+    for cached in (path.parent / '__pycache__').glob(f'{path.stem}.*.pyc'):
+        cached.unlink(missing_ok=True)
+
+
 def _run_mutant(work: Path, rel: str, old: str, new: str):
     """Return (status, first failed check)."""
     path = work / rel
@@ -203,17 +513,50 @@ def _run_mutant(work: Path, rel: str, old: str, new: str):
         return "SKIP", f"pattern found {original.count(old)} time(s)"
     path.write_text(original.replace(old, new), encoding="utf-8")
     try:
-        return _run_pytest(work)
+        _discard_bytecode(path)
+        return _run_pytest(work, priority=Path(rel).stem)
     finally:
         path.write_text(original, encoding="utf-8")
+        _discard_bytecode(path)
 
 
-def _run_pytest(work: Path):
+def _run_pytest(work: Path, *, priority: str = ""):
     """Run the copied suite and classify its verdict."""
     with tempfile.TemporaryDirectory(prefix="llmc-pytest-", ignore_cleanup_errors=True) as report_dir:
         report_path = Path(report_dir) / "results.xml"
-        # Fast unit checks run first; the complete non-live suite remains selected.
-        tiers = ["tests/unit", "tests/integration", "tests/system"] if (work / "tests/unit").is_dir() else []
+        # Catch command regressions before expensive packaging checks. Every
+        # non-live tier remains selected, including for the unmutated baseline.
+        tiers = ["tests/unit", "tests/system", "tests/integration"] if (work / "tests/unit").is_dir() else []
+        if priority and tiers:
+            files = [path for tier in tiers for path in sorted((work / tier).rglob("test_*.py"))]
+            # Stable ordering keeps all selected tests exactly once; only their
+            # order changes so -x can detect component regressions sooner.
+            related = {
+                'api_client': ('http_wait', 'api_call', 'api_clients'),
+                'shutdown': ('shutdown', 'signals', 'http_wait', 'soft_stop', 'resume'),
+                'runner': ('undo_import', 'soft_stop', 'pipeline', 'resume'),
+                'cache': ('cache_memory', 'cache_manager', 'undo_import'),
+                'heartbeat': ('heartbeat', 'soft_stop'),
+                'legacy_resume': ('resume', 'progress'),
+                'processor': ('processor', 'soft_stop', 'resume'),
+                'progress': ('review_v2', 'progress', 'resume', 'review'),
+                'progress_review': ('review_v2', 'undo_import', 'review_store'),
+                'review': ('review_scaling', 'review_journal', 'review', 'undo_import', 'review_v2'),
+                'review_journal': ('review_journal', 'review_v2', 'undo_import'),
+                'cache_reconcile': ('review_v2', 'undo_import'),
+                'main': ('cli_subprocess', 'pipeline', 'soft_stop'),
+                'validators': ('api_call', 'pipeline'),
+                'sampling': ('api_clients', 'api_call', 'cache_memory'),
+                'locking': ('locking', 'pipeline'),
+                'exceptions': ('signals', 'soft_stop', 'pipeline'),
+                'constants': ('exit_status', 'content', 'pipeline'),
+            }.get(priority, (priority,))
+            files.sort(key=lambda path: next(
+                (index for index, name in enumerate(related)
+                 if path.stem == f"test_{name}" or path.stem.startswith(f"test_{name}_")),
+                len(related),
+            ))
+            tiers = [path.relative_to(work).as_posix() for path in files]
         try:
             result = subprocess.run(
                 [sys.executable, "-m", "pytest", *tiers, "-x", "-q", "-p", "no:cacheprovider",
@@ -242,7 +585,7 @@ def _run_pytest(work: Path):
             return "HARNESS_ERROR", diagnostics
         failed = next((ln[len("FAILED "):] for ln in result.stdout.splitlines()
                        if ln.startswith("FAILED ")), failures[0].get("message", "test failure"))
-        return "KILLED", failed.split(" - ")[0]
+        return "KILLED", failed.split(" - ")[0] if priority else diagnostics
 
 
 def main(selected) -> int:

@@ -94,6 +94,7 @@ def test_check_accepts_fresh_templates(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "OK:" in result.stdout
+    assert "SQLite" in result.stdout
 
 
 def test_check_reports_a_misspelled_key(tmp_path):
@@ -135,13 +136,27 @@ def test_help_lists_subcommands_and_run_flags(tmp_path):
     run = _run(tmp_path, "run", "--help")
 
     assert top.returncode == run.returncode == 0
-    for command in ("run", "init", "check"):
+    for command in ("run", "init", "check", "export", "import"):
         assert command in top.stdout
     for flag in ("--target", "--stage", "--strict", "--no-cache", "--dry-run", "--preview-prompts",
                  "--preview-path", "--preview-limit", "--preview-output",
                  "--llm-config", "--context", "--glossary", "--verb", "--result2target",
                  "--cache2target"):
         assert flag in run.stdout
+
+
+def test_run_and_export_together_are_a_usage_error(tmp_path):
+    combined = (
+        ("run", "--target", "strings.json", "export", "--package", "review.json"),
+        ("export", "--target", "strings.json", "--package", "review.json", "run"),
+        ("run", "--target", "strings.json", "--package", "review.json"),
+    )
+    for args in combined:
+        result = _run(tmp_path, *args)
+        assert result.returncode == EXIT_USAGE_ERROR, result.stderr
+        assert "usage" in result.stderr.lower() or "unrecognized" in result.stderr.lower()
+        assert not (tmp_path / "review.json").exists()
+        assert not (tmp_path / "strings.json").exists()
 
 
 def test_version_flag_prints_package_version(tmp_path):
@@ -164,6 +179,6 @@ def test_target_locked_by_another_process_exits_with_the_locked_code(tmp_path):
         result = _run(tmp_path, "run", "--target", "strings.json")
 
     assert result.returncode == EXIT_TARGET_LOCKED, result.stdout + result.stderr
-    assert f"{target} is locked by another run" in result.stdout
+    assert f"{target} is locked by another command" in result.stdout
     (log,) = (tmp_path / "logs").glob("conductor_strings.json_*.log")
-    assert "is locked by another run" in log.read_text(encoding="utf-8")
+    assert "is locked by another command" in log.read_text(encoding="utf-8")

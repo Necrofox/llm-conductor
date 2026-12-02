@@ -25,6 +25,7 @@ from llm_conductor.constants import (
     HEARTBEAT_STATUS_RUNNING,
     OPERATION_TRANSLATION,
     PROGRESS_STATE_FILENAME,
+    STOP_WAIT_CURRENT_RESPONSE,
 )
 from llm_conductor.core import io as io_module
 from llm_conductor.core.io import FileOperations
@@ -61,6 +62,41 @@ def _read(writer: HeartbeatWriter) -> dict:
     text = read_heartbeat_text(Path(writer.path))
     assert "\n" not in text  # compact JSON
     return json.loads(text)
+
+
+def test_abort_does_not_wait_for_busy_writer_or_start_another_save(tmp_path, monkeypatch):
+    writer = _writer(tmp_path, interval_sec=0.01)
+    entered = threading.Event()
+    release = threading.Event()
+    aborted = threading.Event()
+    writes = []
+    original = heartbeat_module.safe_write_file
+
+    def blocked(*args, **kwargs):
+        writes.append(True)
+        entered.set()
+        assert release.wait(5)
+        return original(*args, **kwargs)
+
+    writer.start()
+    monkeypatch.setattr(heartbeat_module, 'safe_write_file', blocked)
+    try:
+        assert entered.wait(2)
+
+        def abort():
+            writer.abort()
+            writer.finalize(HEARTBEAT_STATUS_INTERRUPTED, EXIT_INTERRUPTED)
+            aborted.set()
+
+        thread = threading.Thread(target=abort, daemon=True)
+        thread.start()
+        assert aborted.wait(1), 'abort waited for the heartbeat writer lock'
+        assert writer.finalized
+    finally:
+        release.set()
+        writer.abort()
+        writer._join_pulse()
+    assert writes == [True]
 
 
 @pytest.mark.parametrize('permanent', [False, True])
@@ -103,7 +139,36 @@ def test_start_writes_running_snapshot_with_null_exit_code(tmp_path):
     assert snap["progress"]["files_total"] == 1
     assert snap["progress"]["file_index"] == 0
     assert snap["progress"]["percent"] == 0.0
+    assert snap["stop"] is None
     assert Path(writer.path).name == PROGRESS_STATE_FILENAME
+
+
+def test_note_stop_flushes_immediately_and_survives_finalize(tmp_path):
+    writer = _writer(tmp_path)
+    writer.start()
+    writer.on_file_start(TargetEntry(str(tmp_path / "sample.json"), "sample.json"), 1)
+    writer.begin_stage(OPERATION_TRANSLATION, leaves_total=4)
+    writer.note_leaf()
+    writer.note_stop("SIGINT", STOP_WAIT_CURRENT_RESPONSE)
+
+    snap = _read(writer)
+    assert snap["schema_version"] == HEARTBEAT_SCHEMA_VERSION
+    assert snap["status"] == HEARTBEAT_STATUS_RUNNING
+    assert snap["stop"] == {
+        "accepted": True,
+        "signal": "SIGINT",
+        "wait": STOP_WAIT_CURRENT_RESPONSE,
+    }
+    assert snap["activity"] == "processing"
+    progress = writer.leaf_progress()
+    assert progress == ("sample.json", OPERATION_TRANSLATION, 1)
+
+    writer.finalize(HEARTBEAT_STATUS_INTERRUPTED, EXIT_INTERRUPTED)
+    final = _read(writer)
+    assert final["status"] == "interrupted"
+    assert final["exit_code"] == EXIT_INTERRUPTED
+    assert final["stop"]["wait"] == STOP_WAIT_CURRENT_RESPONSE
+    assert final["progress"]["leaves_done"] == 1
 
 
 def test_heartbeat_uses_atomic_write_without_file_or_directory_sync(tmp_path, monkeypatch):

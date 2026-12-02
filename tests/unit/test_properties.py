@@ -18,8 +18,8 @@ from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from llm_conductor.constants import TAG_MASK_PATTERN
-from llm_conductor.l10n.context import KeyPath, LinguisticContext, build_glossary_string
-from llm_conductor.l10n.processor import RecursiveProcessor
+from llm_conductor.l10n.context import KeyPath, build_glossary_string
+from llm_conductor.l10n.prompt import _replace_last_marker
 from llm_conductor.utils import mask_tags, unmask_tags
 from tests.support import StubConfig
 
@@ -110,7 +110,6 @@ marker_text = st.lists(st.sampled_from([MARKER, "a", " ", "{", "GLOSSARY", "}", 
 @given(marker_text, st.text(alphabet="xyz[]\n", max_size=10))
 def test_replace_last_marker_matches_reference(text, replacement):
     """Reference: drop every occurrence, insert replacement at the last one's place."""
-    processor = RecursiveProcessor(_config(), LinguisticContext(_config()))
     parts = text.split(MARKER)
     if len(parts) == 1:
         expected = text
@@ -119,7 +118,7 @@ def test_replace_last_marker_matches_reference(text, replacement):
     else:
         expected = "".join(parts[:-1]) + replacement + parts[-1]
 
-    assert processor._replace_last_marker(text, MARKER, replacement) == expected
+    assert _replace_last_marker(text, MARKER, replacement) == expected
 
 
 # ============================================================================

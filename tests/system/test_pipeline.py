@@ -880,7 +880,7 @@ def test_locked_target_exits_with_the_locked_code(workspace, model, run_main, ca
     with FileLock(str(workspace.root / "sample.json")):
         assert run_main(*RUN, "--stage", stage) == EXIT_TARGET_LOCKED
 
-    assert "sample.json is locked by another run" in capsys.readouterr().out
+    assert "sample.json is locked by another command" in capsys.readouterr().out
     assert model.requests == []
     assert not workspace.exists("result")
 
@@ -889,7 +889,7 @@ def test_locked_cache_exits_with_the_locked_code(workspace, model, run_main, cap
     with FileLock(str(workspace.root / "cache" / CACHE_LOCK_FILENAME), create=True):
         assert run_main(*RUN) == EXIT_TARGET_LOCKED
 
-    assert f"{CACHE_LOCK_FILENAME} is locked by another run" in capsys.readouterr().out
+    assert f"{CACHE_LOCK_FILENAME} is locked by another command" in capsys.readouterr().out
     assert model.requests == []
 
 
@@ -898,13 +898,28 @@ def test_locked_result_root_exits_with_the_locked_code(workspace, model, run_mai
     with FileLock(str(workspace.root / "result" / "sample.json" / CACHE_LOCK_FILENAME), create=True):
         assert run_main(*RUN, "--stage", stage) == EXIT_TARGET_LOCKED
 
-    assert f"{CACHE_LOCK_FILENAME} is locked by another run" in capsys.readouterr().out
+    assert f"{CACHE_LOCK_FILENAME} is locked by another command" in capsys.readouterr().out
     assert model.requests == []
 
 
 def test_no_cache_run_does_not_lock_the_cache(workspace, model, run_main):
     with FileLock(str(workspace.root / "cache" / CACHE_LOCK_FILENAME), create=True):
         assert run_main(*RUN, "--no-cache") == EXIT_SUCCESS
+
+
+@pytest.mark.parametrize('manifest', [False, True])
+def test_result2target_is_locked_before_api_or_progress_changes(workspace, model, run_main, manifest):
+    """A different target sharing this result root cannot enter an active work."""
+    if manifest:
+        workspace.write_text('second.toml', 'result2target = true\n[[targets]]\noriginal = "sample.json"\n')
+        arguments = ('run', '--target', 'second.toml')
+    else:
+        arguments = (*RUN, '--result2target')
+    database = workspace.root / 'result' / 'progress.sqlite'
+    with FileLock(str(workspace.root / 'result' / CACHE_LOCK_FILENAME), create=True):
+        assert run_main(*arguments, '--no-cache') == EXIT_TARGET_LOCKED
+    assert not model.requests
+    assert not database.exists()
 
 
 def test_locks_are_released_after_the_run(workspace, model, run_main):
@@ -1101,7 +1116,8 @@ def test_signal_handlers_and_atexit_are_registered(workspace, model, run_main):
 def test_run_unregisters_config_from_shutdown_manager(workspace, model, run_main, stage):
     run_main(*RUN, "--stage", stage)
 
-    assert shutdown._shutdown_manager._config_instance is None
+    assert shutdown._shutdown_manager._logger is None
+    assert shutdown._shutdown_manager._save_caches is None
 
 
 def test_sigint_mid_run_exits_130_after_saving_caches(workspace, model, run_main):
@@ -1119,12 +1135,18 @@ def test_sigint_mid_run_exits_130_after_saving_caches(workspace, model, run_main
 
     assert len(model.model_calls) == 3
     assert workspace.exists("cache/translation_cache.json")
+    assert workspace.exists("cache/verification_cache.json")
     assert not workspace.exists(workspace.result("final"))
     snap = workspace.read_json("cache/progress_state.json")
     assert snap["status"] == "interrupted"
     assert snap["exit_code"] == EXIT_INTERRUPTED
+    assert snap["stop"]["accepted"] is True
+    assert snap["stop"]["signal"] == "SIGINT"
+    assert snap["progress"]["leaves_done"] == 4
     log = workspace.log_text()
-    assert "WARNING - SIGINT received: run interrupted, saving caches" in log
+    assert "stop accepted" in log
+    assert "Waiting for the current response" in log
+    assert "file processing was ended by the stop request" in log
     assert f"exiting with code {EXIT_INTERRUPTED}" in log
     with FileLock(str(workspace.root / "sample.json")):     # the lock was released on the way out
         pass

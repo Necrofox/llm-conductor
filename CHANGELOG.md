@@ -7,6 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-03
+
+### Added
+
+- Read-only `import --dry-run`, detailed terminal impact reports, and
+  `undo-import` with strict conflict detection and atomic restoration of the
+  last nonempty import. Independent subsequent progress is preserved.
+- SQLite v2 with pre-migration backups, permanent revision allocation, stage
+  generations, verification-input provenance, stale-view markers, and durable
+  cache-write registration and targeted cleanup after undo. Frozen drafts
+  remain independent of translation checkpoint edits. The review package
+  remains schema v1; older executables reject v2 progress databases.
+
+- `run --dry-run --continue` reports which accepted leaves can be resumed,
+  without migrating or writing progress. The audit accounts for canonical
+  imported answers across the result root, validates pilot-index locations,
+  and returns exit 2 for unreadable progress, including late read failures.
+  A real `--continue` logs loaded
+  candidates, and the final stage summary counts resume, cache, dedup, and
+  HTTP attempts from the usage ledger. Leaf-call metrics and the
+  failure-ratio threshold stay on completed leaf calls.
+- `export` and `import` exchange accepted leaves as a versioned JSON review
+  package. Import commits one canonical answer per full cache key inside the
+  current result root and drops verification rows that depended on a changed
+  translation. `run --continue` then resumes those answers and, when the
+  cache is enabled, writes them into the LLM cache. `run`, `export`, and
+  `import` are separate invocations; one work runs only one of them at a time.
+  Review supports external verification drafts and translated views, reordered
+  protected fragments, dotfile targets, and metadata completion for migrated
+  progress. Unchanged package records do not conflict with newer progress.
+- Explicit `run --continue` resumes accepted leaves independently of the
+  LLM response cache, including with `--no-cache`. Progress is isolated by
+  file and stage; reuse requires matching profile/source fingerprints and
+  each leaf's full request key. Missing progress starts fresh (#4).
+- `[resume].save_interval` in `conductor.toml` controls progress commits
+  independently of cache auto-save (default 10; `0` commits only at stage
+  completion and graceful interruption). It counts new or changed accepts
+  and discarded prior candidates, not unchanged resume hits.
+- SQLite runtime validation in `check` and a bundled runtime in the frozen
+  Windows executable; no separate database tools or server are required.
+- An offline persistence benchmark for fresh and fully resumed runs,
+  including startup time, write counts, and OS write-transfer bytes.
+
+### Changed
+
+- The first Ctrl+C or SIGTERM during `run` finishes the current HTTP
+  response (or its existing timeout) and starts no further attempts,
+  retries, stages, or files. A retry delay already in progress ends on
+  the next stop poll. A repeated signal abandons that wait. A
+  first signal during normal finalization lets writes finish with exit
+  `130`; a repeated signal skips remaining saves. Abandoned HTTP attempts
+  remain in usage reports with unknown token usage. Failed preflight and
+  stop during terminal writes also preserve exit `130`. Stdout and
+  `progress_state.json` show the accepted stop and whether the process is
+  waiting for the response, a repeated stop, or the next checkpoint. The
+  log names the file and how many leaves had finished. The signal handler
+  does not write the cache or the progress database (#39).
+- Replace pilot JSON resume indexes with utility-managed
+  `{result}/progress.sqlite`. Persist changed leaves in short transactions
+  instead of repeatedly rewriting the accumulated index and stage tree.
+  Stage JSON files are outputs written at stage completion and graceful
+  interruption; editing them does not change accepted progress (#36).
+- Import valid pilot indexes transactionally on `--continue`, then retire
+  the JSON directory. Fresh runs retire pilot indexes without importing
+  them and preserve a consistent database snapshot before replacing existing
+  progress. Corrupt or unsupported databases fail clearly; recovery copies
+  and retired indexes have bounded retention, with automatic compaction.
+  The active database requires local storage.
+- Lock every result root for the whole run, including `result2target`.
+  Concurrent writers exit `7` before API calls or progress changes.
+
+### Fixed
+
+- Keep verification gates consistent with committed translations after a
+  graceful stop, and publish the current sidecar only after its checkpoint
+  succeeds. Empty interrupted stages retain translation provenance too.
+  Resume audit uses the same provenance reconciliation.
+- Export the whole shared result root without guessing unselected drafts or
+  profiles. Unrecoverable request context is null and cannot be edited;
+  stale verification candidates no longer block review of new translations.
+  Package paths also protect unselected source files in that work.
+- Forced finalization no longer starts a terminal heartbeat save or waits
+  for its writer lock/thread. Already-started atomic IO may finish.
+- Validate required SQLite columns on writable opens and before adopting
+  version-zero state; translate read failures consistently into progress
+  errors (exit 2), preserving accepted rows.
+- Matching resume hits populate the enabled LLM cache with normal request
+  metadata and participate in cache auto-save while remaining non-API
+  `resume` usage. `--no-cache` and `[cache].enabled = false` prevent this.
+- Preserve unvisited accepted answers across repeated interruption and
+  discard stale, skipped, or rejected prior candidates. Graceful shutdown
+  flushes progress after traversal releases its locks; forced interruption
+  skips that final flush.
+- Retain accepted answers for retry after periodic progress-write failures
+  without degrading them. Failed commits roll back so later writes can
+  succeed; a failed final commit fails the file. Failed writes invalidate
+  any fixed bound on unsaved progress.
+- Detect conflicting file/stage identities before writing answers, and
+  prevent temporary-snapshot cleanup failures from masking interruption.
+- Refresh resume and cache mutation checks and reject stale mutation
+  anchors before they can silently skip coverage.
+
 ## [1.1.3] - 2026-11-17
 
 ### Added

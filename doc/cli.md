@@ -7,6 +7,9 @@ llm-conductor init                          # create any missing conductor.toml,
 llm-conductor check                         # strict validate the TOML files that exist
 llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
+llm-conductor export --target PATH --package PATH
+llm-conductor import --target PATH --package PATH
+llm-conductor undo-import --target PATH [--dry-run] [--details]
 llm-conductor --version
 ```
 
@@ -23,6 +26,142 @@ layout as the frozen exe). After `pip install`: `llm-conductor …`.
 checkout without generated version metadata reports `0.0.0+unknown`.
 See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
 
+### Review package
+
+`export` and `import` exchange accepted leaves as one JSON package
+(`kind` `llm-conductor.review`). They do not call the model. `run`,
+`export`, and `import` are different invocations.
+
+Each invocation takes one subcommand; combining subcommands is a usage error
+(exit `2`). A typical review cycle is:
+
+```text
+llm-conductor run --target strings.json --no-cache
+# Stop with Ctrl+C. The current response may finish; a second Ctrl+C interrupts the wait.
+llm-conductor export --target strings.json --package review.json
+# Edit only the answer fields in review.json; keep the other fields intact.
+llm-conductor import --target strings.json --package review.json
+llm-conductor run --target strings.json --continue
+```
+
+The last command republishes results and warms the enabled cache. A later
+ordinary run can use that cache. Editing a nested stage output alone does
+not update accepted progress. See the [package contract](pipeline.md#review-package)
+for identity, conflicts, and protected fragments.
+
+One work is one result root. Processing `run`, `export`, applying `import`,
+and applying `undo-import` exclude other writers. Preview commands take no
+work lock. For a manifest the work includes the whole manifest and its
+`progress.sqlite`, not one file inside `[[targets]]`. A second writer on
+that work exits `7` immediately and does not wait. `export` and `import` of
+the same work also exclude each other. Two different result roots still run
+in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
+
+`--target` is a JSON file or a TOML manifest, resolved like `run`.
+`--result2target`, `--llm-config`, `--glossary`, `--context`, and `--strict`
+are job flags and are forbidden with a manifest, the same way as on `run`.
+`--verb` is a session flag. `export` and `import` have no `--stage`,
+`--no-cache`, or `--cache2target`. The package always describes the whole
+work. `--package` must not alias an input, a draft, the manifest, a config,
+a glossary, or a context file, and it must not sit inside the result root,
+the cache directory, or the log directory.
+
+Export includes accepted records from the entire result root, including files
+outside the selected target. It protects those files' source paths against
+package overwrite too. For an unselected file it resolves only a safe relative
+source path; it does not guess an external draft or profile. Unavailable or
+digest-mismatched request text is exported as `source: null` with a warning;
+an unavailable original reference is `reference: null`. Identity, revision and
+accepted answers are retained. This also lets a new translation be reviewed
+when an older verification request can no longer be reconstructed.
+
+Unchanged records with unavailable context are valid. Editing a record with
+`source: null`, or editing a file outside the selected target, rejects the
+whole import with exit `2`. Restore the matching inputs and export again
+using that file's target (or a manifest containing the files and their
+profiles/drafts) before editing it.
+
+A package error, an identity or fingerprint mismatch, and a progress error
+exit `2`. A held work lock exits `7`. An interrupt before commit exits `130`
+and rolls the import transaction back. Success with no edits exits `0`.
+Neither command starts the model, preflight, `usage.json`, or the heartbeat.
+
+### Import preview and undo
+
+```bash
+llm-conductor import --target job.toml --package review.json --dry-run --details
+llm-conductor import --target job.toml --package review.json --details
+llm-conductor undo-import --target job.toml --dry-run --details
+llm-conductor undo-import --target job.toml
+```
+
+Import and undo show summary counts; `--details` lists every updated, reset,
+or restored structural path. Import distinguishes direct package edits from
+propagated answer updates and skipped unchanged records. All independently
+found validation errors are reported even without `--details`; any error
+rejects the entire package. There is no partial apply or JSON report.
+
+Preview uses one read-only database snapshot without taking work locks or
+creating logs, backups, migrations, cache writes, or output files. It can
+read an older supported database. Apply always validates current state again;
+a successful preview does not authorize applying against changed progress.
+
+Only the last successful nonempty import can be undone. Empty, failed, and
+preview imports preserve that operation. Undo restores previous answers,
+provenance, and removed dependent verification rows atomically, using new
+revisions. Changes outside the affected region survive. Changes within it,
+new accepted leaves of an affected full key, new dependent verification, or
+a fresh replacement of an affected stage reject the whole undo and retain
+the journal. Unchanged resume hits and output publication allow undo.
+There is no force, redo, or deeper undo history.
+
+`undo-import` accepts `--target`, `--dry-run`, `--details`, `--verb`,
+`--no-cache`, and JSON-only `--result2target`. It has no package, stage, or
+profile options. It uses storage configuration and the target manifest when
+selected, without loading model profiles, glossary, context, originals, or
+draft contents. For a missing JSON original, supply its previous target path.
+Undo restores accepted state, not compatibility with changed external inputs;
+the next run performs the usual source, draft, and profile checks.
+
+Undo commits the database before cleaning affected keys from caches where
+this work actually saved imported answers. Cache cleanup is not atomic with
+SQLite. Unavailable or locked historical caches leave durable obligations
+and a warning, with exit `0` after a successful restoration. `--no-cache`
+performs no cache access and leaves cleanup pending. Switching `cache.dir`
+does not cancel old obligations. Before either an ordinary or continued run
+uses its selected cache, required cleanup must succeed; failure exits `2`
+(IO/progress) or `7` (lock) before processing. Other deferred directories do
+not prevent using an already reconciled cache. Unused directories, arbitrary
+cache copies, and copies written only by other works are not searched; undo
+does not retract accepted progress from another work.
+
+A cache stored directly in the work's result root is also reconciled after
+switching cache directories. The command reuses its existing work lock for
+that directory.
+
+Import and undo mark affected output views stale without rewriting frozen
+drafts. Reports list these views; `run --continue` republishes processed
+files and stages and may call the model for missing answers. Publishing one
+view does not clear another view's marker. Fresh standalone verification
+refuses a known-stale `translated/` input and explains which stage to resume.
+An explicit frozen draft remains usable independently of that view.
+
+A `run` without `--continue` still replaces progress for the files and
+stages it enters. After import, the next `run --continue` republishes
+`translated/`, `redacted/`, and `final/`. Import itself does not rewrite
+those views and does not write the LLM cache. `--stage verify --continue`
+overlays accepted translations from progress onto the `translated/` view
+before proofreading, so a translation import is visible without republishing
+that view first. An explicit manifest `draft` remains the verification input.
+Committed translation input digests also reconcile the verification gates:
+accepted progress overrides stale sidecar flags, missing translations are
+skipped, and a changed original follows `source_stale`. Legacy rows require
+a matching stored source digest or matching sidecar hashes; otherwise they
+are skipped with a warning until their metadata is restored.
+Without a draft, `--stage verify` without `--continue` reads `translated/` only.
+Review also supports verification-only work with an external draft or an
+existing `translated/` file, without translation rows in progress.
+
 ### `run` options
 
 | Flag | Meaning |
@@ -31,7 +170,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
 | `--stage {all,translate,verify}` | Default `all` (JSON targets only) |
 | `--strict` | Translation in strict mode (JSON targets only) |
 | `--no-cache` | Disable persistent cache for this run |
-| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag) |
+| `--continue` | Resume accepted leaves from `{result}/progress.sqlite` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file. A run without this flag replaces saved progress for each file and stage it enters |
+| `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Without `--continue`, warns when accepted progress exists and does not count matches. With `--continue`, counts which stored leaves can be resumed |
 | `--preview-prompts` | Print each shown leaf: source file, structural path, operation, final hints with origin, and the provider JSON payload. With `--dry-run`, print only. Without it, the run still calls the API (session flag) |
 | `--preview-path JSON` | Exact structural path as a JSON array (`["flat.key"]`, `["flat","key"]`, `["items",0,"name"]`). Repeatable. Filters the preview only (session flag) |
 | `--preview-limit N` | Non-negative maximum number of preview requests across all files and stages. Default: unlimited; `0` emits none. Does not limit processing or API calls (session flag) |
@@ -43,17 +183,38 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
 | `--result2target` | Write `result/` next to the target (JSON targets only) |
 | `--cache2target` | Put cache dir next to the target (JSON targets only) |
 
-`check` validates TOML only (not manifests, locks, or live API).
+`check` validates TOML and that the SQLite runtime can open an in-memory
+database (not manifests, locks, or live API). It prints the SQLite version.
 `run --dry-run` is the target/manifest audit: same settings resolver as a real
 `run`, exit `0` on a clean plan, exit `2` on contract/path/JSON/glossary/draft
 errors, exit `3` when a resolved profile/config fails to load (same as a real
 `run`). On success it prints an effective-settings table (index, original,
-draft, stage, strict, llm_config, glossary, context, result paths).
+draft, stage, strict, llm_config, glossary, context, result paths). If
+accepted progress or an unimported pilot index is readable, it warns that a
+run without `--continue` replaces that progress. Without `--continue` it
+does not count matching leaves. It does not migrate, snapshot, or compact.
+A corrupt, unsupported, or unreadable database (including missing required
+columns or a failure while reading progress), or a network result path, exits
+`2` and leaves the file in place.
+`run --dry-run --continue` then counts, for every file and stage, loaded
+candidates, confirmed full-key matches, definite resume misses, undetermined
+verification inputs, and skipped leaves. `loaded` counts local file/stage
+candidates; `confirmed` counts accepted answers whose full request key matches,
+including canonical imported answers elsewhere in the same result root, even
+outside the current manifest. An imported answer takes precedence over a local
+candidate. Thus `confirmed` can exceed `loaded`. Without a local header or an
+applicable canonical answer, the stage is fresh and still exits `0`; a missing
+database is also fresh. A resume miss is further
+work, not an API call: cache or dedup may satisfy it, and the plan does not
+estimate that cost. An incompatible operation or file fingerprint exits `2`
+after every file is reported. On a real `--continue` that same mismatch fails
+the file and can exit `5` when the file-failure ratio is exceeded.
+`--preview-path` and `--preview-limit` do not change these audit counts.
 `--preview-prompts` with `--dry-run` then prints the provider JSON payload of
 every shown leaf and still makes no API call and writes no results.
 `--preview-path` and `--preview-limit` choose which of those requests are
-shown; they do not change the set of processed resources, the number of real
-calls, or input preflight. Using either without `--preview-prompts` or
+shown; they do not change the set of processed resources, the resume-audit
+counts, the number of real calls, or input preflight. Using either without `--preview-prompts` or
 `--preview-output` is exit 2. `--preview-output` writes one JSON object per
 shown request and does not print that preview to stdout unless
 `--preview-prompts` is also set.
@@ -83,7 +244,8 @@ writes no results.
 | API unavailable | stages that call the model | not checked | exit `4` |
 | Target / cache / result lock held | any | not checked | exit `7` |
 | Leaf degradation / request or file failure ratio | processing | not applicable | exit `5` when a failure ratio exceeds its threshold or `fail_on_any_error` is enabled and a leaf is degraded (exit `6` on circuit breaker) |
-| Stale / missing leaves sidecar gates during verify | `verify` without `draft` | not checked (sidecar optional) | warning or per-file fail as documented in [pipeline.md](pipeline.md) |
+| Saved progress operation or file fingerprint does not match | any | exit `2` when `--continue` is set, after every file is reported; without `--continue`, not a failure | the file fails on `--continue`; exit `5` when the file-failure ratio is exceeded |
+| Stale / missing leaves sidecar gates during verify | `verify` without `draft` | with `--continue`, gates apply (schema v1 exits `2`; a missing sidecar warns); without `--continue`, not checked | warning or per-file fail as documented in [pipeline.md](pipeline.md) |
 
 `translate` and `all` do not require a prior `translated/` tree (the run
 writes it). `verify` without `draft` does.
@@ -198,15 +360,50 @@ target / manifest.
 
 | Path | When |
 |---|---|
-| `{result}/translated/{rel}` | After translation |
-| `{result}/redacted/{rel}` | After verification |
+| `{result}/translated/{rel}` | After the translation walk, including a walk stopped by the circuit breaker. Also the committed overlay on graceful interruption |
+| `{result}/redacted/{rel}` | Same for verification |
 | `{result}/final/{rel}` | Always (also partial on circuit-breaker abort) |
 | `{result}/run_report.json` | Per-leaf stage status + aggregates |
 | `{result}/usage.json` | Token attempts by provider / model / stage |
 | `{result}/leaves/{rel}` | Translation sidecar used by later verify runs |
+| `{result}/progress.sqlite` | Accepted leaves for this result root. `--continue` reads this file, not the stage JSON |
+| `{result}/progress.sqlite.previous` | One snapshot taken before the first replace of a fresh run |
+| `{result}/progress.sqlite.pre-migration` | One consistent backup before upgrading an existing SQLite schema |
+| `{result}/resume.retired/<utc>/` | Pilot JSON indexes moved aside after a successful migration or a fresh run |
 
 Semantics of statuses and usage outcomes:
 [pipeline.md](pipeline.md#reports).
+
+To continue an interrupted run, repeat its command with `--continue`:
+
+```bash
+llm-conductor run --target source.json --no-cache
+# After interruption, keep the same profile and source:
+llm-conductor run --target source.json --no-cache --continue
+# Or enable caching for resumed answers and the remaining model replies:
+llm-conductor run --target source.json --continue
+# A run manifest can be continued in the same way:
+llm-conductor run --target job.toml --continue
+```
+
+Accepted leaves live in `{result}/progress.sqlite`, one database per result
+root. A result root defines a work: targets using the same `result2target`
+directory share that work. Use separate directories for independent work.
+`--continue` requires the stored operation and profile/source fingerprint
+to match, then checks each leaf's full request key. Missing progress starts
+fresh. A mismatch fails the affected file without changing its rows.
+Context and glossary changes invalidate only affected leaf keys.
+
+A run without `--continue` replaces progress for each file and stage it
+enters, preserving one previous database snapshot first. Stage JSON files
+are outputs; editing them does not change accepted progress. See
+[save cadence](configuration.md#resume) and
+[database lifecycle, pilot migration, and snapshot recovery](pipeline.md#progress-database).
+
+When caching is enabled, accepted resume hits populate the LLM cache too,
+so a later ordinary run without `--continue` can reuse them. They remain
+`resume` events in usage, with no additional API calls or tokens. Passing
+`--no-cache` or setting `[cache].enabled = false` prevents cache population.
 
 `{rel}` is the path relative to the manifest directory (or the file name for
 a single target), including its `.json` suffix when present — so a target
@@ -236,18 +433,20 @@ uses this priority order.
 |---|---|
 | `0` | Success; failure ratios within threshold |
 | `1` | Unexpected exception |
-| `2` | Usage / target / manifest / glossary / result ownership |
+| `2` | Usage / target / manifest / glossary / result ownership / progress database / review package |
 | `3` | Config invalid, or `init` could not write a template |
 | `4` | Preflight API unavailable |
 | `5` | Request or file failure ratio above `[resilience].max_failure_ratio`, or any degraded leaf when `[resilience].fail_on_any_error` is true |
 | `6` | Consecutive-failure circuit breaker tripped |
-| `7` | Target, cache dir, or result root locked by another run |
-| `130` | Interrupted (SIGINT/SIGTERM); caches saved, results incomplete |
+| `7` | Target, cache dir, or result root locked by another command |
+| `130` | Interrupted (SIGINT/SIGTERM). The current response may finish; accepted progress is kept. A repeated signal during finalization skips remaining saves |
 
 Unreadable or invalid input JSON, root `null`, draft faults, and verify-only
 missing/`null`/structure-mismatched `translated/` fail shared preflight with
-usage error `2` before inference. A file that passes preflight but then fails
-during processing still counts as a failed file (ratio may yield `5`).
+usage error `2` before inference. A corrupt, unsupported, or remote progress
+database also exits `2` and is not replaced with an empty database. A file
+that passes preflight but then fails during processing still counts as a
+failed file (ratio may yield `5`).
 
 **Warm cache + exit 5:** rejected replies are not cached. A rerun that only
 hits residual misses can exceed the failure ratio even if an earlier full
@@ -256,19 +455,42 @@ run exited `0`. Fix prompts/model or remeasure with `--no-cache`. See
 
 ## Locks and progress
 
-OS-level non-blocking locks on the target, cache dir (when cache enabled),
-and shared result root. Heartbeat JSON: `{cache_dir}/progress_state.json`
-(written even with `--no-cache`) for external monitors — report only, not
-the process exit authority.
+OS-level non-blocking locks cover the target, enabled cache directory, and
+every result root, including `result2target`. A second writer to the same
+work exits `7` before API calls or progress changes. `export` and `import`
+take the target lock and the result-root lock for the whole command, in
+that order, and do not lock the cache directory. SQLite's busy timeout
+handles short database contention; it does not replace the work lock.
+
+Heartbeat JSON: `{cache_dir}/progress_state.json` (written even with
+`--no-cache`) is a report for external monitors, not the process exit or
+resume authority. Accepted progress is described under
+[Progress database](pipeline.md#progress-database).
 
 Read `last_progress_at`, `progress.leaves_done`, and `activity` for work
 done. `updated_at` and `elapsed_sec` also move on
 `[heartbeat].interval_sec` while a request or retry is waiting
 (`activity` is `waiting_api`) and do not mean another leaf finished.
 `last_progress_at` stays `null` until the first completed leaf.
-`schema_version` is still 1. `status` ends as `completed` (including a
-failed run, with `exit_code`) or `interrupted`, and the file is not
-rewritten after that.
+`schema_version` is still 1. After a stop is accepted, `stop` is
+`{accepted: true, signal, wait}` with `wait` of `current_response`,
+`repeated_stop`, or `checkpoint`. Until then `stop` is `null`.
+`waiting_api` by itself is not a stop. `status` ends as `completed`
+(including a failed run, with `exit_code`) or `interrupted`. Finalization
+rechecks stop after terminal IO, correcting the snapshot if necessary;
+the file stops changing once finalization finishes. It keeps `stop`.
+`progress.leaves_done` counts string leaves that returned a value. The log
+line `Stopped file ... after 1 leaf` or `after N leaves` uses that same
+count. An interrupted run also writes `usage.json` and `run_report.json`
+including an admitted attempt whose HTTP wait was abandoned: it is
+`failed` with `failure_kind: interrupted` and unknown token usage. A
+request refused before admission is not an attempt. The first Ctrl+C
+during normal final writes lets them finish with exit `130`; another
+signal skips remaining saves and can leave reports or the terminal snapshot
+incomplete. See [shutdown behavior](pipeline.md#resilience).
+Forced finalization stops the heartbeat without another terminal write or
+waiting for its writer lock/thread. An atomic operation already in progress
+may finish; the last heartbeat can still say `running`.
 
 On Windows, readers should retry transient sharing violations when opening
 the snapshot during atomic replacement. Use bounded retries and report a

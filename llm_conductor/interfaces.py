@@ -9,9 +9,32 @@ attributes.
 """
 import re
 from abc import ABC, abstractmethod
-from typing import Any, Callable, List, Optional, Protocol, Tuple, runtime_checkable
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Protocol,
+    Sequence,
+    Tuple,
+    runtime_checkable,
+)
 
 from llm_conductor.constants import DEFAULT_CONTENT_IDENTITY
+from llm_conductor.core.progress_types import (
+    CacheWriteObligation,
+    FileStageHeader,
+    ResumeAuditStage,
+    StoredLeaf,
+    WorkLeaf,
+)
+
+if TYPE_CHECKING:
+    import sqlite3
 
 
 # ============================================================================
@@ -97,7 +120,9 @@ class LeafOutcomeRecorderProtocol(Protocol):
     def active_file(self) -> Optional[str]: ...
     def note_sidecar_missing(self) -> bool: ...
     def sidecar_was_merged(self) -> bool: ...  # active file only
+    def mark_translation_started(self) -> None: ...
     def record(self, leaf_path: str, stage: str, record: Any) -> None: ...
+    def replace_translation_records(self, records: Mapping[str, Any]) -> None: ...
     def get_translation_record(self, leaf_path: str) -> Any: ...
     def is_translation_degraded(self, leaf_path: str) -> bool: ...
     def merge_sidecar(self, relative_path: str, payload: dict) -> None: ...
@@ -134,6 +159,7 @@ class UsageLedgerProtocol(Protocol):
         failure_kind: Optional[str] = None,
     ) -> bool: ...
     def stage_token_totals(self) -> dict: ...
+    def stage_activity(self) -> dict: ...
     def build_export(self) -> dict: ...
 
 # ============================================================================
@@ -150,6 +176,13 @@ class FileOperationsProtocol(Protocol):
     @property
     def large_file_threshold_mb(self) -> int: ...
 
+    def open_sqlite(self, path: str, *, readonly: bool = False) -> 'sqlite3.Connection': ...
+    def write_binary_atomic(self, path: str, writer: Callable[[str], None]) -> None: ...
+    def create_directory(self, path: str) -> None: ...
+    def move_directory(self, source: str, destination: str) -> None: ...
+    def copy_file(self, source: str, destination: str) -> None: ...
+    def remove_path(self, path: str) -> None: ...
+
     def read_json(self, file_path: str) -> dict: ...
     def read_text_with_retry(self, file_path: str, encoding: str = 'utf-8',
                               max_retries: int = 3, retry_delay: float = 1.0) -> str: ...
@@ -163,6 +196,34 @@ class FileOperationsProtocol(Protocol):
     def write_text_with_retry(self, file_path: str, data: str,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
+
+class ResumeAuditSourceProtocol(Protocol):
+    """Read accepted stages and the whole work from one snapshot."""
+
+    @property
+    def unimported_legacy(self) -> bool: ...
+    @property
+    def legacy_only(self) -> bool: ...
+
+    def fetch(self, relative_path: str, stage: str) -> ResumeAuditStage: ...
+    def read_work(self) -> List[WorkLeaf]: ...
+
+
+class ProgressStorageProtocol(Protocol):
+    """Accepted-progress operations used by a stage; no SQL or lifecycle API."""
+
+    @property
+    def db_path(self) -> str: ...
+
+    def fetch_file_stage(self, relative_path: str, stage: str) -> Optional[FileStageHeader]: ...
+    def fetch_leaves(self, relative_path: str, stage: str) -> Dict[str, StoredLeaf]: ...
+    def replace_file_stage(self, relative_path: str, stage: str) -> None: ...
+    def complete_file_stage(self, header: FileStageHeader) -> None: ...
+    def mark_published(self, relative_path: str, stage: str) -> None: ...
+    def is_view_stale(self, relative_path: str, stage: str) -> bool: ...
+    def write_stage_changes(self, header: FileStageHeader,
+                            upserts: Mapping[str, StoredLeaf], deletes: Sequence[str]) -> None: ...
+
 
 @runtime_checkable
 class HasLogger(Protocol):
@@ -179,6 +240,11 @@ class HasDebugMode(Protocol):
     def is_debug_mode(self) -> bool: ...
 
 @runtime_checkable
+class RuntimeValidationProtocol(HasLogger, HasDebugMode, Protocol):
+    """Logging used by validation of an already assembled runtime profile."""
+
+
+@runtime_checkable
 class HasFileOps(Protocol):
     """Component with file operations."""
 
@@ -188,6 +254,21 @@ class HasFileOps(Protocol):
 # ============================================================================
 # CACHE MANAGER PROTOCOLS
 # ============================================================================
+@runtime_checkable
+class CacheWriteObserverProtocol(Protocol):
+    """Durable registration of actual cache file writes."""
+
+    def prepare_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None: ...
+    def confirm_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None: ...
+
+
+class CacheCleanupStoreProtocol(Protocol):
+    """Persistent write intentions and outstanding cache cleanup."""
+
+    def cache_obligations(self) -> List[CacheWriteObligation]: ...
+    def finish_cache_obligation(self, obligation: CacheWriteObligation, *, written: bool = False) -> None: ...
+
+
 @runtime_checkable
 class CacheManagerProtocol(Protocol):
     """
@@ -203,6 +284,7 @@ class CacheManagerProtocol(Protocol):
     def delete(self, operation_type: str, key: str) -> bool: ...
     def load(self, cache_type: str) -> bool: ...
     def save(self, cache_type: str) -> bool: ...
+    def bind_review(self, observer: Optional[CacheWriteObserverProtocol]) -> None: ...
     def create_cache_key(self, operation_type: str, model: str, system_prompt: str,
                           enhanced_prompt: str, mode: str, value: str,
                           sampling_identity: str, *, api_url: str = '',
@@ -301,6 +383,13 @@ class GlossaryConfigProtocol(Protocol):
 # PROCESSOR CONFIGURATION PROTOCOL
 # ============================================================================
 @runtime_checkable
+class LinguisticAnalyzerProtocol(Protocol):
+    """Key-path hint lookup used when assembling a leaf request."""
+
+    def analyze(self, key_path: Any, value: str) -> Sequence[Any]: ...
+
+
+@runtime_checkable
 class ContentRulesProtocol(Protocol):
     """String eligibility and protected-fragment policy shared by both stages."""
 
@@ -313,6 +402,35 @@ class ContentRulesProtocol(Protocol):
     def eligibility_text(self, text: str) -> str: ...
     def protected_spans(self, text: str) -> List[Tuple[int, int]]: ...
     def protected_fragments(self, text: str) -> List[str]: ...
+
+
+class RequestPreparationConfigProtocol(HasLogger, HasDebugMode, Protocol):
+    """Services used to assemble a request without running the processor."""
+
+    @property
+    def glossary_patterns_cache(self) -> GlossaryPatternCacheProtocol: ...
+    @property
+    def validation(self) -> ValidationConfigProtocol: ...
+
+
+class VerificationInputConfigProtocol(HasLogger, HasFileOps, Protocol):
+    """Read inputs and merge file-scoped translation provenance."""
+
+    @property
+    def leaf_outcomes(self) -> LeafOutcomeRecorderProtocol: ...
+
+
+class ResumeAuditConfigProtocol(
+    RequestPreparationConfigProtocol, VerificationInputConfigProtocol, Protocol,
+):
+    """Read-only request preparation and traversal settings for resume audit."""
+
+    @property
+    def processing(self) -> ContentRulesProtocol: ...
+    @property
+    def cache_manager(self) -> CacheManagerProtocol: ...
+    @property
+    def max_recursion_depth(self) -> int: ...
 
 
 @runtime_checkable
@@ -336,6 +454,8 @@ class ProcessorConfigProtocol(Protocol):
     def cache_manager(self) -> CacheManagerProtocol: ...
     @property
     def cache_auto_save_interval(self) -> int: ...
+    @property
+    def resume_save_interval(self) -> int: ...
     @property
     def file_ops(self) -> FileOperationsProtocol: ...
     @property
@@ -402,6 +522,34 @@ class ResilienceProtocol(Protocol):
     def fail_on_any_error(self) -> bool: ...
 
 
+class HttpAttemptSnapshot(NamedTuple):
+    """One coherent view of admission and stop state for an HTTP attempt."""
+
+    started: bool
+    stop_requested: bool
+    abandon: bool
+    forced: bool
+    signal_name: str
+
+class HttpAttemptControlProtocol(Protocol):
+    """Admission and observation needed by one HTTP wait."""
+
+    def try_start(self) -> bool: ...
+
+    def snapshot(self) -> HttpAttemptSnapshot: ...
+
+    def finish_wait(self) -> None: ...
+
+    def publish_stop(self, wait: str) -> None: ...
+
+class FileStopProgress(NamedTuple):
+    """File, stage, and finished-leaf count for one stop line."""
+
+    relative_path: str
+    stage: str
+    leaves_done: int
+
+
 @runtime_checkable
 class HeartbeatProgressProtocol(Protocol):
     """
@@ -414,6 +562,8 @@ class HeartbeatProgressProtocol(Protocol):
     def begin_stage(self, stage: str, leaves_total: int) -> None: ...
     def note_leaf(self) -> None: ...
     def set_activity(self, activity: str) -> None: ...
+    def leaf_progress(self) -> Optional[FileStopProgress]: ...
+    def mark_file_stop_logged(self) -> None: ...
 
 # ============================================================================
 # ROOT CONFIGURATION PROTOCOL
@@ -448,6 +598,7 @@ class ConfigProtocol(ProcessorConfigProtocol, CacheConfigProtocol, Protocol):
     def get_translation_config_for_mode(self, mode: str) -> dict: ...
     def get_verification_config(self) -> dict: ...
     def print_api_metrics(self) -> None: ...
+    def print_stage_usage_summary(self) -> None: ...
     def print_token_metrics(self) -> None: ...
     def print_leaf_outcome_banner(self) -> None: ...
     def failure_ratio_violations(self) -> List[Tuple[str, float]]: ...

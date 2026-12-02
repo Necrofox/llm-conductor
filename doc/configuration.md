@@ -5,7 +5,7 @@ Configuration files, split by what changes when you switch models:
 | File | Role |
 |---|---|
 | **`llm.toml`** | Model profile: endpoints, keys, prompts, sampling, content rules (`[processing]`), `[validation].allowed_scripts` |
-| **`conductor.toml`** | Script behaviour: logging, cache, dedup, heartbeat, limits, resilience, reply-validator thresholds |
+| **`conductor.toml`** | Script behaviour: logging, cache, dedup, resume, heartbeat, limits, resilience, reply-validator thresholds |
 | **`context.toml`** | Key-context catalog: `[[rules]]`, optional exact `[[leaves]]` map and `[templates.<name>]`. `init` writes the suffix catalog. A selected file is the whole catalog |
 
 The full key list, types, defaults, and descriptions live in
@@ -158,6 +158,18 @@ omit_parameters = ["top_p"]
 list under `[verification.sampling]` and does not inherit the translation
 list. One info line per stage names each omitted parameter and the value
 that will not be sent.
+
+## Resume
+
+`[resume].save_interval` counts new or changed accepted leaves and discards
+of priors that were skipped, rejected, or no longer match the full request
+key. The default is **10**. **0** commits only at stage end and on graceful
+interruption. Unchanged resume hits do not count or rewrite rows. This
+setting is independent of cache auto-save. A discard may be committed
+before its replacement exists; a crash then leaves that leaf to be done
+again. Failed writes invalidate any fixed bound on unsaved progress. See
+[write failures](pipeline.md#resilience) and
+[database ownership and lifecycle](pipeline.md#progress-database).
 
 ## Heartbeat
 

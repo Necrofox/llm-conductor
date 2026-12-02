@@ -172,6 +172,7 @@ def test_config_data_is_immutable():
     ({"cache__max_size": 0}, "cache_max_size"),
     ({"cache__expiry_days": 0}, "cache_expiry_days"),
     ({"cache__auto_save_interval": -1}, "cache_auto_save_interval"),
+    ({"resume__save_interval": -1}, "resume.save_interval"),
     ({"cache__glossary_patterns_max_size": 0}, "glossary_patterns_max_size"),
     ({"cache__dir": ""}, "cache_dir"),
     ({"logging__dir": ""}, "log_dir"),
@@ -183,6 +184,12 @@ def test_config_data_is_immutable():
 def test_validate_rejects_invalid_system_params(overrides, message):
     with pytest.raises(ConfigValidationError, match=message):
         _data(**overrides)
+
+
+def test_validate_accepts_zero_resume_save_interval():
+    """0 commits accepted progress only at stage end and on interruption."""
+    data = _data(resume__save_interval=0)
+    assert data.resume.save_interval == 0
 
 
 def test_validate_accepts_zero_auto_save_interval():

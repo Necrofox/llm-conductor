@@ -21,14 +21,16 @@ rationale kept locally, see `history/` on a maintainer checkout.
    outer whitespace). The hashed user prompt is the effective request. A
    substituted `{RESOURCE_KEY}` is part of that string; a path that was
    never substituted is not.
-8. Persistent cache lookup; in-run dedup (translation only) on the same key.
+8. With `--continue`, progress-database lookup on the full key; then
+   persistent cache lookup and in-run dedup (translation only) on the same key.
 9. Mask formatting tags on the peeled core → call translate/verify → unmask.
 10. Transport/parse/truncation/refusal failures → degrade to original; not
     cached; circuit breaker counts a failure.
 11. If `[validation].enabled`, content validator (vs peeled core); reject →
     degrade, no cache.
 12. Accept → restore outer whitespace; record success; write cache / update
-    dedup.
+    dedup and journal a new or changed accepted leaf. An unchanged resume
+    hit is not rewritten.
 
 Invariant: glossary, hints, and cache key use the **unmasked** full source;
 the model sees the masked peeled core; outer whitespace is owned by the
@@ -108,8 +110,14 @@ and stage boundaries. `last_progress_at` and `progress.leaves_done` advance
 only when a leaf finishes. `activity` is `waiting_api` during the model call,
 including retry backoff and preflight, and `processing` otherwise. A snapshot
 whose `updated_at` moved while `last_progress_at` and `leaves_done` did not
-is a live process, not new completed work. `schema_version` remains 1. The
-file stops changing after the terminal status (`completed` or `interrupted`).
+is a live process, not new completed work. `stop` is `null` until a stop is
+accepted, then `{accepted, signal, wait}`. `wait` is `current_response`
+while the current HTTP attempt is still allowed to finish, `repeated_stop`
+after a second signal abandons that wait, or `checkpoint` when no request
+is in flight. `activity` alone does not mean a stop was accepted.
+`schema_version` remains 1. Finalization rechecks stop after terminal IO
+and corrects the snapshot if necessary. After finalization finishes the
+file stops changing and keeps the `stop` object.
 Cache and translation/verification outputs retain durable writes. Large-file
 warnings and debug sizes use the flushed temporary file's actual byte count
 after a successful write, without a second JSON serialization.
@@ -166,14 +174,244 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
   verify still sees prior translation outcomes. Verify without translation
   history records outcomes in `run_report.json`.
 - **Circuit breaker:** `[resilience].max_consecutive_failures` stops further
-  leaves for that stage (same path as shutdown); exit `6`.
+  leaves for that stage and then writes the partial traverse tree; exit `6`.
+  Accepted rows for leaves the walk did not visit stay in the progress
+  database. The next `--continue` reads the database, not that partial file.
 - **Failure ratio:** after the run, request and file failure ratios vs
   `max_failure_ratio` → exit `5` if exceeded.
 - **`fail_on_any_error`:** when `[resilience].fail_on_any_error = true`, any
   degraded leaf forces exit `5` even if the ratio stays under threshold
   (default `false`).
-- **Shutdown:** first SIGINT/SIGTERM saves caches and exits `130`; results may
-  be incomplete.
+- **Shutdown:** SIGINT and SIGTERM use the same ladder. The first signal
+  is acknowledged immediately on stdout. An HTTP attempt starts when its
+  worker passes admission, serialized with the stop request. Stop before
+  admission prevents the POST; stop after admission lets that current
+  attempt finish or hit its existing network timeout. This applies to
+  preflight and both processing stages. Replies take normal parsing and
+  content checks: accepted answers follow the current cache/progress rules;
+  rejected or failed answers are not done. No retry, later leaf, stage or
+  manifest file starts. Retry backoff ends on the next stop poll.
+  A second signal abandons HTTP waiting. An admitted attempt whose wait
+  was abandoned remains in `usage.json` as `failed`, with
+  `failure_kind: interrupted`, `usage_unknown: true` and unknown token
+  counts. Refused admission is not an attempt. Abandoning the client wait
+  does not cancel provider-side generation or billing.
+  Accepted progress is flushed after persistence locks unwind. The current
+  file's sidecar is saved after a successful graceful checkpoint; a failed
+  commit does not publish new sidecar statuses. Cache,
+  reports and preview are finalized once, then heartbeat ends as
+  `interrupted` with exit `130`, even after an unsuccessful preflight. A
+  first signal during normal final writes lets them finish and changes the
+  exit to `130`; a repeated signal during finalization skips remaining
+  saves. Forced exit can leave reports or the terminal heartbeat incomplete;
+  it does not start another terminal heartbeat write or wait for the writer
+  lock/thread. An atomic write already in progress may finish.
+  Already committed state stays. The handler performs no storage,
+  cache, report or heartbeat IO. Stdout and heartbeat describe the wait;
+  the log names the stopped file, stage and finished-leaf count, excluding
+  an abandoned leaf.
+  Migration, snapshot and `VACUUM` are not model waits: the SQLite call
+  returns, a committed transaction stays, and an open transaction rolls
+  back if the stack unwinds. `export` / `import` abort on the first signal.
+  Resume requires `--continue` on the next run.
+  SIGKILL on POSIX, or forced process termination on Windows, cannot run
+  finalization: only committed progress and completed file writes remain.
+  In-memory changes can be lost and heartbeat can retain a stale `running`
+  status; monitors must also check its update time.
+- **Stage progress:** orthogonal to the LLM cache. Accepted leaves are
+  identified by file, stage, and structural leaf path, so identical request
+  keys can retain different stochastic answers. `--continue` requires a
+  matching operation and file-level profile/source fingerprint, then checks
+  each full request key. Verification fingerprints the original source.
+  Context/glossary changes are checked per leaf. The opening `--continue`
+  line reports how many candidate leaves were loaded. Confirmed reuse is
+  counted only in the final stage summary. Missing local progress starts
+  fresh unless a canonical imported answer matches the full request key;
+  rejected/degraded leaves are never done. Unvisited prior rows
+  survive repeated interruption as candidates whose keys must still match.
+  The [save cadence](configuration.md#resume) counts changes rather than
+  unchanged hits. A failed periodic commit rolls back and retains the dirty
+  buffer for retry without degrading accepted replies. A failed final
+  commit fails the file. Stage JSON is published after a successful commit,
+  at stage end and on graceful interruption.
+  With caching enabled, matching resume hits populate that stage's cache
+  with normal request metadata and participate in cache auto-save. They do
+  not fill in-run dedup and remain non-API `resume` events, without token
+  attempts or cache-hit counts. `--no-cache` and `[cache].enabled = false`
+  prohibit cache population.
+  On `--continue`, one imported answer per full cache key is accepted as
+  resume before the cache is read and before the model is called, including
+  a leaf that is not in the database yet. When the cache is enabled, that
+  value is written with the usual fingerprints and value index; a later
+  resume hit does not replace it with a different string. A failed cache
+  write leaves the database as committed. The next `--continue` tries the
+  cache write again. The two stores are not one atomic commit.
+
+## Progress database
+
+`progress.sqlite` is an implementation layout, not a stable interchange
+format. One `{result}/progress.sqlite` is owned by the utility and defines
+one work. The result lock protects the entire run, including `result2target`;
+within it, storage uses short transactions and verifies the header identity
+before each batch. No transaction spans an HTTP request.
+
+`PRAGMA user_version` is **2**. Writable opens migrate v1 and compatible v0
+databases after validating their required columns and saving a consistent
+`progress.sqlite.pre-migration` backup. The backup is distinct from the
+fresh-run `.previous` snapshot. Backup failure prevents migration; DDL, data
+transfer, and the version change commit in one transaction. Existing answers
+are retained and no undo journal is invented for earlier imports. Preview
+reads supported old schemas without migrating them. Older executables that
+support only v1 reject v2; automatic downgrade is unavailable. Read-only and
+writable opens validate the required tables and columns. Schema/read failures return exit
+`2` for processing, audit, export and import without replacing accepted rows.
+Opening a database runs `PRAGMA quick_check` (it does not compare index
+contents with tables). Writers set `foreign_keys=ON`, journal mode DELETE,
+`synchronous=FULL`, and a 5 second busy timeout. WAL is not used.
+
+| Table | Role |
+|---|---|
+| `meta` | `legacy_migrated=1` after a successful pilot import. A `schema` key is written when the file is created and is not read |
+| `file_stage` | One row per `(relative_path, stage)`: operation, run fingerprint, source digest, component digests |
+| `leaf` | One accepted value per `(relative_path, stage, leaf_path)`: full `cache_key`, value, `revision`, `origin`, input digest, component fingerprints |
+
+`origin` is `model`, `cache`, `dedup`, `resume`, `legacy`, or `import`.
+`revision` starts at 1 and increases when that leaf path stores a new value.
+An unchanged resume hit keeps both. A pilot import stores `origin=legacy`,
+`revision=1`, and empty leaf digests. A later `--continue` whose file
+fingerprint still matches fills empty `source_digest` and `components_json`
+on that header. A matching accepted leaf fills missing `input_digest` and
+component fingerprints once, preserving its value, revision, and origin.
+Subsequent unchanged hits do not rewrite it. The `leaf_cache_key` index
+is stored for later audit; resume reads by the primary key.
+
+### Read-only resume audit
+
+`run --dry-run --continue` reads accepted progress without opening a writable
+connection, migrating a pilot index, or calling the model. When
+`progress.sqlite` exists, that file is the only source; an unimported
+`resume/` index is reported and not mixed in. When the database is absent, a
+pilot index is parsed in memory and is not retired. Audit and migration both
+reject indexes whose declared file/stage disagrees with their location.
+Candidates and canonical imported answers are read from one snapshot of the
+whole result root. The audit uses the same canonical-answer precedence as
+processing; it does not seed or read the response cache. See
+[CLI audit counts and exit codes](cli.md) for the counter definitions.
+A fingerprint mismatch
+names the changed component groups when `components_json` is present. Empty
+or missing component digests say that the precise cause is unavailable.
+Verification for `stage=all` is counted only where the translation result is
+already known: a confirmed translation supplies its accepted answer, and a
+content skip keeps the original string. Any other verification leaf is
+undetermined and is not hashed. A stored path the current walk does not visit
+stays in the loaded count and is not a resume miss.
+
+### Review package
+
+`export` writes `schema_version` 1, `kind` `llm-conductor.review`, and one
+record per accepted `translated` or `redacted` leaf. Identity fields are
+`relative_path`, `stage`, `leaf_path` (a JSON array of segments, the same
+compact form as the database), `cache_key`, `revision`, `input_digest`,
+`run_fingerprint`, `source`, `reference`, and `baseline`. Only `answer` is
+edited. Unknown fields or a wrong version reject the whole package.
+
+Canonicality is one accepted answer per full `cache_key` inside the current
+result root. The same source text under another key, or the same key in
+another result root, is a different answer. An unchanged record
+(`answer == baseline`) is skipped without a current-identity check, including
+after an ordinary run has replaced that row with a new revision. A changed
+answer whose `revision` or `baseline` no longer matches the row rejects the
+package. Two different answers for one key reject it. A leaf omitted from
+the package is not deleted.
+
+A real edit must still belong to this target. The file fingerprint, the
+leaf digest, and the recomputed full cache key (hints, glossary,
+`{RESOURCE_KEY}`, sampling, content identity) must match the record. The
+recovered request text and original reference must equal the immutable
+`source` and `reference` fields. The answer passes reply validation after
+exact protected values are masked with a new collision-free marker map.
+Their order may change; values and occurrence counts must stay intact.
+Source anchors/lookarounds select those values only on input, so translated
+surroundings may change. Missing, extra, or ambiguously overlapping literal
+occurrences reject the package. Protected-fragment checks apply even when
+the optional reply sanity checks are disabled. Rows
+with an empty `input_digest` can be exported; editing one is rejected until
+a matching `--continue` stores the digest. Relative file identities allow
+dotfiles; roots, drive prefixes, and `.`/`..` components are forbidden.
+
+Import validation and cache population strictly recover compatible inputs.
+Translation uses the original leaf. Verification uses an explicit
+manifest draft; otherwise accepted translation leaves overlay `translated/`.
+If no translation row exists, the view supplies the input. A present input
+digest must match this effective text; a stale view cannot override a newer
+accepted translation. Cache population skips incompatible inputs with a
+warning instead of indexing changed text under an old request key.
+
+Export includes the whole committed work, even files outside the selected
+target. Those source paths are resolved safely relative to the target
+directory and protected against package overwrite. Unknown drafts/profiles
+are not guessed. Export leaves unavailable or digest-mismatched request text
+as `source: null` and an unavailable original reference as `reference: null`,
+with a warning, preserving the record's identity and accepted answer. An old
+verification candidate can therefore remain in progress after a fresh
+translation without blocking review of the new translation. Import ignores
+unchanged records as usual; editing a null-source record or a file outside
+the selected target rejects the entire package. Restore its inputs and export
+under the appropriate target before editing it. No schema migration is needed.
+
+Import plans every changed leaf of that cache key, sets `origin=import`,
+and increments `revision` only where the stored value changes. A leaf that
+already stores the canonical value keeps its `revision` and `origin`.
+Changing a translation deletes dependent `redacted` rows at the same file and
+leaf path, including a sibling whose translation value actually changed.
+Each accepted verification leaf records its actual input kind and digest:
+accepted translation, mutable translated view, frozen draft, or unknown for
+old progress. An explicitly recorded frozen draft is independent and is
+retained; unknown input provenance is conservatively dependent. Cache and
+resume answers acquire the provenance of their current input. A
+verification edit does not invalidate translations. The plan is one SQLite
+transaction. Import does not open the LLM cache. Stage views catch up on
+the next `run --continue`. Standalone `--stage verify --continue` overlays
+accepted translation leaves from progress onto the `translated/` tree so
+imported translations are proofread without waiting for that view to be
+republished. The same reader supplies resume audit and processing with
+translation provenance: matching committed input digests override stale
+sidecar gates, absent accepted translations are skipped, and mismatched
+digests follow `source_stale`. Legacy rows without leaf digests require a
+matching file source digest or matching sidecar source/output hashes;
+otherwise verification skips them with a warning. Explicit drafts retain precedence. Without a draft,
+`--stage verify` without `--continue` reads the view file only.
+
+A fresh run replaces only the file/stage pairs it enters. Before the first
+replacement of existing rows in a process, SQLite backup produces an atomic
+`progress.sqlite.previous` snapshot. Later replacements keep that same
+snapshot. To restore it, stop every process using the root and replace
+`progress.sqlite` with the snapshot. No database editor or separate
+`sqlite3` executable is required.
+
+On `--continue`, valid pilot indexes under `resume/<stage>/` are imported
+in one transaction. Only after commit is the directory moved to
+`resume.retired/<utc>/`. Invalid or conflicting indexes roll back the whole
+import and stay in place. If retirement is interrupted after commit, a
+marker prevents re-import on restart. A fresh run retires pilot indexes
+without importing them.
+
+A corrupt, unsupported, or remote database fails the run with exit `2` and
+is not replaced with an empty one. Writable opens preserve corrupt files as
+`progress.sqlite.corrupt-<utc>` when possible; read-only dry runs never copy
+or change them. A failed pre-replacement snapshot also exits `2`, preserving
+the live rows. Accepted rows already committed earlier in that run remain
+available, and the cache and run report are saved.
+
+At most three corrupt copies and three retired pilot directories are kept;
+cleanup happens after a new copy or retirement succeeds. After a finished
+run, compaction is attempted when free pages reach both 1000 pages and a
+quarter of the file. Failed compaction keeps accepted rows. `--dry-run`
+does not create, migrate, snapshot, compact, or replace progress.
+
+UNC paths and Windows drives reported as remote are refused. Other
+platforms do not detect NFS or SMB mounts; place the active database on a
+local disk.
 
 ## Reports
 
@@ -182,13 +420,22 @@ After a run, the result root also gets:
 | File | Contents |
 |---|---|
 | `run_report.json` | Per-leaf stage status (`ok` / `cache_hit` / `dedup` / `degraded` / `verify_skipped` / …), hashes, aggregates |
-| `usage.json` | Token attempts by provider/model/stage (retries included); outcomes `success` / `rejected` / `failed`; preflight separate; cache/dedup non-API counts; unknown usage marked |
+| `usage.json` | Token attempts by provider/model/stage (retries included); outcomes `success` / `rejected` / `failed`; preflight separate; cache/dedup/resume non-API counts; unknown usage marked |
 | `leaves/<relative>` | Per-file sidecar used for verify gates across stage splits (`<relative>` is the same path as under `translated/` / `final/`) |
+
+Resume hits have stage status `ok` in `run_report.json`; their separate
+non-API count is `non_api.<operation>.resume` in `usage.json`.
 
 Leaf identities in `run_report.json` / sidecars (schema version **2**) are
 compact JSON arrays of `KeyPath` segments (e.g. `["a.b"]` vs `["a","b"]`),
 so a literal dotted key cannot collide with a nested path. Logs still show
 the human dotted form.
+
+New sidecars include `translation_started`, a boolean recording translation
+provenance even when a graceful stop happened before the first leaf. An
+empty translation sidecar then keeps untranslated leaves out of verification.
+Verification-only sidecars leave it false. Older sidecars without this field
+retain the existing translation-record detection; the schema version is unchanged.
 
 **File identities** (the `files` map keys in `run_report.json`, and
 `relative_path` in each leaves sidecar) are target-relative paths with
@@ -215,10 +462,14 @@ The final log banner includes explicit `untranslated` / `degraded` /
 
 ## Metrics
 
-API metrics count every leaf call; failures break down by kind; validator
-rejections are counted separately. `usage.json` additionally counts every
-HTTP attempt (including retries) and preflight probes; a reply rejected by
-content validation keeps its token totals but is marked `rejected` via the
-attempt id (safe if leaves later run concurrently). Token banners and
-stage summaries are English. Clean log-file retention depends on
+API metrics count every completed leaf call; failures break down by kind;
+validator rejections are counted separately. A retry is not another leaf
+call. `usage.json` additionally counts every HTTP attempt (including retries)
+and preflight probes; a reply rejected by content validation keeps its token
+totals but is marked `rejected` via the attempt id (safe if leaves later run
+concurrently). The stage usage summary reports resume, cache hits, dedup, and
+HTTP attempts from that ledger for translation and verification separately.
+Preflight stays in its own bucket. Resume adds no tokens and is not a cache
+hit. Leaf-call timing and the failure-ratio threshold stay on the leaf-call
+counts. Token banners and stage summaries are English. Clean log-file retention depends on
 `[logging].level` (see schema / `init` comments).

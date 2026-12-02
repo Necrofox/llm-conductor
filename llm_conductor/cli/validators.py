@@ -7,6 +7,7 @@ import requests
 from llm_conductor.constants import (
     DEFAULT_MAX_TOKENS_PARAM,
     DEFAULT_PREFLIGHT_TIMEOUT,
+    FAILURE_KIND_INTERRUPTED,
     HTTP_FORBIDDEN,
     HTTP_NOT_FOUND,
     HTTP_PAYMENT_REQUIRED,
@@ -21,13 +22,17 @@ from llm_conductor.constants import (
     VALID_MAX_TOKENS_PARAMS,
     VALID_MODES,
 )
-from llm_conductor.core.api_client import create_api_client, describe_http_error
-from llm_conductor.exceptions import ConfigValidationError
+from llm_conductor.core.api_client import (
+    create_api_client,
+    describe_http_error,
+    post_json,
+)
+from llm_conductor.exceptions import ConfigValidationError, HttpWaitInterrupted
 
 if TYPE_CHECKING:
-    from llm_conductor.interfaces import ConfigProtocol
+    from llm_conductor.interfaces import ConfigProtocol, RuntimeValidationProtocol
 
-def validate_runtime_config(runtime_config: Optional[dict], config: 'ConfigProtocol', operation_type: str) -> dict:
+def validate_runtime_config(runtime_config: Optional[dict], config: 'RuntimeValidationProtocol', operation_type: str) -> dict:
     """
     Validate ``runtime_config`` before it is used in API requests.
 
@@ -82,7 +87,7 @@ def validate_runtime_config(runtime_config: Optional[dict], config: 'ConfigProto
         'max_tokens_param': str,
         'omit_parameters': (list, tuple),
     }
-    
+
     for key, expected_type in validations.items():
         if key in runtime_config:
             value = runtime_config[key]
@@ -147,7 +152,7 @@ def validate_runtime_config(runtime_config: Optional[dict], config: 'ConfigProto
             f"runtime_config['mode'] should be one of {VALID_MODES}, "
             f"got '{runtime_config['mode']}'"
         )
-    
+
     if config.is_debug_mode:
         config.logger.debug(
             f"Validated {operation_type} runtime_config: "
@@ -155,8 +160,9 @@ def validate_runtime_config(runtime_config: Optional[dict], config: 'ConfigProto
             f"temp={runtime_config.get('temp')}, "
             f"mode={runtime_config.get('mode')}"
         )
-    
+
     return runtime_config
+
 
 def validate_input_data(input_data: Any, file_name: str, config: 'ConfigProtocol') -> bool:
     """
@@ -188,6 +194,7 @@ def validate_input_data(input_data: Any, file_name: str, config: 'ConfigProtocol
     )
     return False
 
+
 def _diagnose_status_code(status_code: int) -> str:
     """
     Map a non-200 preflight status code to an actionable hint.
@@ -209,6 +216,7 @@ def _diagnose_status_code(status_code: int) -> str:
     if 500 <= status_code < 600:
         return "provider-side failure"
     return "unexpected response"
+
 
 def check_api_availability(
     api_url: str,
@@ -253,7 +261,7 @@ def check_api_availability(
         if api_type == 'openai' and isinstance(api_key, str) and api_key.strip():
             headers["Authorization"] = f"Bearer {api_key.strip()}"
 
-        response = requests.post(api_url, json=test_data, headers=headers, timeout=timeout)
+        response = post_json(api_url, test_data, headers=headers, timeout=timeout)
 
         if response.status_code == 200:
             prompt_tokens = None
@@ -297,6 +305,15 @@ def check_api_availability(
             f"returned status code {response.status_code} ({hint}): {detail}"
         )
         return False
+
+    except HttpWaitInterrupted as exc:
+        if exc.attempt_started:
+            config.usage_ledger.record_attempt(
+                provider=api_type, model=model_name, stage=USAGE_STAGE_PREFLIGHT,
+                attempt=1, outcome=USAGE_OUTCOME_FAILED,
+                failure_kind=FAILURE_KIND_INTERRUPTED, usage_unknown=True,
+            )
+        raise
 
     except requests.exceptions.InvalidHeader:
         # The exception text embeds the header value, i.e. the API key.

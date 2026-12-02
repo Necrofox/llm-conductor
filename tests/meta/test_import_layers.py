@@ -60,3 +60,46 @@ def test_detector_catches_every_import_form(source):
 
 def test_similarly_named_modules_are_not_mistaken_for_the_root():
     assert FORBIDDEN_MODULE not in _imported_modules(ast.parse("from llm_conductor.schema import LLM_SCHEMA"))
+
+
+@pytest.mark.parametrize('relative', ['core/resume.py', 'core/legacy_resume.py', 'l10n/processor.py'])
+def test_progress_consumers_do_not_import_the_sqlite_backend(relative):
+    """Sessions and leaf processing depend on storage records and the protocol."""
+    tree = ast.parse((SRC / relative).read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.progress' not in _imported_modules(tree)
+
+
+def test_legacy_codec_does_not_depend_on_the_resume_session():
+    tree = ast.parse((SRC / 'core/legacy_resume.py').read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.resume' not in _imported_modules(tree)
+
+
+def test_progress_store_does_not_import_the_review_package():
+    """SQLite storage depends on persist DTOs, not the review interchange."""
+    tree = ast.parse((SRC / 'core/progress.py').read_text(encoding='utf-8'))
+    assert 'llm_conductor.core.review' not in _imported_modules(tree)
+
+
+@pytest.mark.parametrize("relative", ["core/review.py", "core/review_journal.py", "core/paths.py"])
+def test_review_domain_helpers_do_not_depend_on_cli(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert not any(module.startswith("llm_conductor.cli") for module in _imported_modules(tree))
+
+
+@pytest.mark.parametrize('relative', ['core/review.py', 'core/review_journal.py'])
+def test_review_planning_and_codec_do_not_depend_on_storage(relative):
+    modules = _imported_modules(ast.parse((SRC / relative).read_text(encoding='utf-8')))
+    assert not modules & {'sqlite3', 'llm_conductor.core.progress',
+                          'llm_conductor.core.progress_review', 'llm_conductor.core.io'}
+
+
+@pytest.mark.parametrize("relative", ["cli/review.py", "cli/dry_run.py", "cli/resume_audit.py"])
+def test_command_options_do_not_require_the_processing_runner(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert "llm_conductor.cli.runner" not in _imported_modules(tree)
+
+
+@pytest.mark.parametrize("relative", ["cli/resume_audit.py", "cli/verification_input.py"])
+def test_readonly_input_consumers_do_not_import_the_sqlite_backend(relative):
+    tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
+    assert "llm_conductor.core.progress" not in _imported_modules(tree)

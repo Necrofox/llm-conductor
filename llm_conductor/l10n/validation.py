@@ -8,6 +8,7 @@ there is nothing to encapsulate between calls.
 """
 import re
 import unicodedata
+from collections import Counter
 from typing import TYPE_CHECKING, Dict, List, NamedTuple, Optional, Set, Tuple
 
 from llm_conductor.constants import (
@@ -18,6 +19,8 @@ from llm_conductor.constants import (
     VALIDATION_REASON_TAG_MARKER_MISMATCH,
     VALIDATION_REASON_UNEXPECTED_LATIN,
 )
+from llm_conductor.l10n.content import ContentRules
+from llm_conductor.utils import mask_tags
 
 if TYPE_CHECKING:
     from llm_conductor.interfaces import ContentRulesProtocol, ProcessorConfigProtocol
@@ -184,6 +187,34 @@ def _has_fabricated_fragments(
         if index == len(restored) or restored[index][0] > start or restored[index][1] < end:
             return True
     return False
+
+
+def mask_review_answer(source: str, answer: str, rules: 'ContentRulesProtocol') -> Tuple[str, Dict[str, str]]:
+    """Mask exact source fragments in a restored human answer, allowing reordering.
+
+    Source regex context selects the protected values once. Matching those
+    values literally in the answer preserves anchors and lookarounds even
+    when the surrounding translation changes. Longest values match first;
+    missing, extra, or ambiguous overlapping occurrences are rejected.
+
+    Args:
+        source: Peeled original request text.
+        answer: Peeled restored answer, without generated model markers.
+        rules: Active profile's protected-fragment policy.
+
+    Returns:
+        Masked answer and its own collision-free marker map.
+
+    Raises:
+        ValueError: Exact protected values and counts cannot be preserved.
+    """
+    fragments = rules.protected_fragments(source)
+    pattern = '|'.join(re.escape(value) for value in sorted(set(fragments), key=lambda value: (-len(value), value)))
+    masked, tag_map = mask_tags(answer, ContentRules(mask_pattern=pattern))
+    if (Counter(tag_map.values()) != Counter(fragments)
+            or _has_fabricated_fragments(masked, answer, tag_map, rules)):
+        raise ValueError("protected fragments changed or overlap ambiguously")
+    return masked, tag_map
 
 
 def validate_model_reply(

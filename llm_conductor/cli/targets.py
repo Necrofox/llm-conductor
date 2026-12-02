@@ -162,8 +162,8 @@ class ResultLayout:
 
     root: str
     # True for the shared result/<target name>/ layout: the root is claimed
-    # by one absolute target path and locked for the run. False for
-    # --result2target (result/ next to the target; no owner marker).
+    # by one absolute target path. False for --result2target (result/ next
+    # to the target; no owner marker). Every layout is locked for the run.
     shared_by_name: bool = False
 
     @classmethod
