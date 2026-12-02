@@ -110,8 +110,14 @@ and stage boundaries. `last_progress_at` and `progress.leaves_done` advance
 only when a leaf finishes. `activity` is `waiting_api` during the model call,
 including retry backoff and preflight, and `processing` otherwise. A snapshot
 whose `updated_at` moved while `last_progress_at` and `leaves_done` did not
-is a live process, not new completed work. `schema_version` remains 1. The
-file stops changing after the terminal status (`completed` or `interrupted`).
+is a live process, not new completed work. `stop` is `null` until a stop is
+accepted, then `{accepted, signal, wait}`. `wait` is `current_response`
+while the current HTTP attempt is still allowed to finish, `repeated_stop`
+after a second signal abandons that wait, or `checkpoint` when no request
+is in flight. `activity` alone does not mean a stop was accepted.
+`schema_version` remains 1. Finalization rechecks stop after terminal IO
+and corrects the snapshot if necessary. After finalization finishes the
+file stops changing and keeps the `stop` object.
 Cache and translation/verification outputs retain durable writes. Large-file
 warnings and debug sizes use the flushed temporary file's actual byte count
 after a successful write, without a second JSON serialization.
@@ -176,13 +182,38 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
 - **`fail_on_any_error`:** when `[resilience].fail_on_any_error = true`, any
   degraded leaf forces exit `5` even if the ratio stays under threshold
   (default `false`).
-- **Shutdown:** first SIGINT/SIGTERM saves caches, unwinds traversal to
-  release its locks, commits the progress database, and writes the stage
-  overlay (`translated/` or `redacted/`) from committed rows, including
-  accepted leaves not visited again, then exits `130`. The signal handler
-  itself does not touch the database. A second signal forces exit without
-  that flush. Resume is **not** applied on the next run unless `--continue`
-  is passed; degraded / rejected leaves are never stored as done.
+- **Shutdown:** SIGINT and SIGTERM use the same ladder. The first signal
+  is acknowledged immediately on stdout. An HTTP attempt starts when its
+  worker passes admission, serialized with the stop request. Stop before
+  admission prevents the POST; stop after admission lets that current
+  attempt finish or hit its existing network timeout. This applies to
+  preflight and both processing stages. Replies take normal parsing and
+  content checks: accepted answers follow the current cache/progress rules;
+  rejected or failed answers are not done. No retry, later leaf, stage or
+  manifest file starts. Retry backoff ends on the next stop poll.
+  A second signal abandons HTTP waiting. An admitted attempt whose wait
+  was abandoned remains in `usage.json` as `failed`, with
+  `failure_kind: interrupted`, `usage_unknown: true` and unknown token
+  counts. Refused admission is not an attempt. Abandoning the client wait
+  does not cancel provider-side generation or billing.
+  Accepted progress is flushed after persistence locks unwind. Cache,
+  reports and preview are finalized once, then heartbeat ends as
+  `interrupted` with exit `130`, even after an unsuccessful preflight. A
+  first signal during normal final writes lets them finish and changes the
+  exit to `130`; a repeated signal during finalization skips remaining
+  saves. Forced exit can leave reports or the terminal heartbeat incomplete;
+  already committed state stays. The handler performs no storage,
+  cache, report or heartbeat IO. Stdout and heartbeat describe the wait;
+  the log names the stopped file, stage and finished-leaf count, excluding
+  an abandoned leaf.
+  Migration, snapshot and `VACUUM` are not model waits: the SQLite call
+  returns, a committed transaction stays, and an open transaction rolls
+  back if the stack unwinds. `export` / `import` abort on the first signal.
+  Resume requires `--continue` on the next run.
+  SIGKILL on POSIX, or forced process termination on Windows, cannot run
+  finalization: only committed progress and completed file writes remain.
+  In-memory changes can be lost and heartbeat can retain a stale `running`
+  status; monitors must also check its update time.
 - **Stage progress:** orthogonal to the LLM cache. Accepted leaves are
   identified by file, stage, and structural leaf path, so identical request
   keys can retain different stochastic answers. `--continue` requires a

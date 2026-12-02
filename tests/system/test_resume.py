@@ -43,11 +43,7 @@ def _interrupt_on(model, call_number: int):
 
 def _reset_shutdown():
     """Allow a second run_main in the same test after an interrupt."""
-    manager = shutdown._shutdown_manager
-    with manager._lock:
-        manager._shutdown_requested = False
-        manager._shutdown_in_progress = False
-        manager._config_instance = None
+    shutdown._shutdown_manager.clear()
 
 
 def _accepted(workspace, stage: str, relative: str = 'sample.json', target: str = 'sample.json'):
@@ -77,11 +73,13 @@ def test_sigint_with_no_cache_writes_partial_stage_and_resume_index(
     assert workspace.exists(workspace.result("translated"))
     assert not workspace.exists(workspace.result("final"))
     assert not workspace.exists("result/sample.json/resume")
-    assert len(_accepted(workspace, "translated")) == 2
+    assert len(_accepted(workspace, "translated")) == 3
     translated = workspace.read_json(workspace.result("translated"))
-    # Accepted leaves are overlaid; the interrupted leaf stays English.
+    # The in-flight reply is accepted; the next leaf stays English.
     assert translated["ui"]["title"].startswith("RU(")
     assert translated["ui"]["gold_counter"].startswith("RU(")
+    assert translated["ui"]["warning"].startswith("RU(")
+    assert translated["ui"]["multiline"] == "First line.\nSecond line."
 
 
 def test_continue_no_cache_skips_accepted_leaves(workspace, model, run_main):
@@ -96,15 +94,15 @@ def test_continue_no_cache_skips_accepted_leaves(workspace, model, run_main):
 
     assert run_main(*TRANSLATE_NO_CACHE, "--continue") == EXIT_SUCCESS
 
-    # SAMPLE has 7 eligible string leaves; two reused from resume → 5 API calls.
+    # SAMPLE has 7 eligible string leaves; three reused from resume → 4 API calls.
     assert first_calls == 3
-    assert len(model.model_calls) == 5
+    assert len(model.model_calls) == 4
     final = workspace.read_json(workspace.result("translated"))
     assert final["ui"]["title"] == "RU(Welcome to the Guild)"
     assert final["ui"]["gold_counter"] == "RU(You have {0} gold coins.)"
     assert final["options"][0] == "RU(Easy)"
     usage = workspace.read_json('result/sample.json/usage.json')
-    assert usage['non_api'][OPERATION_TRANSLATION]['resume'] == 2
+    assert usage['non_api'][OPERATION_TRANSLATION]['resume'] == 3
 
 
 @pytest.mark.parametrize('stage', ['translate', 'verify'])
@@ -118,18 +116,18 @@ def test_no_cache_interrupt_then_continue_populates_cache_for_normal_runs(worksp
     _interrupt_on(model, 3)
     assert run_main(*args, '--no-cache') == EXIT_INTERRUPTED
     prior = _accepted(workspace, directory)
-    assert len(prior) == 2
+    assert len(prior) == 3
     assert not workspace.exists(f'cache/{operation}_cache.json')
 
     _reset_shutdown()
     model.on_model_call = None
     model.requests.clear()
     assert run_main(*args, '--continue') == EXIT_SUCCESS
-    assert len(model.model_calls) == 5
+    assert len(model.model_calls) == 4
     usage = workspace.read_json('result/sample.json/usage.json')
-    assert usage['non_api'][operation]['resume'] == 2
+    assert usage['non_api'][operation]['resume'] == 3
     assert usage['non_api'][operation]['cache_hit'] == 0
-    assert len([attempt for attempt in usage['attempts'] if attempt['stage'] == operation]) == 5
+    assert len([attempt for attempt in usage['attempts'] if attempt['stage'] == operation]) == 4
     cache = workspace.read_json(f'cache/{operation}_cache.json')
     for entry in prior.values():
         stored = cache[entry['cache_key']]
@@ -164,7 +162,7 @@ def test_disabled_cache_is_not_populated_by_resume(workspace, model, run_main, m
 
     monkeypatch.setattr(CacheManager, 'set', forbidden)
     assert run_main(*RUN, '--stage', 'translate', '--continue', *flags) == EXIT_SUCCESS
-    assert len(model.model_calls) == 5
+    assert len(model.model_calls) == 4
     assert not workspace.exists('cache/translation_cache.json')
 
 
@@ -240,8 +238,8 @@ def test_continue_retries_degraded_leaf_not_in_index(workspace, model, run_main)
     accepted = _accepted(workspace, "translated")
     title_key = json.dumps(["ui", "title"], separators=(",", ":"))
     assert title_key not in accepted
-    # Call 1 rejected title; calls 2–3 accepted; call 4 interrupted.
-    assert len(accepted) == 2
+    # Call 1 rejected title; calls 2–4 accepted. The in-flight call is kept.
+    assert len(accepted) == 3
 
     model.on_model_call = None
     model.reject_leaf_substrings = ()
@@ -271,7 +269,7 @@ def test_continue_all_starts_verify_after_interrupted_translation(workspace, mod
     model.on_model_call = None
     model.requests.clear()
     assert run_main(*RUN, '--no-cache', '--continue') == EXIT_SUCCESS
-    assert len(model.model_calls) == 12
+    assert len(model.model_calls) == 11
     assert workspace.exists(workspace.result('redacted'))
 
 
@@ -283,7 +281,7 @@ def test_continue_verification_reuses_only_verified_leaves(workspace, model, run
     model.on_model_call = None
     model.requests.clear()
     assert run_main(*RUN, '--no-cache', '--stage', stage, '--continue') == EXIT_SUCCESS
-    assert len(model.model_calls) == 5
+    assert len(model.model_calls) == 4
     assert workspace.read_json(workspace.result('final'))['ui']['title'].startswith('OK(')
 
 
@@ -298,7 +296,7 @@ def test_continue_manifest_processes_files_not_started_before_interrupt(workspac
     model.on_model_call = None
     model.requests.clear()
     assert run_main(*args, '--continue') == EXIT_SUCCESS
-    assert len(model.model_calls) == 14
+    assert len(model.model_calls) == 13
     assert workspace.exists(workspace.result('final', relative='later.json', target='job.toml'))
 
 
@@ -380,7 +378,7 @@ def test_changed_leaf_context_reprocesses_only_affected_resumed_leaf(workspace, 
             stream.write('\n[[leaves]]\npath = \'["ui","title"]\'\nslot = "role"\n'
                          'text = "Use a concise heading."\n')
     assert run_main(*TRANSLATE_NO_CACHE, '--continue') == EXIT_SUCCESS
-    assert len(model.model_calls) == 6
+    assert len(model.model_calls) == 5
 
 
 def test_forced_interrupt_skips_stage_flush(workspace, model, run_main, monkeypatch):
@@ -432,6 +430,81 @@ def test_real_sigint_while_journal_lock_is_held_unwinds_before_flush(workspace):
     assert result.returncode == EXIT_INTERRUPTED, result.stdout + result.stderr
     assert len(_accepted(workspace, 'translated')) == 1
     assert workspace.read_json(workspace.result('translated'))['ui']['title'].startswith('RU(')
+
+
+def test_second_sigint_while_journal_lock_is_held_still_flushes(workspace):
+    script = dedent('''
+        import inspect
+        import signal
+        import sys
+        import responses
+        from llm_conductor.cli.main import main
+        from llm_conductor.core.resume import StageResumeSession
+        from tests.support import OLLAMA_URL
+        from tests.system.harness import EchoModel
+
+        lines, start = inspect.getsourcelines(StageResumeSession.note_accepted)
+        target = start + next(i for i, line in enumerate(lines) if 'self._since_flush +=' in line)
+        def trace(frame, event, arg):
+            if (frame.f_code is StageResumeSession.note_accepted.__code__
+                    and event == 'line' and frame.f_lineno == target):
+                sys.settrace(None)
+                signal.raise_signal(signal.SIGINT)
+                signal.raise_signal(signal.SIGINT)
+            return trace
+
+        sys.argv = ['llm-conductor', 'run', '--target', 'sample.json', '--stage', 'translate', '--no-cache']
+        with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+            mock.add_callback(responses.POST, OLLAMA_URL, callback=EchoModel())
+            sys.settrace(trace)
+            main()
+    ''')
+    env = {**os.environ, 'PYTHONPATH': str(REPO_ROOT),
+           'LLMC_CONFIG': str(workspace.root / 'conductor.toml')}
+    try:
+        result = subprocess.run([sys.executable, '-c', script], cwd=workspace.root,
+                                env=env, capture_output=True, text=True, timeout=20, check=False)
+    except subprocess.TimeoutExpired:
+        pytest.fail('second SIGINT deadlocked while the journal lock was held')
+    assert result.returncode == EXIT_INTERRUPTED, result.stdout + result.stderr
+    assert len(_accepted(workspace, 'translated')) == 1
+
+
+def test_sigint_while_cache_lock_is_held_does_not_deadlock(workspace):
+    script = dedent('''
+        import inspect
+        import signal
+        import sys
+        import responses
+        from llm_conductor.cli.main import main
+        from llm_conductor.core.cache import CacheManager
+        from tests.support import OLLAMA_URL
+        from tests.system.harness import EchoModel
+
+        lines, start = inspect.getsourcelines(CacheManager.set)
+        target = start + next(i for i, line in enumerate(lines) if 'op.data[cache_key] = cache_entry' in line)
+        def trace(frame, event, arg):
+            if (frame.f_code is CacheManager.set.__code__
+                    and event == 'line' and frame.f_lineno == target):
+                sys.settrace(None)
+                signal.raise_signal(signal.SIGINT)
+                signal.raise_signal(signal.SIGINT)
+            return trace
+
+        sys.argv = ['llm-conductor', 'run', '--target', 'sample.json', '--stage', 'translate']
+        with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+            mock.add_callback(responses.POST, OLLAMA_URL, callback=EchoModel())
+            sys.settrace(trace)
+            main()
+    ''')
+    env = {**os.environ, 'PYTHONPATH': str(REPO_ROOT),
+           'LLMC_CONFIG': str(workspace.root / 'conductor.toml')}
+    try:
+        result = subprocess.run([sys.executable, '-c', script], cwd=workspace.root,
+                                env=env, capture_output=True, text=True, timeout=20, check=False)
+    except subprocess.TimeoutExpired:
+        pytest.fail('SIGINT deadlocked while the cache lock was held')
+    assert result.returncode == EXIT_INTERRUPTED, result.stdout + result.stderr
 
 
 def test_snapshot_failure_after_a_commit_keeps_the_report(workspace, model, run_main, caplog, monkeypatch):

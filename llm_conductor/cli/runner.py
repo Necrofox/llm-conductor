@@ -74,6 +74,15 @@ from llm_conductor.core.review import (
     cache_population,
     operation_for_stage,
 )
+from llm_conductor.core.shutdown import (
+    begin_finalization,
+    current_signal_name,
+    is_forced_stop,
+    is_shutdown_requested,
+    publish_observed_stop,
+    raise_if_stop_requested,
+    set_stop_observer,
+)
 from llm_conductor.exceptions import (
     ConfigValidationError,
     FileOperationError,
@@ -241,6 +250,18 @@ class FilePipeline:
         self._config.logger.info(f"Final output (partial) saved to {final_path}")
         return FileOutcome(entry, FileStatus.ABORTED, operation_type)
 
+    def _stop_before_stage(self, entry: TargetEntry, stage_label: str) -> None:
+        """Do not enter another stage after a stop has been requested.
+
+        A stage that already finished is not described as force-stopped.
+        """
+        if not is_shutdown_requested():
+            return
+        self._config.logger.warning(
+            f"Stop accepted; not starting {stage_label} for {entry.relative_path}."
+        )
+        raise_if_stop_requested()
+
     def _process(self, entry: TargetEntry, options: RunOptions,
                  glossary: Dict[str, str],
                  runtime_configs: Dict[str, dict],
@@ -260,6 +281,7 @@ class FilePipeline:
 
         data = source
         if options.translates:
+            self._stop_before_stage(entry, 'translation')
             data = self._run_stage(
                 entry, STAGE_TRANSLATED, data, source, translate_key,
                 OPERATION_TRANSLATION, glossary, runtime_configs, context_rules)
@@ -269,6 +291,7 @@ class FilePipeline:
                 return self._abort(entry, data, OPERATION_TRANSLATION)
 
         if options.verifies:
+            self._stop_before_stage(entry, 'verification')
             if not options.translates:
                 overlay = None
                 if self._continue_stage and self._progress is not None:
@@ -334,7 +357,6 @@ class FilePipeline:
             return FileOutcome(entry, FileStatus.CRASHED)
 
 
-
 class TargetRunner:
     """
     Executes the run command for a resolved target.
@@ -392,6 +414,11 @@ class TargetRunner:
         self._sampling_omission_logged: set[Tuple[str, str]] = set()
         self._progress_kept = False
         self._partial_file_outcomes: List[FileOutcome] = []
+        self._caches_loaded = False
+        self._finalization_started = False
+        self._forced_interruption = False
+        self._report_ready = False
+        self._outcomes: List[FileOutcome] = []
 
     def _write_preview(self) -> bool:
         """Write the preview JSONL when one was requested."""
@@ -538,17 +565,47 @@ class TargetRunner:
                 )
                 if probe_identity in checked:
                     continue
+                if is_shutdown_requested():
+                    raise_if_stop_requested()
                 config.logger.info(f"Checking {operation_type} API availability "
                                    f"({os.path.basename(self._profile_path_for(entry))})...")
-                if not check_api_availability(api.url, api.model, api.api_type, config,
+                available = check_api_availability(api.url, api.model, api.api_type, config,
                                               api_key=api.api_key, timeout=config.preflight.timeout,
                                               max_tokens_param=api.max_tokens_param,
-                                              omit_parameters=omitted):
+                                              omit_parameters=omitted)
+                raise_if_stop_requested()
+                if not available:
                     config.logger.error(f"{operation_type.capitalize()} API is not available. "
                                         f"Check the profile and the API server.")
                     return False
                 checked.add(probe_identity)
+                if is_shutdown_requested():
+                    raise_if_stop_requested()
         return True
+
+    def _save_caches(self) -> None:
+        """Write loaded reply caches once leaf locks have unwound.
+
+        Skipped until both caches have been loaded, so an early stop cannot
+        replace an existing cache file with an empty snapshot.
+        """
+        if not self._caches_loaded:
+            return
+        try:
+            operations = (
+                (OPERATION_TRANSLATION, OPERATION_VERIFICATION)
+                if is_shutdown_requested() else self._union_operations()
+            )
+            saved = [self._config.cache_manager.save(operation) for operation in operations]
+            if all(saved):
+                self._config.logger.info("Cache saved.")
+            else:
+                self._config.logger.warning(
+                    "Some caches could not be saved; accepted progress was kept. "
+                    "The next --continue will retry cache population."
+                )
+        except Exception as exc:  # noqa: BLE001 - stop must still exit 130
+            self._config.logger.warning(f"Failed to save caches during finalization: {exc}")
 
     def _write_run_artifacts(self) -> None:
         """Write run_report.json and usage.json under the result root."""
@@ -615,7 +672,6 @@ class TargetRunner:
             config.print_glossary_cache_stats()
         config.print_token_metrics()
         config.print_leaf_outcome_banner()
-        self._write_run_artifacts()
 
         threshold = config.resilience.max_failure_ratio
         for operation_type, ratio in config.failure_ratio_violations():
@@ -648,6 +704,11 @@ class TargetRunner:
                               outcomes: List[FileOutcome]) -> List[FileOutcome]:
         """Walk entries until the circuit breaker stops the rest."""
         for index, entry in enumerate(entries, 1):
+            if is_shutdown_requested():
+                self._config.logger.warning(
+                    f"Stop accepted; not starting {entry.relative_path}."
+                )
+                raise_if_stop_requested()
             options = self._options_for(entry)
             glossary = self._glossary_for(entry)
             context = self._context_for(entry)
@@ -797,9 +858,10 @@ class TargetRunner:
             status.record(EXIT_API_UNAVAILABLE, "an API endpoint is not available")
             return
 
-        # Both caches are loaded even for one stage: a signal saves both.
+        # Both caches are loaded even for one stage: a stop saves both.
         self._config.cache_manager.load(OPERATION_TRANSLATION)
         self._config.cache_manager.load(OPERATION_VERIFICATION)
+        self._caches_loaded = True
 
         progress = ProgressStore.open(
             self._layout.root, config.file_ops, config.logger,
@@ -816,7 +878,9 @@ class TargetRunner:
                     self._warm_accepted_cache(population, leaves)
             try:
                 outcomes = self._process_files(status, heartbeat, progress)
+                raise_if_stop_requested()
                 progress.maybe_vacuum()
+                raise_if_stop_requested()
             except ProgressError as exc:
                 progress_error = exc
                 outcomes = list(self._partial_file_outcomes)
@@ -825,16 +889,8 @@ class TargetRunner:
             progress.close()
 
         if progress_error is None or self._progress_kept:
-            saved = [self._config.cache_manager.save(operation_type)
-                     for operation_type in self._union_operations()]
-            if all(saved):
-                self._config.logger.info("Cache saved.")
-            else:
-                self._config.logger.warning(
-                    "Some caches could not be saved; accepted progress was kept. "
-                    "The next --continue will retry cache population."
-                )
-            self._report(outcomes, status)
+            self._report_ready = True
+            self._outcomes = outcomes
 
         if progress_error is not None:
             raise progress_error
@@ -884,6 +940,32 @@ class TargetRunner:
                     self._config.file_ops, self._config.logger),
         ).run()
 
+    def _finalize_run(self, status: ExitStatus) -> None:
+        """Write terminal artifacts at most once while target locks are held.
+
+        Args:
+            status: Accumulator for diagnostic and preview failures.
+        """
+        if self._finalization_started:
+            return
+        self._finalization_started = True
+        begin_finalization()
+        if self._forced_interruption or is_forced_stop():
+            return
+        try:
+            publish_observed_stop()
+            if self._report_ready or is_shutdown_requested():
+                self._save_caches()
+                if self._report_ready and not is_shutdown_requested():
+                    self._report(self._outcomes, status)
+                self._write_run_artifacts()
+            if not self._write_preview():
+                status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
+        except Exception as exc:
+            if not is_shutdown_requested():
+                raise
+            self._config.logger.warning(f"Could not finish interrupted run artifacts: {exc}")
+
     def run(self) -> int:
         """
         Run the pipeline over every file of the target.
@@ -911,11 +993,18 @@ class TargetRunner:
             glossary=first_glossary,
         )
         terminal_status = HEARTBEAT_STATUS_COMPLETED
+        set_stop_observer(heartbeat.note_stop)
         try:
             try:
                 with ExitStack() as locks:
                     self._acquire_locks(locks)
-                    self._execute(status, heartbeat)
+                    try:
+                        self._execute(status, heartbeat)
+                    except RunInterrupted as exc:
+                        self._forced_interruption = exc.forced
+                        raise
+                    finally:
+                        self._finalize_run(status)
             except LockUnavailableError as e:
                 self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
                 status.record(EXIT_TARGET_LOCKED, str(e))
@@ -931,26 +1020,31 @@ class TargetRunner:
                     self._config.logger.error(f"{e}. Nothing was processed.")
                 status.record(EXIT_USAGE_ERROR, str(e))
 
-            if not self._write_preview():
-                status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
         except RunInterrupted:
             terminal_status = HEARTBEAT_STATUS_INTERRUPTED
             status.record(EXIT_INTERRUPTED, "run interrupted")
-            try:
-                self._write_preview()
-            except Exception as exc:  # noqa: BLE001 - preserve the interruption
-                self._config.logger.warning(f"Could not save interrupted preview: {exc}")
             raise
         except Exception:
             status.record(EXIT_INTERNAL_ERROR, "unexpected run failure")
             raise
         finally:
-            if heartbeat.started and not heartbeat.finalized:
-                heartbeat.set_problems(status.records)
-                heartbeat.finalize(
-                    terminal_status,
-                    EXIT_INTERRUPTED if terminal_status == HEARTBEAT_STATUS_INTERRUPTED else status.code,
-                )
+            try:
+                if is_shutdown_requested():
+                    terminal_status = HEARTBEAT_STATUS_INTERRUPTED
+                    status.record(EXIT_INTERRUPTED, "run interrupted")
+                    if not is_forced_stop():
+                        publish_observed_stop()
+                if heartbeat.started and not heartbeat.finalized:
+                    heartbeat.set_problems(status.records)
+                    heartbeat.finalize(
+                        terminal_status,
+                        EXIT_INTERRUPTED if terminal_status == HEARTBEAT_STATUS_INTERRUPTED else status.code,
+                        stop_signal=lambda: current_signal_name() if is_shutdown_requested() else None,
+                    )
+                if is_shutdown_requested():
+                    status.record(EXIT_INTERRUPTED, "run interrupted")
+            finally:
+                set_stop_observer(None)
         code = status.code
         log = self._config.logger.info if code == EXIT_SUCCESS else self._config.logger.error
         log(f"Run finished with exit code {code}")

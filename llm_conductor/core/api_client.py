@@ -4,7 +4,17 @@ import math
 import threading
 import time
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Dict, NamedTuple, Optional, Sequence, Tuple
+from queue import Queue
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 import requests
 
@@ -14,6 +24,7 @@ from llm_conductor.constants import (
     DEFAULT_API_REQUEST_TIMEOUT,
     DEFAULT_MAX_TOKENS_PARAM,
     DEFAULT_OPENAI_PREFLIGHT_MAX_TOKENS,
+    FAILURE_KIND_INTERRUPTED,
     FAILURE_KIND_NETWORK,
     FAILURE_KIND_PARSE,
     FAILURE_KIND_REFUSAL,
@@ -21,16 +32,30 @@ from llm_conductor.constants import (
     FINISH_REASON_LENGTH,
     HTTP_ERROR_BODY_PREVIEW_LENGTH,
     HTTP_TOO_MANY_REQUESTS,
+    HTTP_WAIT_POLL_SEC,
     MAX_RETRY_AFTER_SECONDS,
     NON_RETRYABLE_HTTP_STATUS_CODES,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    STOP_WAIT_CHECKPOINT,
+    STOP_WAIT_CURRENT_RESPONSE,
+    STOP_WAIT_REPEATED,
     USAGE_OUTCOME_FAILED,
     USAGE_OUTCOME_SUCCESS,
 )
 from llm_conductor.core.cache import omitted_sampling_names
 from llm_conductor.core.sampling import build_openai_sampling_payload
-from llm_conductor.exceptions import APIRequestError
+from llm_conductor.core.shutdown import (
+    is_shutdown_requested,
+    new_http_attempt,
+    raise_if_stop_requested,
+)
+from llm_conductor.exceptions import (
+    APIRequestError,
+    HttpWaitInterrupted,
+    RunInterrupted,
+)
+from llm_conductor.interfaces import HttpAttemptControlProtocol
 
 if TYPE_CHECKING:
     from llm_conductor.interfaces import ProcessorConfigProtocol
@@ -142,6 +167,7 @@ class APIClient(ABC):
         Returns:
             The provider's error message, or None if the shape is unrecognized.
         """
+
 
 class OllamaAPIClient(APIClient):
     """Client for the Ollama API."""
@@ -256,6 +282,7 @@ class OllamaAPIClient(APIClient):
             "stream": False,
             "options": {} if 'num_predict' in omit_parameters else {"num_predict": 1},
         }
+
 
 class OpenAIAPIClient(APIClient):
     """Client for OpenAI-compatible APIs (OpenAI, DeepSeek, OpenRouter, LM Studio, vLLM)."""
@@ -411,6 +438,7 @@ def create_api_client(api_type: str) -> APIClient:
 
         return _api_clients_cache[api_type]
 
+
 def describe_http_error(
     response: requests.Response,
     api_client: Optional[APIClient] = None,
@@ -451,6 +479,7 @@ def describe_http_error(
     label = "unrecognized error format" if is_json else "non-JSON response"
     return f"{body_preview} ({label})"
 
+
 def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
     """
     Parse a Retry-After header as seconds.
@@ -469,6 +498,140 @@ def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
     if not math.isfinite(seconds):
         return None
     return min(max(0.0, seconds), float(MAX_RETRY_AFTER_SECONDS))
+
+
+def _refuse_new_attempt() -> None:
+    """Do not start another HTTP attempt after a stop has been requested."""
+    if is_shutdown_requested():
+        raise_if_stop_requested()
+
+
+def _wait_backoff(seconds: float) -> None:
+    """
+    Wait out one retry delay unless a stop is already requested.
+
+    A monotonic deadline preserves the requested delay despite scheduling
+    overhead. Stop polling does not change the network timeout.
+
+    Args:
+        seconds: Delay in seconds. Zero or less returns immediately.
+    """
+    deadline = time.monotonic() + max(0.0, seconds)
+    while True:
+        _refuse_new_attempt()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(HTTP_WAIT_POLL_SEC, remaining))
+
+
+class _HttpWait:
+    """One daemon transport and its interruptible main-thread wait."""
+
+    def __init__(
+        self, control: HttpAttemptControlProtocol, url: str, json_data: dict,
+        headers: Optional[Dict[str, str]], timeout: Optional[int],
+    ) -> None:
+        self._control = control
+        self._url = url
+        self._json_data = json_data
+        self._headers = headers
+        self._timeout = timeout
+        self._results: Queue[Union[requests.Response, BaseException]] = Queue()
+        self._done = threading.Event()
+
+    def _worker(self) -> None:
+        try:
+            if self._control.try_start():
+                self._results.put(requests.post(
+                    self._url, json=self._json_data,
+                    headers=self._headers, timeout=self._timeout,
+                ))
+        except (Exception, RunInterrupted, KeyboardInterrupt, SystemExit) as exc:  # noqa: BLE001 - forward to waiter
+            # Transfer explicit control exceptions as well as transport errors.
+            self._results.put(exc)
+        finally:
+            self._done.set()
+
+    def _check_stop(self) -> None:
+        snapshot = self._control.snapshot()
+        if snapshot.abandon or (snapshot.stop_requested and not snapshot.started):
+            wait = STOP_WAIT_REPEATED if snapshot.abandon else STOP_WAIT_CHECKPOINT
+            self._control.publish_stop(wait)
+            raise HttpWaitInterrupted(
+                snapshot.signal_name, forced=snapshot.forced,
+                attempt_started=snapshot.started,
+            )
+        if snapshot.stop_requested:
+            self._control.publish_stop(STOP_WAIT_CURRENT_RESPONSE)
+
+    def run(self) -> requests.Response:
+        """Wait for a result or unwind with a stable admission receipt.
+
+        Returns:
+            The completed HTTP response.
+
+        Raises:
+            HttpWaitInterrupted: The attempt was refused or its wait abandoned.
+            requests.RequestException: A transport error from the worker.
+            RuntimeError: The worker terminated without a result.
+        """
+        worker = threading.Thread(target=self._worker, name='llmc-http', daemon=True)
+        try:
+            self._check_stop()
+            worker.start()
+            while not self._done.wait(HTTP_WAIT_POLL_SEC):
+                self._check_stop()
+            self._check_stop()
+            if self._results.empty():
+                raise RuntimeError('HTTP worker terminated without a result')
+            result = self._results.get_nowait()
+            if isinstance(result, BaseException):
+                raise result
+            return result
+        except RunInterrupted as exc:
+            snapshot = self._control.snapshot()
+            raise HttpWaitInterrupted(
+                exc.signal_name, forced=exc.forced or snapshot.forced,
+                attempt_started=snapshot.started,
+            ) from None
+        finally:
+            self._control.finish_wait()
+
+
+def post_json(
+    url: str,
+    json_data: dict,
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: Optional[int] = None,
+) -> requests.Response:
+    """
+    POST JSON and wait on the main thread until the attempt finishes.
+
+    The socket call runs on a daemon worker so a repeated stop can abandon
+    the wait without waiting for ``timeout``. The worker keeps the configured
+    timeout. Admission runs on the worker, serialized with signal handling.
+    Abandoning the wait does not cancel provider-side work and is not a
+    claim about billing. A response that is still unread when the wait is
+    abandoned is not returned.
+
+    Args:
+        url: Request URL.
+        json_data: JSON body.
+        headers: HTTP headers.
+        timeout: Socket timeout in seconds, the same value ``requests`` would use.
+
+    Returns:
+        The completed response.
+
+    Raises:
+        RunInterrupted: A stop was already requested, or a repeated stop
+            abandoned the wait.
+        requests.RequestException: The worker's transport error.
+    """
+    return _HttpWait(new_http_attempt(), url, json_data, headers, timeout).run()
+
 
 def make_request_with_retry(
     url: str,
@@ -535,7 +698,9 @@ def make_request_with_retry(
     last_exception: Optional[requests.RequestException] = None
     last_detail: Optional[str] = None
 
-    def _record_failed_attempt(attempt_index: int) -> None:
+    def _record_failed_attempt(
+        attempt_index: int, failure_kind: str = FAILURE_KIND_NETWORK,
+    ) -> None:
         if usage_stage is None:
             return
         config.usage_ledger.record_attempt(
@@ -544,7 +709,7 @@ def make_request_with_retry(
             stage=usage_stage,
             attempt=attempt_index,
             outcome=USAGE_OUTCOME_FAILED,
-            failure_kind=FAILURE_KIND_NETWORK,
+            failure_kind=failure_kind,
             usage_unknown=True,
         )
 
@@ -556,14 +721,20 @@ def make_request_with_retry(
         )
 
     for attempt in range(max_retries):
+        _refuse_new_attempt()
         try:
-            response = requests.post(url, json=json_data, headers=headers, timeout=timeout)
+            response = post_json(url, json_data, headers=headers, timeout=timeout)
             response.raise_for_status()
 
             if config.is_debug_mode:
                 config.logger.debug(f"Request successful on attempt {attempt + 1}")
 
             return response, attempt + 1
+
+        except HttpWaitInterrupted as exc:
+            if exc.attempt_started:
+                _record_failed_attempt(attempt + 1, FAILURE_KIND_INTERRUPTED)
+            raise
 
         except requests.exceptions.InvalidHeader:
             # Permanent, and the exception text embeds the offending header
@@ -609,12 +780,14 @@ def make_request_with_retry(
                 config.logger.debug(
                     f"Request failed: {last_detail or e}. Retry {attempt + 1}/{max_retries} in {wait_time}s"
                 )
-            time.sleep(wait_time)
+            _wait_backoff(wait_time)
 
+    _refuse_new_attempt()
     raise APIRequestError(
         f"Failed after {attempt + 1} attempt(s): {last_detail or last_exception}",
         original_exception=last_exception
     )
+
 
 def build_model_payload(value: str, runtime_config: dict, glossary_string: str = "") -> dict:
     """Build the provider payload used by preview and HTTP submission.
@@ -672,8 +845,10 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
     or declined (message.refusal) degrades the same way, even though the
     HTTP call succeeded - the content is still unusable.
 
-    - This function is a pure API client with no side effects beyond
-      config.metrics.
+    - A stop raises ``RunInterrupted`` and may publish that wait on the
+      heartbeat. A request or parsing failure is logged and degrades to the
+      original value; it is not raised. Metrics are updated for a call that
+      returns.
     - Tag masking/unmasking is the caller's responsibility.
     - The outcome's success flag reflects only the transport and parsing
       layer; it does not run the content sanity checks of
@@ -889,6 +1064,7 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
         result_value, failure_kind is None, failure_kind, usage_attempt_id,
     )
 
+
 def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict, glossary_string: str = "",
                  mode: Optional[str] = None) -> CallOutcome:
     """
@@ -915,6 +1091,7 @@ def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config:
         glossary_string=glossary_string,
         mode=mode
     )
+
 
 def verify_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict, glossary_string: str = "",
               mode: Optional[str] = None) -> CallOutcome:

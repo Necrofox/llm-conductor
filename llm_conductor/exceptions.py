@@ -92,8 +92,24 @@ class RunInterrupted(BaseException):
         """
         Args:
             signal_name: Name of the received signal, e.g. 'SIGINT'.
-            forced: True for a repeated signal that skipped saving the caches.
+            forced: True when the signal arrived during finalization and
+                another save must not be started.
         """
         super().__init__(f"{signal_name} received" + (" again, forced" if forced else ""))
         self.signal_name = signal_name
         self.forced = forced
+
+
+class HttpWaitInterrupted(RunInterrupted):
+    """An HTTP wait ended with a stable admission receipt."""
+
+    def __init__(self, signal_name: str, *, forced: bool, attempt_started: bool):
+        """Initialize an interruption of one HTTP attempt.
+
+        Args:
+            signal_name: Signal responsible for the interruption.
+            forced: Whether finalization must skip further saves.
+            attempt_started: Whether the worker passed admission before stop.
+        """
+        super().__init__(signal_name, forced=forced)
+        self.attempt_started = attempt_started

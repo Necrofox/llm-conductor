@@ -60,6 +60,8 @@ from llm_conductor.constants import (
     GLOSSARY_FILENAME,
     LEGACY_LIST_EXTENSION,
     MANIFEST_EXTENSION,
+    OPERATION_TRANSLATION,
+    OPERATION_VERIFICATION,
     RUN_STAGE_ALL,
     TARGET_CACHE_DIR_NAME,
     VALID_LOG_LEVELS,
@@ -661,7 +663,12 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
     if locations.llm_path not in profiles:
         profiles[locations.llm_path] = profiles[llm_paths[0]]
 
-    _shutdown_manager.register_config(config)
+    def save_caches() -> None:
+        config.cache_manager.save(OPERATION_TRANSLATION)
+        config.cache_manager.save(OPERATION_VERIFICATION)
+
+    _shutdown_manager.clear()
+    _shutdown_manager.register_services(config.logger, save_caches)
     _install_interrupt_signals(signal_handler)
     atexit.register(cleanup_on_exit)
 
@@ -674,7 +681,8 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
         config.logger.error(f"{e}. Nothing was processed.")
         code = EXIT_USAGE_ERROR
     except RunInterrupted:
-        # ShutdownManager has already logged the signal and saved the caches.
+        # The pipeline already flushed accepted progress and saved caches
+        # unless the stop was forced during finalization.
         config.logger.warning(f"Run interrupted; exiting with code {EXIT_INTERRUPTED}")
         code = EXIT_INTERRUPTED
     except Exception as e:  # noqa: BLE001 - last resort: log the traceback, exit with EXIT_INTERNAL_ERROR
@@ -684,7 +692,7 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
         config.logger.error("=" * 70)
         code = EXIT_INTERNAL_ERROR
     finally:
-        _shutdown_manager.register_config(None)
+        _shutdown_manager.register_services(None, None)
         # A non-zero exit can reflect a problem logged below ERROR (e.g. the
         # WARNING of an interrupted run) - the log of such a run is kept too.
         config.close_log_files(always_keep=code != EXIT_SUCCESS)

@@ -41,6 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The first Ctrl+C or SIGTERM during `run` finishes the current HTTP
+  response (or its existing timeout) and starts no further attempts,
+  retries, stages, or files. A retry delay already in progress ends on
+  the next stop poll. A repeated signal abandons that wait. A
+  first signal during normal finalization lets writes finish with exit
+  `130`; a repeated signal skips remaining saves. Abandoned HTTP attempts
+  remain in usage reports with unknown token usage. Failed preflight and
+  stop during terminal writes also preserve exit `130`. Stdout and
+  `progress_state.json` show the accepted stop and whether the process is
+  waiting for the response, a repeated stop, or the next checkpoint. The
+  log names the file and how many leaves had finished. The signal handler
+  does not write the cache or the progress database (#39).
 - Replace pilot JSON resume indexes with utility-managed
   `{result}/progress.sqlite`. Persist changed leaves in short transactions
   instead of repeatedly rewriting the accumulated index and stage tree.

@@ -36,7 +36,7 @@ Each invocation takes one subcommand; combining subcommands is a usage error
 
 ```text
 llm-conductor run --target strings.json --no-cache
-# Stop gracefully with Ctrl+C after some answers have been accepted.
+# Stop with Ctrl+C. The current response may finish; a second Ctrl+C interrupts the wait.
 llm-conductor export --target strings.json --package review.json
 # Edit only the answer fields in review.json; keep the other fields intact.
 llm-conductor import --target strings.json --package review.json
@@ -356,7 +356,7 @@ uses this priority order.
 | `5` | Request or file failure ratio above `[resilience].max_failure_ratio`, or any degraded leaf when `[resilience].fail_on_any_error` is true |
 | `6` | Consecutive-failure circuit breaker tripped |
 | `7` | Target, cache dir, or result root locked by another command |
-| `130` | Interrupted (SIGINT/SIGTERM); caches saved, results incomplete |
+| `130` | Interrupted (SIGINT/SIGTERM). The current response may finish; accepted progress is kept. A repeated signal during finalization skips remaining saves |
 
 Unreadable or invalid input JSON, root `null`, draft faults, and verify-only
 missing/`null`/structure-mismatched `translated/` fail shared preflight with
@@ -389,9 +389,22 @@ done. `updated_at` and `elapsed_sec` also move on
 `[heartbeat].interval_sec` while a request or retry is waiting
 (`activity` is `waiting_api`) and do not mean another leaf finished.
 `last_progress_at` stays `null` until the first completed leaf.
-`schema_version` is still 1. `status` ends as `completed` (including a
-failed run, with `exit_code`) or `interrupted`, and the file is not
-rewritten after that.
+`schema_version` is still 1. After a stop is accepted, `stop` is
+`{accepted: true, signal, wait}` with `wait` of `current_response`,
+`repeated_stop`, or `checkpoint`. Until then `stop` is `null`.
+`waiting_api` by itself is not a stop. `status` ends as `completed`
+(including a failed run, with `exit_code`) or `interrupted`. Finalization
+rechecks stop after terminal IO, correcting the snapshot if necessary;
+the file stops changing once finalization finishes. It keeps `stop`.
+`progress.leaves_done` counts string leaves that returned a value. The log
+line `Stopped file ... after 1 leaf` or `after N leaves` uses that same
+count. An interrupted run also writes `usage.json` and `run_report.json`
+including an admitted attempt whose HTTP wait was abandoned: it is
+`failed` with `failure_kind: interrupted` and unknown token usage. A
+request refused before admission is not an attempt. The first Ctrl+C
+during normal final writes lets them finish with exit `130`; another
+signal skips remaining saves and can leave reports or the terminal snapshot
+incomplete. See [shutdown behavior](pipeline.md#resilience).
 
 On Windows, readers should retry transient sharing violations when opening
 the snapshot during atomic replacement. Use bounded retries and report a

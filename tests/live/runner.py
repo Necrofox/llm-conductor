@@ -121,11 +121,7 @@ def run_scenario(module, name: str, workdir: Path, *args: str) -> LiveRun:
 
 
 def _reset_process_state() -> None:
-    manager = shutdown._shutdown_manager
-    with manager._lock:
-        manager._shutdown_requested = False
-        manager._shutdown_in_progress = False
-        manager._config_instance = None
+    shutdown._shutdown_manager.clear()
     logger = logging.getLogger('conductor')
     for handler in list(logger.handlers):
         handler.close()

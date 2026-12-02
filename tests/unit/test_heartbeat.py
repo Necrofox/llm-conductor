@@ -25,6 +25,7 @@ from llm_conductor.constants import (
     HEARTBEAT_STATUS_RUNNING,
     OPERATION_TRANSLATION,
     PROGRESS_STATE_FILENAME,
+    STOP_WAIT_CURRENT_RESPONSE,
 )
 from llm_conductor.core import io as io_module
 from llm_conductor.core.io import FileOperations
@@ -103,7 +104,36 @@ def test_start_writes_running_snapshot_with_null_exit_code(tmp_path):
     assert snap["progress"]["files_total"] == 1
     assert snap["progress"]["file_index"] == 0
     assert snap["progress"]["percent"] == 0.0
+    assert snap["stop"] is None
     assert Path(writer.path).name == PROGRESS_STATE_FILENAME
+
+
+def test_note_stop_flushes_immediately_and_survives_finalize(tmp_path):
+    writer = _writer(tmp_path)
+    writer.start()
+    writer.on_file_start(TargetEntry(str(tmp_path / "sample.json"), "sample.json"), 1)
+    writer.begin_stage(OPERATION_TRANSLATION, leaves_total=4)
+    writer.note_leaf()
+    writer.note_stop("SIGINT", STOP_WAIT_CURRENT_RESPONSE)
+
+    snap = _read(writer)
+    assert snap["schema_version"] == HEARTBEAT_SCHEMA_VERSION
+    assert snap["status"] == HEARTBEAT_STATUS_RUNNING
+    assert snap["stop"] == {
+        "accepted": True,
+        "signal": "SIGINT",
+        "wait": STOP_WAIT_CURRENT_RESPONSE,
+    }
+    assert snap["activity"] == "processing"
+    progress = writer.leaf_progress()
+    assert progress == ("sample.json", OPERATION_TRANSLATION, 1)
+
+    writer.finalize(HEARTBEAT_STATUS_INTERRUPTED, EXIT_INTERRUPTED)
+    final = _read(writer)
+    assert final["status"] == "interrupted"
+    assert final["exit_code"] == EXIT_INTERRUPTED
+    assert final["stop"]["wait"] == STOP_WAIT_CURRENT_RESPONSE
+    assert final["progress"]["leaves_done"] == 1
 
 
 def test_heartbeat_uses_atomic_write_without_file_or_directory_sync(tmp_path, monkeypatch):

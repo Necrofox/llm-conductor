@@ -67,6 +67,8 @@ is a harness error. The copy includes `examples/` for template checks.
 setup/teardown, import, timeout, or runner failure). Fix the harness before
 interpreting mutation coverage. Harness errors fail the command even for an
 equivalent mutant and never count as kills.
+The harness invalidates the changed module's bytecode before each mutation
+and after restoration, so same-size edits cannot reuse a stale mutant.
 
 For a persistence comparison, give the offline benchmark a checkout of the
 JSON resume implementation (for example, commit `591f204`):

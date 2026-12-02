@@ -44,7 +44,12 @@ from llm_conductor.core.resume import (
     stage_mode,
     stage_resume_identity_for_config,
 )
-from llm_conductor.core.shutdown import is_shutdown_requested
+from llm_conductor.core.shutdown import (
+    begin_finalization,
+    is_shutdown_requested,
+    publish_observed_stop,
+    raise_if_stop_requested,
+)
 from llm_conductor.exceptions import FileOperationError, RunInterrupted
 from llm_conductor.l10n.context import (
     KeyPath,
@@ -189,7 +194,7 @@ class RecursiveProcessor:
             leaf_path, cache_key, accepted, origin=origin, input_text=source_text,
             fingerprints=fingerprints,
         )
-    
+
     def build_dedup_index(self, data: Any):
         """
         Count the unique string values of a tree and log the number.
@@ -231,596 +236,7 @@ class RecursiveProcessor:
             self.config.logger.info(
                 f"Deduplication: {unique_count} unique values found (indexed during processing)"
             )
-    
-    def traverse(
-        self,
-        data: Any,
-        current_path: KeyPath,
-        process_func: Callable,
-        glossary: dict,
-        runtime_config: dict,
-        mode: str,
-        original_data: Optional[Any] = None,
-        is_verification: bool = False,
-        current_depth: int = 0
-    ) -> Any:
-        """
-        Process a subtree recursively, preserving its structure and key order.
 
-        The input is never mutated; a new tree is built. A subtree deeper than
-        max_recursion_depth, or any node reached after a shutdown request, is
-        returned unchanged.
-
-        Args:
-            data: Current node.
-            current_path: Path of the node.
-            process_func: Leaf function (translate_key / verify_key).
-            glossary: Glossary {term: translation}.
-            runtime_config: Flat API parameters.
-            mode: Translation mode.
-            original_data: Matching node of the English source (verification only).
-            is_verification: True on the verification stage.
-            current_depth: Depth of the node.
-
-        Returns:
-            Processed copy of the node, of the same type.
-        """
-        operation_type = OPERATION_VERIFICATION if is_verification else OPERATION_TRANSLATION
-        if self.config.circuit_breaker.is_tripped(operation_type):
-            # The trip itself was already logged once, from _process_leaf();
-            # every subsequent node is returned unchanged, same as shutdown.
-            return data
-
-        if current_depth > self.max_recursion_depth:
-            self.config.logger.error(
-                f"Maximum recursion depth ({self.max_recursion_depth}) exceeded at {current_path}. "
-                f"Returning original data."
-            )
-            with self._stats_lock:
-                self.stats['max_depth_reached'] = max(
-                    self.stats['max_depth_reached'],
-                    current_depth
-                )
-            return data
-        
-        with self._stats_lock:
-            self.stats['total_nodes'] += 1
-            self.stats['max_depth_reached'] = max(self.stats['max_depth_reached'], current_depth)
-        
-        if is_shutdown_requested():
-            self.config.logger.info(f"Shutdown requested at {current_path}, stopping traversal")
-            return data
-        
-        if isinstance(data, dict):
-            with self._stats_lock:
-                self.stats['dict_nodes'] += 1
-            return self._traverse_dict(
-                data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification,
-                current_depth
-            )
-        
-        elif isinstance(data, list):
-            with self._stats_lock:
-                self.stats['list_nodes'] += 1
-            return self._traverse_list(
-                data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification,
-                current_depth
-            )
-        
-        elif isinstance(data, str):
-            with self._stats_lock:
-                self.stats['leaf_nodes'] += 1
-            return self._process_leaf(
-                data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification
-            )
-        
-        else:
-            # Immutable primitives (int, float, bool, None)
-            return data
-    
-    def _traverse_dict(
-        self,
-        data: dict,
-        path: KeyPath,
-        process_func: Callable,
-        glossary: dict,
-        runtime_config: dict,
-        mode: str,
-        original_data: Optional[Any],
-        is_verification: bool,
-        depth: int
-    ) -> dict:
-        """
-        Walk a dict, preserving key order.
-
-        Returns:
-            A new dict with processed values.
-        """
-        result = {}
-
-        for key, value in data.items():
-            child_path = path.append(key)
-            original_value = original_child(
-                original_data, key, is_verification=is_verification,
-            )
-            
-            result[key] = self.traverse(
-                data=value,
-                current_path=child_path,
-                process_func=process_func,
-                glossary=glossary,
-                runtime_config=runtime_config,
-                mode=mode,
-                original_data=original_value,
-                is_verification=is_verification,
-                current_depth=depth + 1
-            )
-        
-        return result
-    
-    def _traverse_list(
-        self,
-        data: list,
-        path: KeyPath,
-        process_func: Callable,
-        glossary: dict,
-        runtime_config: dict,
-        mode: str,
-        original_data: Optional[Any],
-        is_verification: bool,
-        depth: int
-    ) -> list:
-        """
-        Walk a list, preserving element order.
-
-        Returns:
-            A new list with processed elements.
-        """
-        result = []
-
-        for idx, value in enumerate(data):
-            child_path = path.append(idx)
-            original_value = original_child(
-                original_data, idx, is_verification=is_verification,
-            )
-            
-            result.append(
-                self.traverse(
-                    data=value,
-                    current_path=child_path,
-                    process_func=process_func,
-                    glossary=glossary,
-                    runtime_config=runtime_config,
-                    mode=mode,
-                    original_data=original_value,
-                    is_verification=is_verification,
-                    current_depth=depth + 1
-                )
-            )
-        
-        return result
-    
-    def _process_leaf(
-        self,
-        value: str,
-        path: KeyPath,
-        process_func: Callable,
-        glossary: dict,
-        runtime_config: dict,
-        mode: str,
-        original_data: Optional[Any],
-        is_verification: bool
-    ) -> str:
-        """
-        Process one string leaf: cache, dedup, tag masking, the model call
-        and the model-reply sanity checks of llm_conductor/l10n/validation.py.
-
-        Always returns a str: the CallOutcome of translate_key/verify_key is
-        a transport format and never reaches the tree or the cache. A failed
-        call, a reply the validator rejects, and an unexpected exception
-        from process_func all feed config.circuit_breaker and are never
-        cached; only an accepted reply updates the cache, the dedup index
-        and resets the breaker's streak.
-
-        Order matters: the glossary, the linguistic hints and the cache key
-        are computed from the original, unmasked text; the model receives the
-        masked text; the cache stores the unmasked reply. On verification,
-        original_data is also masked into the {ORIGINAL_TEXT} reference
-        block before the cache key is built, so the key already reflects it.
-
-        Args:
-            value: Leaf text.
-            path: Path of the leaf.
-            process_func: translate_key or verify_key.
-            glossary: Glossary {term: translation}.
-            runtime_config: Flat API parameters.
-            mode: Translation mode.
-            original_data: English source of the leaf (verification only).
-            is_verification: True on the verification stage.
-
-        Returns:
-            The processed text, or the original value on any failure or
-            rejection.
-        """
-        try:
-            result = self._process_leaf_body(
-                value, path, process_func, glossary, runtime_config,
-                mode, original_data, is_verification,
-            )
-            if self._resume is not None:
-                self._resume.discard_prior(path.report_key())
-            return result
-        finally:
-            if self._heartbeat is not None:
-                self._heartbeat.note_leaf()
-
-    def _process_leaf_body(
-        self,
-        value: str,
-        path: KeyPath,
-        process_func: Callable,
-        glossary: dict,
-        runtime_config: dict,
-        mode: str,
-        original_data: Optional[Any],
-        is_verification: bool
-    ) -> str:
-        """Body of ``_process_leaf``; the outer wrapper always notes the leaf."""
-        operation_type = OPERATION_VERIFICATION if is_verification else OPERATION_TRANSLATION
-        leaf_path = path.report_key()
-        path_label = str(path)
-        outcomes = self.config.leaf_outcomes
-        rules = runtime_config.get('processing', self.config.processing)
-
-        # Verify gates from sidecar / prior stage — never from value == original.
-        # source_stale must run before blank/format-only skip: a blank or
-        # placeholder-only draft still hides a changed original (#28).
-        translation = (
-            outcomes.get_translation_record(leaf_path) if is_verification else None
-        )
-        disposition = classify_leaf_gate(
-            value=value,
-            is_verification=is_verification,
-            original_data=original_data,
-            rules=rules,
-            translation_source_hash=(
-                translation.source_hash if translation is not None else None
-            ),
-            translation_recorded=translation is not None,
-            sidecar_merged=outcomes.sidecar_was_merged() if is_verification else False,
-            translation_degraded=(
-                outcomes.is_translation_degraded(leaf_path) if is_verification else False
-            ),
-        )
-        if disposition is LeafDisposition.SOURCE_STALE:
-            restored = original_data if isinstance(original_data, str) else value
-            with self._stats_lock:
-                self.stats['failed_leaves'] += 1
-            outcomes.record(leaf_path, operation_type, make_source_stale(restored))
-            self.config.logger.warning(
-                f"Stale translation for {path_label}: original changed since "
-                f"translate; restoring current original (no editor call)"
-            )
-            return restored
-
-        if disposition is LeafDisposition.CONTENT_SKIP:
-            with self._stats_lock:
-                self.stats['skipped_leaves'] += 1
-            outcomes.record(leaf_path, operation_type, make_skipped(value))
-            return value
-
-        if disposition is LeafDisposition.VERIFY_MISSING:
-            with self._stats_lock:
-                self.stats['skipped_leaves'] += 1
-            outcomes.record(
-                leaf_path,
-                operation_type,
-                make_verify_skipped(
-                    value, reason=LEAF_SKIP_REASON_TRANSLATION_MISSING,
-                ),
-            )
-            if self.config.is_debug_mode:
-                self.config.logger.debug(
-                    f"Skipping verification for {path_label}: translation_missing"
-                )
-            return value
-
-        if disposition is LeafDisposition.VERIFY_DEGRADED:
-            with self._stats_lock:
-                self.stats['skipped_leaves'] += 1
-            outcomes.record(leaf_path, operation_type, make_verify_skipped(value))
-            if self.config.is_debug_mode:
-                self.config.logger.debug(
-                    f"Skipping verification for {path_label}: translation_degraded"
-                )
-            return value
-
-        request = assemble_leaf_request(
-            value=value,
-            path=path,
-            is_verification=is_verification,
-            original_data=original_data,
-            glossary=glossary,
-            runtime_config=runtime_config,
-            mode=mode,
-            rules=rules,
-            context_analyzer=self.context_analyzer,
-            cache_manager=self.cache_manager,
-            config=self.config,
-        )
-        glossary_string = request.glossary_string
-        linguistic_hints = list(request.hints)
-        masked_text = request.masked_text
-        tag_map = request.tag_map
-        request_prompt = request.request_prompt
-        fingerprints = request.fingerprints
-        cache_key = request.cache_key
-        allowed_scripts = request.allowed_scripts
-        prefix, core, suffix = request.prefix, request.core, request.suffix
-        enhanced_config = runtime_config.copy()
-        enhanced_config['prompt'] = request_prompt
-        self._emit_preview(
-            path, operation_type, linguistic_hints, masked_text, enhanced_config,
-            is_verification,
-        )
-        if self.preview_only:
-            return value
-
-        cache_manager = self.cache_manager
-        canonical = self._canonical_imports.get(cache_key) if cache_key is not None else None
-        if self._resume is not None and cache_key is not None:
-            resumed = self._resume.lookup(leaf_path, cache_key)
-            resumed = resolve_resume_value(cache_key, resumed, self._canonical_imports)
-            if resumed is not None:
-                if self.config.is_debug_mode:
-                    self.config.logger.debug(f"Stage resume hit for {path}")
-                with self._stats_lock:
-                    self.stats['processed_leaves'] += 1
-                outcomes.record(leaf_path, operation_type, make_ok(value, resumed))
-                self.config.usage_ledger.record_non_api(
-                    operation_type, USAGE_NON_API_RESUME
-                )
-                if self.cache_enabled and cache_manager is not None:
-                    # The journal already passed the full request-key check.
-                    cache_manager.set(
-                        operation_type, cache_key, resumed,
-                        {'original_key': [value, glossary_string],
-                         'path': str(path), 'fingerprints': fingerprints},
-                        source_value=value,
-                    )
-                    self._maybe_auto_save(operation_type)
-                self._note_resume_accepted(
-                    leaf_path, cache_key, resumed,
-                    origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,
-                    source_text=value, fingerprints=fingerprints,
-                )
-                return resumed
-
-        if self.cache_enabled and cache_manager is not None and cache_key is not None:
-            cached_result = cache_manager.get(operation_type, cache_key)
-
-            if cached_result is not None:
-                if self.config.is_debug_mode:
-                    self.config.logger.debug(f"Cache hit for {path}")
-
-                with self._stats_lock:
-                    self.stats['processed_leaves'] += 1
-
-                # A (bool, str) verification tuple comes back from JSON as a list.
-                if isinstance(cached_result, (tuple, list)):
-                    if len(cached_result) >= 2:
-                        sanitized_result = cached_result[1]
-                    else:
-                        self.config.logger.warning(
-                            f"Malformed tuple in cache for {path}: {cached_result!r}. "
-                            f"Expected (bool, str), got {len(cached_result)} elements."
-                        )
-                        sanitized_result = cached_result[0] if cached_result else value
-                else:
-                    sanitized_result = cached_result
-
-                if not isinstance(sanitized_result, str):
-                    self.config.logger.error(
-                        f"Cache returned non-string value for {path}: "
-                        f"type={type(sanitized_result).__name__}, value={sanitized_result!r}. "
-                        f"Clearing corrupted cache entry and reprocessing."
-                    )
-                    try:
-                        cache_manager.delete(operation_type, cache_key)
-                    except Exception as delete_error:  # noqa: BLE001 - continue with a fresh model call
-                        self.config.logger.debug(f"Failed to delete cache entry: {delete_error}")
-                    # No return: fall through to a fresh model call.
-                else:
-                    outcomes.record(
-                        leaf_path, operation_type, make_ok(value, sanitized_result, cache_hit=True)
-                    )
-                    self.config.usage_ledger.record_non_api(
-                        operation_type, USAGE_NON_API_CACHE_HIT
-                    )
-                    self._note_resume_accepted(
-                        leaf_path, cache_key, sanitized_result, origin=PROGRESS_ORIGIN_CACHE,
-                        source_text=value, fingerprints=fingerprints,
-                    )
-                    return sanitized_result
-            elif self.config.is_debug_mode:
-                # Explains the miss only; the full key has already decided it.
-                cache_manager.diagnose_miss(operation_type, value, fingerprints)
-
-        if self.dedup_enabled and not is_verification and cache_key is not None:
-            translated: Optional[Any] = None
-            with self._dedup_lock:
-                if cache_key in self._dedup_index:
-                    _, translated = self._dedup_index[cache_key]
-
-            if translated is not None:
-                with self._stats_lock:
-                    self.stats['deduplicated_leaves'] += 1
-
-                    if self.stats['deduplicated_leaves'] % self.dedup_log_interval == 0:
-                        self.config.logger.info(
-                            f"Deduplication: {self.stats['deduplicated_leaves']} "
-                            f"duplicate values reused"
-                        )
-
-                outcomes.record(
-                    leaf_path, operation_type, make_ok(value, translated, dedup=True)
-                )
-                self.config.usage_ledger.record_non_api(
-                    operation_type, USAGE_NON_API_DEDUP
-                )
-                self._note_resume_accepted(
-                    leaf_path, cache_key, translated, origin=PROGRESS_ORIGIN_DEDUP,
-                    source_text=value, fingerprints=fingerprints,
-                )
-                return translated
-
-
-        try:
-            if self._heartbeat is not None:
-                self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_WAITING_API)
-            try:
-                outcome = process_func(
-                    masked_text,
-                    self.config,
-                    enhanced_config,
-                    "",  # the glossary is already part of the prompt
-                    mode=mode
-                )
-            finally:
-                if self._heartbeat is not None:
-                    self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_PROCESSING)
-
-            if not outcome.success:
-                if self.config.is_debug_mode:
-                    self.config.logger.warning(f"Model call failed for {path}: {outcome.failure_kind}")
-
-                if self.config.circuit_breaker.record_failure(operation_type):
-                    self._log_circuit_breaker_trip(operation_type)
-
-                with self._stats_lock:
-                    self.stats['failed_leaves'] += 1
-
-                outcomes.record(
-                    leaf_path, operation_type, make_degraded(value, outcome.failure_kind)
-                )
-                return value
-
-            unmask_result = unmask_tags(outcome.text, tag_map, self.config, rules=rules)
-
-            validation = (
-                validate_model_reply(
-                    core, outcome.text, unmask_result.text, tag_map,
-                    unmask_result.missing_markers, unmask_result.orphaned_markers,
-                    glossary, self.config,
-                    allowed_scripts=allowed_scripts, content_rules=rules,
-                )
-                if self.config.validation.enabled
-                else ReplyValidationResult(True, None, None)
-            )
-
-            if validation.warning:
-                self.config.logger.warning(f"{path}: {validation.warning}")
-
-            if not validation.accepted:
-                reason_text = validation.reason or ''
-                if validation.detail:
-                    reason_text = f"{reason_text}[{validation.detail}]"
-                self.config.logger.warning(
-                    f"Rejected model reply for {path}: {reason_text}. "
-                    f"Reply: {self._preview_rejected_reply(outcome.text)}"
-                )
-                if self.config.validation.save_rejected_replies:
-                    self._save_rejected_reply(
-                        path,
-                        operation_type,
-                        outcome.text,
-                        attempt_id=outcome.usage_attempt_id,
-                    )
-                self.config.metrics.record_rejection(operation_type)
-
-                if self.config.circuit_breaker.record_failure(operation_type):
-                    self._log_circuit_breaker_trip(operation_type)
-
-                with self._stats_lock:
-                    self.stats['failed_leaves'] += 1
-
-                error_kind = validation.reason or FAILURE_KIND_REJECTED
-                outcomes.record(
-                    leaf_path, operation_type, make_degraded(value, error_kind)
-                )
-                # Reclassify by attempt id so concurrent leaves cannot race
-                # on “last success” when validation rejects a paid reply.
-                if outcome.usage_attempt_id is not None:
-                    self.config.usage_ledger.mark_attempt_rejected(
-                        outcome.usage_attempt_id, failure_kind=error_kind,
-                    )
-                return value
-
-            self.config.circuit_breaker.record_success(operation_type)
-            unmasked_result = prefix + unmask_result.text + suffix
-
-            if self.cache_enabled and cache_manager is not None and cache_key is not None:
-                metadata = {
-                    'original_key': [value, glossary_string],
-                    'path': str(path),
-                    'fingerprints': fingerprints,
-                }
-
-                # Only the string is cached; a tuple would turn into a list on disk.
-                cache_manager.set(
-                    operation_type, cache_key, unmasked_result, metadata, source_value=value
-                )
-
-                self._maybe_auto_save(operation_type)
-
-            if self.dedup_enabled and not is_verification and cache_key is not None:
-                with self._dedup_lock:
-                    self._dedup_index[cache_key] = (path, unmasked_result)
-
-            with self._stats_lock:
-                self.stats['processed_leaves'] += 1
-
-            if not isinstance(unmasked_result, str):
-                self.config.logger.error(
-                    f"Internal error: unmasked_result is not a string for {path}: "
-                    f"type={type(unmasked_result).__name__}, value={unmasked_result!r}. "
-                    f"This indicates a bug in unmask_tags() or API client. "
-                    f"Using original value as fallback."
-                )
-                outcomes.record(
-                    leaf_path, operation_type, make_degraded(value, 'internal_error')
-                )
-                return value
-
-            outcomes.record(leaf_path, operation_type, make_ok(value, unmasked_result))
-            self._note_resume_accepted(
-                leaf_path, cache_key, unmasked_result, origin=PROGRESS_ORIGIN_MODEL,
-                source_text=value, fingerprints=fingerprints,
-            )
-            return unmasked_result
-
-        except Exception as e:  # noqa: BLE001 - leaf degrades to the original value (§4.3)
-            self.config.logger.error(f"Error processing leaf at {path}: {e}")
-
-            if self.config.is_debug_mode:
-                self.config.logger.error("Full traceback:", include_traceback=True)
-
-            # Same decision class as CallOutcome.success=False / validator reject:
-            # unexpected process_func failures feed the consecutive-failure streak.
-            if self.config.circuit_breaker.record_failure(operation_type):
-                self._log_circuit_breaker_trip(operation_type)
-
-            with self._stats_lock:
-                self.stats['failed_leaves'] += 1
-
-            outcomes.record(
-                leaf_path, operation_type, make_degraded(value, type(e).__name__)
-            )
-            return value
-    
     def _emit_preview(
             self,
             path: KeyPath,
@@ -1049,6 +465,598 @@ class RecursiveProcessor:
                 f"Failed to save rejected reply for {path}: {exc}"
             )
 
+    def _process_leaf_body(
+        self,
+        value: str,
+        path: KeyPath,
+        process_func: Callable,
+        glossary: dict,
+        runtime_config: dict,
+        mode: str,
+        original_data: Optional[Any],
+        is_verification: bool
+    ) -> str:
+        """Body of ``_process_leaf``; the outer wrapper always notes the leaf."""
+        operation_type = OPERATION_VERIFICATION if is_verification else OPERATION_TRANSLATION
+        leaf_path = path.report_key()
+        path_label = str(path)
+        outcomes = self.config.leaf_outcomes
+        rules = runtime_config.get('processing', self.config.processing)
+
+        # Verify gates from sidecar / prior stage — never from value == original.
+        # source_stale must run before blank/format-only skip: a blank or
+        # placeholder-only draft still hides a changed original (#28).
+        translation = (
+            outcomes.get_translation_record(leaf_path) if is_verification else None
+        )
+        disposition = classify_leaf_gate(
+            value=value,
+            is_verification=is_verification,
+            original_data=original_data,
+            rules=rules,
+            translation_source_hash=(
+                translation.source_hash if translation is not None else None
+            ),
+            translation_recorded=translation is not None,
+            sidecar_merged=outcomes.sidecar_was_merged() if is_verification else False,
+            translation_degraded=(
+                outcomes.is_translation_degraded(leaf_path) if is_verification else False
+            ),
+        )
+        if disposition is LeafDisposition.SOURCE_STALE:
+            restored = original_data if isinstance(original_data, str) else value
+            with self._stats_lock:
+                self.stats['failed_leaves'] += 1
+            outcomes.record(leaf_path, operation_type, make_source_stale(restored))
+            self.config.logger.warning(
+                f"Stale translation for {path_label}: original changed since "
+                f"translate; restoring current original (no editor call)"
+            )
+            return restored
+
+        if disposition is LeafDisposition.CONTENT_SKIP:
+            with self._stats_lock:
+                self.stats['skipped_leaves'] += 1
+            outcomes.record(leaf_path, operation_type, make_skipped(value))
+            return value
+
+        if disposition is LeafDisposition.VERIFY_MISSING:
+            with self._stats_lock:
+                self.stats['skipped_leaves'] += 1
+            outcomes.record(
+                leaf_path,
+                operation_type,
+                make_verify_skipped(
+                    value, reason=LEAF_SKIP_REASON_TRANSLATION_MISSING,
+                ),
+            )
+            if self.config.is_debug_mode:
+                self.config.logger.debug(
+                    f"Skipping verification for {path_label}: translation_missing"
+                )
+            return value
+
+        if disposition is LeafDisposition.VERIFY_DEGRADED:
+            with self._stats_lock:
+                self.stats['skipped_leaves'] += 1
+            outcomes.record(leaf_path, operation_type, make_verify_skipped(value))
+            if self.config.is_debug_mode:
+                self.config.logger.debug(
+                    f"Skipping verification for {path_label}: translation_degraded"
+                )
+            return value
+
+        request = assemble_leaf_request(
+            value=value,
+            path=path,
+            is_verification=is_verification,
+            original_data=original_data,
+            glossary=glossary,
+            runtime_config=runtime_config,
+            mode=mode,
+            rules=rules,
+            context_analyzer=self.context_analyzer,
+            cache_manager=self.cache_manager,
+            config=self.config,
+        )
+        glossary_string = request.glossary_string
+        linguistic_hints = list(request.hints)
+        masked_text = request.masked_text
+        tag_map = request.tag_map
+        request_prompt = request.request_prompt
+        fingerprints = request.fingerprints
+        cache_key = request.cache_key
+        allowed_scripts = request.allowed_scripts
+        prefix, core, suffix = request.prefix, request.core, request.suffix
+        enhanced_config = runtime_config.copy()
+        enhanced_config['prompt'] = request_prompt
+        self._emit_preview(
+            path, operation_type, linguistic_hints, masked_text, enhanced_config,
+            is_verification,
+        )
+        if self.preview_only:
+            return value
+
+        cache_manager = self.cache_manager
+        canonical = self._canonical_imports.get(cache_key) if cache_key is not None else None
+        if self._resume is not None and cache_key is not None:
+            resumed = self._resume.lookup(leaf_path, cache_key)
+            resumed = resolve_resume_value(cache_key, resumed, self._canonical_imports)
+            if resumed is not None:
+                if self.config.is_debug_mode:
+                    self.config.logger.debug(f"Stage resume hit for {path}")
+                with self._stats_lock:
+                    self.stats['processed_leaves'] += 1
+                outcomes.record(leaf_path, operation_type, make_ok(value, resumed))
+                self.config.usage_ledger.record_non_api(
+                    operation_type, USAGE_NON_API_RESUME
+                )
+                if self.cache_enabled and cache_manager is not None:
+                    # The journal already passed the full request-key check.
+                    cache_manager.set(
+                        operation_type, cache_key, resumed,
+                        {'original_key': [value, glossary_string],
+                         'path': str(path), 'fingerprints': fingerprints},
+                        source_value=value,
+                    )
+                    self._maybe_auto_save(operation_type)
+                self._note_resume_accepted(
+                    leaf_path, cache_key, resumed,
+                    origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,
+                    source_text=value, fingerprints=fingerprints,
+                )
+                return resumed
+
+        if self.cache_enabled and cache_manager is not None and cache_key is not None:
+            cached_result = cache_manager.get(operation_type, cache_key)
+
+            if cached_result is not None:
+                if self.config.is_debug_mode:
+                    self.config.logger.debug(f"Cache hit for {path}")
+
+                with self._stats_lock:
+                    self.stats['processed_leaves'] += 1
+
+                # A (bool, str) verification tuple comes back from JSON as a list.
+                if isinstance(cached_result, (tuple, list)):
+                    if len(cached_result) >= 2:
+                        sanitized_result = cached_result[1]
+                    else:
+                        self.config.logger.warning(
+                            f"Malformed tuple in cache for {path}: {cached_result!r}. "
+                            f"Expected (bool, str), got {len(cached_result)} elements."
+                        )
+                        sanitized_result = cached_result[0] if cached_result else value
+                else:
+                    sanitized_result = cached_result
+
+                if not isinstance(sanitized_result, str):
+                    self.config.logger.error(
+                        f"Cache returned non-string value for {path}: "
+                        f"type={type(sanitized_result).__name__}, value={sanitized_result!r}. "
+                        f"Clearing corrupted cache entry and reprocessing."
+                    )
+                    try:
+                        cache_manager.delete(operation_type, cache_key)
+                    except Exception as delete_error:  # noqa: BLE001 - continue with a fresh model call
+                        self.config.logger.debug(f"Failed to delete cache entry: {delete_error}")
+                    # No return: fall through to a fresh model call.
+                else:
+                    outcomes.record(
+                        leaf_path, operation_type, make_ok(value, sanitized_result, cache_hit=True)
+                    )
+                    self.config.usage_ledger.record_non_api(
+                        operation_type, USAGE_NON_API_CACHE_HIT
+                    )
+                    self._note_resume_accepted(
+                        leaf_path, cache_key, sanitized_result, origin=PROGRESS_ORIGIN_CACHE,
+                        source_text=value, fingerprints=fingerprints,
+                    )
+                    return sanitized_result
+            elif self.config.is_debug_mode:
+                # Explains the miss only; the full key has already decided it.
+                cache_manager.diagnose_miss(operation_type, value, fingerprints)
+
+        if self.dedup_enabled and not is_verification and cache_key is not None:
+            translated: Optional[Any] = None
+            with self._dedup_lock:
+                if cache_key in self._dedup_index:
+                    _, translated = self._dedup_index[cache_key]
+
+            if translated is not None:
+                with self._stats_lock:
+                    self.stats['deduplicated_leaves'] += 1
+
+                    if self.stats['deduplicated_leaves'] % self.dedup_log_interval == 0:
+                        self.config.logger.info(
+                            f"Deduplication: {self.stats['deduplicated_leaves']} "
+                            f"duplicate values reused"
+                        )
+
+                outcomes.record(
+                    leaf_path, operation_type, make_ok(value, translated, dedup=True)
+                )
+                self.config.usage_ledger.record_non_api(
+                    operation_type, USAGE_NON_API_DEDUP
+                )
+                self._note_resume_accepted(
+                    leaf_path, cache_key, translated, origin=PROGRESS_ORIGIN_DEDUP,
+                    source_text=value, fingerprints=fingerprints,
+                )
+                return translated
+
+
+        try:
+            if self._heartbeat is not None:
+                self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_WAITING_API)
+            raise_if_stop_requested()
+            try:
+                outcome = process_func(
+                    masked_text,
+                    self.config,
+                    enhanced_config,
+                    "",  # the glossary is already part of the prompt
+                    mode=mode
+                )
+            finally:
+                if self._heartbeat is not None:
+                    self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_PROCESSING)
+
+            if not outcome.success:
+                if self.config.is_debug_mode:
+                    self.config.logger.warning(f"Model call failed for {path}: {outcome.failure_kind}")
+
+                if self.config.circuit_breaker.record_failure(operation_type):
+                    self._log_circuit_breaker_trip(operation_type)
+
+                with self._stats_lock:
+                    self.stats['failed_leaves'] += 1
+
+                outcomes.record(
+                    leaf_path, operation_type, make_degraded(value, outcome.failure_kind)
+                )
+                return value
+
+            unmask_result = unmask_tags(outcome.text, tag_map, self.config, rules=rules)
+
+            validation = (
+                validate_model_reply(
+                    core, outcome.text, unmask_result.text, tag_map,
+                    unmask_result.missing_markers, unmask_result.orphaned_markers,
+                    glossary, self.config,
+                    allowed_scripts=allowed_scripts, content_rules=rules,
+                )
+                if self.config.validation.enabled
+                else ReplyValidationResult(True, None, None)
+            )
+
+            if validation.warning:
+                self.config.logger.warning(f"{path}: {validation.warning}")
+
+            if not validation.accepted:
+                reason_text = validation.reason or ''
+                if validation.detail:
+                    reason_text = f"{reason_text}[{validation.detail}]"
+                self.config.logger.warning(
+                    f"Rejected model reply for {path}: {reason_text}. "
+                    f"Reply: {self._preview_rejected_reply(outcome.text)}"
+                )
+                if self.config.validation.save_rejected_replies:
+                    self._save_rejected_reply(
+                        path,
+                        operation_type,
+                        outcome.text,
+                        attempt_id=outcome.usage_attempt_id,
+                    )
+                self.config.metrics.record_rejection(operation_type)
+
+                if self.config.circuit_breaker.record_failure(operation_type):
+                    self._log_circuit_breaker_trip(operation_type)
+
+                with self._stats_lock:
+                    self.stats['failed_leaves'] += 1
+
+                error_kind = validation.reason or FAILURE_KIND_REJECTED
+                outcomes.record(
+                    leaf_path, operation_type, make_degraded(value, error_kind)
+                )
+                # Reclassify by attempt id so concurrent leaves cannot race
+                # on “last success” when validation rejects a paid reply.
+                if outcome.usage_attempt_id is not None:
+                    self.config.usage_ledger.mark_attempt_rejected(
+                        outcome.usage_attempt_id, failure_kind=error_kind,
+                    )
+                return value
+
+            self.config.circuit_breaker.record_success(operation_type)
+            unmasked_result = prefix + unmask_result.text + suffix
+
+            if self.cache_enabled and cache_manager is not None and cache_key is not None:
+                metadata = {
+                    'original_key': [value, glossary_string],
+                    'path': str(path),
+                    'fingerprints': fingerprints,
+                }
+
+                # Only the string is cached; a tuple would turn into a list on disk.
+                cache_manager.set(
+                    operation_type, cache_key, unmasked_result, metadata, source_value=value
+                )
+
+                self._maybe_auto_save(operation_type)
+
+            if self.dedup_enabled and not is_verification and cache_key is not None:
+                with self._dedup_lock:
+                    self._dedup_index[cache_key] = (path, unmasked_result)
+
+            with self._stats_lock:
+                self.stats['processed_leaves'] += 1
+
+            if not isinstance(unmasked_result, str):
+                self.config.logger.error(
+                    f"Internal error: unmasked_result is not a string for {path}: "
+                    f"type={type(unmasked_result).__name__}, value={unmasked_result!r}. "
+                    f"This indicates a bug in unmask_tags() or API client. "
+                    f"Using original value as fallback."
+                )
+                outcomes.record(
+                    leaf_path, operation_type, make_degraded(value, 'internal_error')
+                )
+                return value
+
+            outcomes.record(leaf_path, operation_type, make_ok(value, unmasked_result))
+            self._note_resume_accepted(
+                leaf_path, cache_key, unmasked_result, origin=PROGRESS_ORIGIN_MODEL,
+                source_text=value, fingerprints=fingerprints,
+            )
+            return unmasked_result
+
+        except Exception as e:  # noqa: BLE001 - leaf degrades to the original value (§4.3)
+            self.config.logger.error(f"Error processing leaf at {path}: {e}")
+
+            if self.config.is_debug_mode:
+                self.config.logger.error("Full traceback:", include_traceback=True)
+
+            # Same decision class as CallOutcome.success=False / validator reject:
+            # unexpected process_func failures feed the consecutive-failure streak.
+            if self.config.circuit_breaker.record_failure(operation_type):
+                self._log_circuit_breaker_trip(operation_type)
+
+            with self._stats_lock:
+                self.stats['failed_leaves'] += 1
+
+            outcomes.record(
+                leaf_path, operation_type, make_degraded(value, type(e).__name__)
+            )
+            return value
+
+    def _process_leaf(
+        self,
+        value: str,
+        path: KeyPath,
+        process_func: Callable,
+        glossary: dict,
+        runtime_config: dict,
+        mode: str,
+        original_data: Optional[Any],
+        is_verification: bool
+    ) -> str:
+        """
+        Process one string leaf: cache, dedup, tag masking, the model call
+        and the model-reply sanity checks of llm_conductor/l10n/validation.py.
+
+        Always returns a str: the CallOutcome of translate_key/verify_key is
+        a transport format and never reaches the tree or the cache. A failed
+        call, a reply the validator rejects, and an unexpected exception
+        from process_func all feed config.circuit_breaker and are never
+        cached; only an accepted reply updates the cache, the dedup index
+        and resets the breaker's streak.
+
+        Order matters: the glossary, the linguistic hints and the cache key
+        are computed from the original, unmasked text; the model receives the
+        masked text; the cache stores the unmasked reply. On verification,
+        original_data is also masked into the {ORIGINAL_TEXT} reference
+        block before the cache key is built, so the key already reflects it.
+
+        Args:
+            value: Leaf text.
+            path: Path of the leaf.
+            process_func: translate_key or verify_key.
+            glossary: Glossary {term: translation}.
+            runtime_config: Flat API parameters.
+            mode: Translation mode.
+            original_data: English source of the leaf (verification only).
+            is_verification: True on the verification stage.
+
+        Returns:
+            The processed text, or the original value on any failure or
+            rejection.
+        """
+        completed = False
+        try:
+            result = self._process_leaf_body(
+                value, path, process_func, glossary, runtime_config,
+                mode, original_data, is_verification,
+            )
+            if self._resume is not None:
+                self._resume.discard_prior(path.report_key())
+            completed = True
+            return result
+        finally:
+            # An abandoned leaf must not count as finished work.
+            if completed and self._heartbeat is not None:
+                self._heartbeat.note_leaf()
+
+    def traverse(
+        self,
+        data: Any,
+        current_path: KeyPath,
+        process_func: Callable,
+        glossary: dict,
+        runtime_config: dict,
+        mode: str,
+        original_data: Optional[Any] = None,
+        is_verification: bool = False,
+        current_depth: int = 0
+    ) -> Any:
+        """
+        Process a subtree recursively, preserving its structure and key order.
+
+        The input is never mutated; a new tree is built. A subtree deeper than
+        max_recursion_depth is returned unchanged. A stop request raises
+        ``RunInterrupted`` before the node is processed.
+
+        Args:
+            data: Current node.
+            current_path: Path of the node.
+            process_func: Leaf function (translate_key / verify_key).
+            glossary: Glossary {term: translation}.
+            runtime_config: Flat API parameters.
+            mode: Translation mode.
+            original_data: Matching node of the English source (verification only).
+            is_verification: True on the verification stage.
+            current_depth: Depth of the node.
+
+        Returns:
+            Processed copy of the node, of the same type.
+        """
+        operation_type = OPERATION_VERIFICATION if is_verification else OPERATION_TRANSLATION
+        if self.config.circuit_breaker.is_tripped(operation_type):
+            # The trip itself was already logged once, from _process_leaf();
+            # every subsequent node is returned unchanged, same as shutdown.
+            return data
+
+        if current_depth > self.max_recursion_depth:
+            self.config.logger.error(
+                f"Maximum recursion depth ({self.max_recursion_depth}) exceeded at {current_path}. "
+                f"Returning original data."
+            )
+            with self._stats_lock:
+                self.stats['max_depth_reached'] = max(
+                    self.stats['max_depth_reached'],
+                    current_depth
+                )
+            return data
+
+        with self._stats_lock:
+            self.stats['total_nodes'] += 1
+            self.stats['max_depth_reached'] = max(self.stats['max_depth_reached'], current_depth)
+
+        if is_shutdown_requested():
+            raise_if_stop_requested()
+
+        if isinstance(data, dict):
+            with self._stats_lock:
+                self.stats['dict_nodes'] += 1
+            return self._traverse_dict(
+                data, current_path, process_func, glossary,
+                runtime_config, mode, original_data, is_verification,
+                current_depth
+            )
+
+        elif isinstance(data, list):
+            with self._stats_lock:
+                self.stats['list_nodes'] += 1
+            return self._traverse_list(
+                data, current_path, process_func, glossary,
+                runtime_config, mode, original_data, is_verification,
+                current_depth
+            )
+
+        elif isinstance(data, str):
+            with self._stats_lock:
+                self.stats['leaf_nodes'] += 1
+            return self._process_leaf(
+                data, current_path, process_func, glossary,
+                runtime_config, mode, original_data, is_verification
+            )
+
+        else:
+            # Immutable primitives (int, float, bool, None)
+            return data
+
+    def _traverse_dict(
+        self,
+        data: dict,
+        path: KeyPath,
+        process_func: Callable,
+        glossary: dict,
+        runtime_config: dict,
+        mode: str,
+        original_data: Optional[Any],
+        is_verification: bool,
+        depth: int
+    ) -> dict:
+        """
+        Walk a dict, preserving key order.
+
+        Returns:
+            A new dict with processed values.
+        """
+        result = {}
+
+        for key, value in data.items():
+            child_path = path.append(key)
+            original_value = original_child(
+                original_data, key, is_verification=is_verification,
+            )
+
+            result[key] = self.traverse(
+                data=value,
+                current_path=child_path,
+                process_func=process_func,
+                glossary=glossary,
+                runtime_config=runtime_config,
+                mode=mode,
+                original_data=original_value,
+                is_verification=is_verification,
+                current_depth=depth + 1
+            )
+
+        return result
+
+    def _traverse_list(
+        self,
+        data: list,
+        path: KeyPath,
+        process_func: Callable,
+        glossary: dict,
+        runtime_config: dict,
+        mode: str,
+        original_data: Optional[Any],
+        is_verification: bool,
+        depth: int
+    ) -> list:
+        """
+        Walk a list, preserving element order.
+
+        Returns:
+            A new list with processed elements.
+        """
+        result = []
+
+        for idx, value in enumerate(data):
+            child_path = path.append(idx)
+            original_value = original_child(
+                original_data, idx, is_verification=is_verification,
+            )
+
+            result.append(
+                self.traverse(
+                    data=value,
+                    current_path=child_path,
+                    process_func=process_func,
+                    glossary=glossary,
+                    runtime_config=runtime_config,
+                    mode=mode,
+                    original_data=original_value,
+                    is_verification=is_verification,
+                    current_depth=depth + 1
+                )
+            )
+
+        return result
+
     def get_stats_summary(self) -> dict:
         """
         Return a thread-safe shallow copy of processing stats.
@@ -1058,6 +1066,7 @@ class RecursiveProcessor:
         """
         with self._stats_lock:
             return self.stats.copy()
+
 
 def _open_resume_session(
     *,
@@ -1107,6 +1116,84 @@ def _open_resume_session(
         save_interval=config.resume_save_interval,
     )
 
+
+def _log_stopped_file(heartbeat: Optional['HeartbeatProgressProtocol'], logger) -> None:
+    """Log that the current file walk ended because a stop was requested.
+
+    ``leaves_done`` is the number of string leaves that returned a value.
+    An abandoned in-flight leaf is not included. The same count is
+    ``progress.leaves_done``.
+    """
+    if heartbeat is None:
+        return
+    progress = heartbeat.leaf_progress()
+    if progress is None:
+        return
+    relative_path, stage, leaves_done = progress
+    counted = 'leaf' if leaves_done == 1 else 'leaves'
+    logger.warning(
+        f"Stopped file {relative_path} during {stage} after {leaves_done} {counted}; "
+        f"file processing was ended by the stop request."
+    )
+    heartbeat.mark_file_stop_logged()
+
+
+def _print_recursive_statistics(
+    stage_name: str,
+    stats: dict,
+    start_time: float,
+    end_time: float,
+    config: 'ProcessorConfigProtocol'
+):
+    """
+    Log the traversal and leaf statistics of a finished stage.
+
+    Args:
+        stage_name: Stage name.
+        stats: Snapshot from RecursiveProcessor.get_stats_summary().
+        start_time: Stage start, time.time().
+        end_time: Stage end, time.time().
+        config: Supplies the logger and the log level.
+    """
+    if config.log_level not in STATISTICS_LOG_LEVELS:
+        return
+
+    duration = end_time - start_time
+
+    config.logger.info(f"{stage_name.capitalize()} stage completed in {duration:.2f} seconds")
+
+    config.logger.info(
+        f"Tree statistics:\n"
+        f"  Total nodes traversed: {stats['total_nodes']}\n"
+        f"  - Dictionary nodes: {stats['dict_nodes']}\n"
+        f"  - List nodes: {stats['list_nodes']}\n"
+        f"  - Leaf nodes (strings): {stats['leaf_nodes']}\n"
+        f"  Maximum depth reached: {stats['max_depth_reached']}"
+    )
+
+    config.logger.info(
+        f"Leaf processing:\n"
+        f"  Processed: {stats['processed_leaves']}\n"
+        f"  Skipped (empty/format): {stats['skipped_leaves']}\n"
+        f"  Deduplicated: {stats['deduplicated_leaves']}\n"
+        f"  Failed: {stats['failed_leaves']}"
+    )
+
+    if stats['processed_leaves'] > 0 and duration > 0:
+        avg_time = duration / stats['processed_leaves']
+        speed = stats['processed_leaves'] / duration * 60
+
+        config.logger.info(
+            f"Performance:\n"
+            f"  Average time per leaf: {avg_time:.4f} seconds\n"
+            f"  Processing speed: {speed:.2f} leaves/minute"
+        )
+
+    if stats['failed_leaves'] > 0:
+        failure_rate = stats['failed_leaves'] / stats['leaf_nodes'] * 100
+        config.logger.warning(
+            f"Warning: {stats['failed_leaves']} leaf(ves) failed processing ({failure_rate:.2f}%)"
+        )
 
 
 def process_stage_recursive(
@@ -1250,65 +1337,10 @@ def process_stage_recursive(
         return result_data
     except RunInterrupted as exc:
         # Traversal and IO have released their locks before shutdown writes.
-        if resume_session is not None and not exc.forced:
-            resume_session.flush_for_shutdown()
+        if not exc.forced:
+            begin_finalization()
+            publish_observed_stop()
+            _log_stopped_file(heartbeat, config.logger)
+            if resume_session is not None:
+                resume_session.flush_for_shutdown()
         raise
-
-
-
-def _print_recursive_statistics(
-    stage_name: str,
-    stats: dict,
-    start_time: float,
-    end_time: float,
-    config: 'ProcessorConfigProtocol'
-):
-    """
-    Log the traversal and leaf statistics of a finished stage.
-
-    Args:
-        stage_name: Stage name.
-        stats: Snapshot from RecursiveProcessor.get_stats_summary().
-        start_time: Stage start, time.time().
-        end_time: Stage end, time.time().
-        config: Supplies the logger and the log level.
-    """
-    if config.log_level not in STATISTICS_LOG_LEVELS:
-        return
-
-    duration = end_time - start_time
-
-    config.logger.info(f"{stage_name.capitalize()} stage completed in {duration:.2f} seconds")
-
-    config.logger.info(
-        f"Tree statistics:\n"
-        f"  Total nodes traversed: {stats['total_nodes']}\n"
-        f"  - Dictionary nodes: {stats['dict_nodes']}\n"
-        f"  - List nodes: {stats['list_nodes']}\n"
-        f"  - Leaf nodes (strings): {stats['leaf_nodes']}\n"
-        f"  Maximum depth reached: {stats['max_depth_reached']}"
-    )
-
-    config.logger.info(
-        f"Leaf processing:\n"
-        f"  Processed: {stats['processed_leaves']}\n"
-        f"  Skipped (empty/format): {stats['skipped_leaves']}\n"
-        f"  Deduplicated: {stats['deduplicated_leaves']}\n"
-        f"  Failed: {stats['failed_leaves']}"
-    )
-
-    if stats['processed_leaves'] > 0 and duration > 0:
-        avg_time = duration / stats['processed_leaves']
-        speed = stats['processed_leaves'] / duration * 60
-
-        config.logger.info(
-            f"Performance:\n"
-            f"  Average time per leaf: {avg_time:.4f} seconds\n"
-            f"  Processing speed: {speed:.2f} leaves/minute"
-        )
-
-    if stats['failed_leaves'] > 0:
-        failure_rate = stats['failed_leaves'] / stats['leaf_nodes'] * 100
-        config.logger.warning(
-            f"Warning: {stats['failed_leaves']} leaf(ves) failed processing ({failure_rate:.2f}%)"
-        )

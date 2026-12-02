@@ -16,6 +16,7 @@ from typing import (
     Dict,
     List,
     Mapping,
+    NamedTuple,
     Optional,
     Protocol,
     Sequence,
@@ -500,6 +501,34 @@ class ResilienceProtocol(Protocol):
     def fail_on_any_error(self) -> bool: ...
 
 
+class HttpAttemptSnapshot(NamedTuple):
+    """One coherent view of admission and stop state for an HTTP attempt."""
+
+    started: bool
+    stop_requested: bool
+    abandon: bool
+    forced: bool
+    signal_name: str
+
+class HttpAttemptControlProtocol(Protocol):
+    """Admission and observation needed by one HTTP wait."""
+
+    def try_start(self) -> bool: ...
+
+    def snapshot(self) -> HttpAttemptSnapshot: ...
+
+    def finish_wait(self) -> None: ...
+
+    def publish_stop(self, wait: str) -> None: ...
+
+class FileStopProgress(NamedTuple):
+    """File, stage, and finished-leaf count for one stop line."""
+
+    relative_path: str
+    stage: str
+    leaves_done: int
+
+
 @runtime_checkable
 class HeartbeatProgressProtocol(Protocol):
     """
@@ -512,6 +541,8 @@ class HeartbeatProgressProtocol(Protocol):
     def begin_stage(self, stage: str, leaves_total: int) -> None: ...
     def note_leaf(self) -> None: ...
     def set_activity(self, activity: str) -> None: ...
+    def leaf_progress(self) -> Optional[FileStopProgress]: ...
+    def mark_file_stop_logged(self) -> None: ...
 
 # ============================================================================
 # ROOT CONFIGURATION PROTOCOL

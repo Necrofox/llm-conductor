@@ -69,6 +69,17 @@ HEARTBEAT_STATUS_COMPLETED = 'completed'
 HEARTBEAT_STATUS_INTERRUPTED = 'interrupted'
 HEARTBEAT_ACTIVITY_PROCESSING = 'processing'
 HEARTBEAT_ACTIVITY_WAITING_API = 'waiting_api'
+# Additive heartbeat ``stop.wait`` values. schema_version stays 1.
+STOP_WAIT_CURRENT_RESPONSE = 'current_response'
+STOP_WAIT_REPEATED = 'repeated_stop'
+STOP_WAIT_CHECKPOINT = 'checkpoint'
+STOP_PHASE_RUNNING = 'running'
+STOP_PHASE_FINISH = 'finish_current'
+STOP_PHASE_ABANDON = 'abandon_wait'
+STOP_PHASE_FORCED = 'forced'
+# How often the main thread polls an in-flight HTTP worker. This is not a
+# model timeout and does not shorten api_timeout.
+HTTP_WAIT_POLL_SEC = 0.05
 
 # [limits]
 DEFAULT_MAX_RECURSION_DEPTH = 30
@@ -292,6 +303,7 @@ HTTP_ERROR_BODY_PREVIEW_LENGTH = 200
 # problem, fixed in a different place (transport, parsing, provider-signaled
 # truncation/refusal, or the local reply validator).
 FAILURE_KIND_NETWORK = 'network'
+FAILURE_KIND_INTERRUPTED = 'interrupted'
 FAILURE_KIND_PARSE = 'parse'
 FAILURE_KIND_TRUNCATED = 'truncated'
 FAILURE_KIND_REFUSAL = 'refusal'

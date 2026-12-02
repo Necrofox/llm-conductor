@@ -33,20 +33,12 @@ def reset_shutdown_manager():
     Reset the global ShutdownManager before and after every test.
 
     ``_shutdown_manager`` is a module singleton in ``llm_conductor.core.shutdown``.
-    A ``_shutdown_requested`` flag left by one test would make
-    ``RecursiveProcessor.traverse()`` return every subsequent tree
-    unprocessed — a quiet, hard-to-diagnose cross-test coupling.
+    A stop flag left by one test would make the next traverse raise
+    ``RunInterrupted`` — a quiet, hard-to-diagnose cross-test coupling.
     """
-    def _reset():
-        manager = shutdown._shutdown_manager
-        with manager._lock:
-            manager._shutdown_requested = False
-            manager._shutdown_in_progress = False
-            manager._config_instance = None
-
-    _reset()
+    shutdown._shutdown_manager.clear()
     yield
-    _reset()
+    shutdown._shutdown_manager.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -69,20 +61,24 @@ def close_conductor_log_handlers():
 @pytest.fixture
 def no_sleep(monkeypatch):
     """
-    Disable ``time.sleep`` in modules that use backoff retries.
+    Advance a controlled monotonic clock instead of sleeping during retries.
 
     ``make_request_with_retry`` waits ``backoff_factor ** attempt``
     seconds; ``FileOperations`` waits ``retry_delay * 2 ** attempt``.
     Without the stub, retry tests would take seconds. Both modules call
     ``time.sleep`` through the shared ``time`` module object, so that
-    object itself is patched (monkeypatch restores the original).
+    object itself is patched (monkeypatch restores the original). Advancing
+    monotonic time also exercises deadline-based waits without real delays.
     Returns the list of requested delays — used to assert the backoff
     sequence itself.
     """
     delays = []
+    clock = [time.monotonic()]
 
     def fake_sleep(seconds):
         delays.append(seconds)
+        clock[0] += seconds
 
     monkeypatch.setattr(time, 'sleep', fake_sleep)
+    monkeypatch.setattr(time, 'monotonic', lambda: clock[0])
     return delays

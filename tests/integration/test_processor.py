@@ -30,7 +30,11 @@ from llm_conductor.core import shutdown
 from llm_conductor.core.api_client import CallOutcome
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.leaf_report import make_degraded, make_ok
-from llm_conductor.exceptions import ConfigValidationError, FileOperationError
+from llm_conductor.exceptions import (
+    ConfigValidationError,
+    FileOperationError,
+    RunInterrupted,
+)
 from llm_conductor.l10n.context import KeyPath, LinguisticContext, default_context_rules
 from llm_conductor.l10n.preview import PreviewSelection
 from llm_conductor.l10n.processor import RecursiveProcessor, process_stage_recursive
@@ -428,14 +432,14 @@ def test_shutdown_request_stops_processing(make_config):
     shutdown._shutdown_manager.request_shutdown(force=True)
     model = FakeModel()
 
-    result, _ = _run(make_config(), SAMPLE, model)
+    with pytest.raises(RunInterrupted):
+        _run(make_config(), SAMPLE, model)
 
-    assert result == SAMPLE
     assert model.calls == []
 
 
 def test_tripped_circuit_breaker_stops_processing(make_config):
-    """traverse() returns the tree unchanged once the breaker is tripped — same as shutdown."""
+    """traverse() returns the tree unchanged once the breaker is tripped."""
     config = make_config(resilience__max_consecutive_failures=1)
     assert config.circuit_breaker.record_failure(OPERATION_TRANSLATION) is True
     model = FakeModel()

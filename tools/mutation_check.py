@@ -84,11 +84,11 @@ MUTANTS = [
      '            self.logger.warning(f"Failed to flush stage resume; will retry: {exc}")',
      "            raise", "periodic IO failure escapes into leaf degradation"),
     ("resume_shutdown_flush_skipped", "llm_conductor/l10n/processor.py",
-     "            resume_session.flush_for_shutdown()", "            pass",
+     "                resume_session.flush_for_shutdown()", "                pass",
      "graceful interruption loses the stage journal"),
     ("resume_forced_flush", "llm_conductor/l10n/processor.py",
-     "        if resume_session is not None and not exc.forced:",
-     "        if resume_session is not None:", "forced interruption still flushes stage progress"),
+     "        if not exc.forced:\n",
+     "        if True:\n", "forced interruption still flushes stage progress"),
     ("resume_silent_without_continue", "llm_conductor/core/resume.py",
      "        if not self.continue_mode:\n            return None\n",
      "        if False:\n            return None\n",
@@ -192,8 +192,44 @@ MUTANTS = [
     ("no_strip", "llm_conductor/core/api_client.py", "result_value = parsed.text.strip()", "result_value = parsed.text", "model reply is not stripped"),
     ("openai_no_auth", "llm_conductor/core/api_client.py", "if api_type == 'openai' and isinstance(api_key, str) and api_key.strip():", "if False:", "no Bearer in the request"),
     ("metrics_no_total", "llm_conductor/core/metrics.py", "            metrics['total_requests'] += 1\n\n            if failed:", "            if failed:", "total_requests stops growing"),
-    ("cleanup_guard", "llm_conductor/core/shutdown.py", "            if self._shutdown_requested:\n                return", "            if False:\n                return", "atexit after a signal saves again"),
-    ("shutdown_one_cache", "llm_conductor/core/shutdown.py", "                    self._config_instance.cache_manager.save(OPERATION_TRANSLATION)\n                    self._config_instance.cache_manager.save(OPERATION_VERIFICATION)\n                except Exception as e:  # noqa: BLE001 - signal path must finish and raise RunInterrupted", "                    self._config_instance.cache_manager.save(OPERATION_TRANSLATION)\n                except Exception as e:  # noqa: BLE001 - signal path must finish and raise RunInterrupted", "signal saves only the translation cache"),
+    ("cleanup_guard", "llm_conductor/core/shutdown.py",
+     "            if self._shutdown_requested:\n                return\n\n            save_caches = self._save_caches",
+     "            if False:\n                return\n\n            save_caches = self._save_caches",
+     "atexit after a signal saves again"),
+    ("shutdown_one_cache", "llm_conductor/cli/runner.py",
+     "                (OPERATION_TRANSLATION, OPERATION_VERIFICATION)\n",
+     "                (OPERATION_TRANSLATION,)\n",
+     "a stop saves only the translation cache"),
+    ("stop_still_retries", "llm_conductor/core/api_client.py",
+     "    if is_shutdown_requested():\n        raise_if_stop_requested()\n",
+     "    if False:\n        raise_if_stop_requested()\n",
+     "retry backoff does not stop cooperatively"),
+    ("handler_saves_cache", "llm_conductor/core/shutdown.py",
+     "    action = _shutdown_manager.note_signal(_signal_name(signum))\n",
+     ("    action = _shutdown_manager.note_signal(_signal_name(signum))\n"
+      "    if _shutdown_manager._save_caches is not None:\n"
+      "        _shutdown_manager._save_caches()\n"),
+     "signal handler writes caches while caller locks may be held"),
+    ("stop_admission_ignored", "llm_conductor/core/shutdown.py",
+     "            if self._generation is not owner._generation or owner._shutdown_requested:",
+     "            if self._generation is not owner._generation:",
+     "a worker admits HTTP after an accepted stop"),
+    ("stop_usage_lost", "llm_conductor/core/api_client.py",
+     "            if exc.attempt_started:\n",
+     "            if False:\n",
+     "an abandoned started HTTP attempt disappears from usage"),
+    ("stop_preflight_error_wins", "llm_conductor/cli/runner.py",
+     "                raise_if_stop_requested()\n                if not available:",
+     "                if not available:",
+     "a failed preflight hides the accepted stop"),
+    ("stop_first_finalization_forced", "llm_conductor/core/shutdown.py",
+     "            if self._phase == STOP_PHASE_RUNNING:",
+     "            if self._phase == STOP_PHASE_RUNNING and not self._finalizing:",
+     "the first stop aborts normal finalization"),
+    ("stop_terminal_heartbeat_stale", "llm_conductor/cli/heartbeat.py",
+     "                    signal_name = stop_signal() if stop_signal is not None else None",
+     "                    signal_name = None",
+     "a stop during terminal heartbeat IO leaves completed status"),
     ("openai_key_optional", "llm_conductor/config.py", "if self.api_type == 'openai' and not self.api_key:", "if False:", "openai without a key passes validation"),
     ("strict_style_swap", "llm_conductor/config.py", "if mode == MODE_STRICT:\n            trans_config = self.config_data.translation_strict", "if mode != MODE_STRICT:\n            trans_config = self.config_data.translation_strict", "strict/style modes swapped"),
     ("num_ctx_unchecked", "llm_conductor/cli/validators.py", "if 'num_ctx' in runtime_config and runtime_config['num_ctx'] <= 0:", "if False:", "num_ctx <= 0 is skipped"),
@@ -222,7 +258,10 @@ MUTANTS = [
     # The run command: stages, cache switches, manifests, locks, exit codes.
     ("preflight_always", "llm_conductor/cli/runner.py", "        if not config.preflight.check_availability:", "        if False:", "[preflight].check_availability is ignored"),
     ("stage_verify_uses_source", "llm_conductor/cli/verification_input.py", "        data = self._read_json(translated_path, \"translated data\")", "        data = source", "--stage verify proofreads the English source"),
-    ("first_stage_cache_unsaved", "llm_conductor/cli/runner.py", "                     for operation_type in self._union_operations()]", "                     for operation_type in self._union_operations()[1:]]", "the cache of the first stage is not saved"),
+    ("first_stage_cache_unsaved", "llm_conductor/cli/runner.py",
+     "            saved = [self._config.cache_manager.save(operation) for operation in operations]",
+     "            saved = [self._config.cache_manager.save(operation) for operation in operations[1:]]",
+     "the cache of the first stage is not saved"),
     ("file_failure_stops_run", "llm_conductor/cli/runner.py", "            logger.error(f\"{entry.relative_path}: {e}\")\n            return FileOutcome(entry, FileStatus.FAILED)", "            raise", "a failed file aborts the whole run"),
     ("file_ratio_ignored", "llm_conductor/cli/runner.py", "            if ratio > threshold:", "            if False:", "failed files never fail the run"),
     ("cache_not_locked", "llm_conductor/cli/runner.py", "        if self._config.cache_enabled:\n            locks.enter_context(", "        if False:\n            locks.enter_context(", "the cache directory is not locked"),
@@ -382,6 +421,12 @@ def _prepare_copy(work: Path) -> None:
         shutil.copy2(REPO / name, work / name)
 
 
+def _discard_bytecode(path: Path) -> None:
+    """Invalidate only this module's caches, including optimization variants."""
+    for cached in (path.parent / '__pycache__').glob(f'{path.stem}.*.pyc'):
+        cached.unlink(missing_ok=True)
+
+
 def _run_mutant(work: Path, rel: str, old: str, new: str):
     """Return (status, first failed check)."""
     path = work / rel
@@ -390,9 +435,11 @@ def _run_mutant(work: Path, rel: str, old: str, new: str):
         return "SKIP", f"pattern found {original.count(old)} time(s)"
     path.write_text(original.replace(old, new), encoding="utf-8")
     try:
+        _discard_bytecode(path)
         return _run_pytest(work, priority=Path(rel).stem)
     finally:
         path.write_text(original, encoding="utf-8")
+        _discard_bytecode(path)
 
 
 def _run_pytest(work: Path, *, priority: str = ""):
@@ -406,8 +453,25 @@ def _run_pytest(work: Path, *, priority: str = ""):
             files = [path for tier in tiers for path in sorted((work / tier).rglob("test_*.py"))]
             # Stable ordering keeps all selected tests exactly once; only their
             # order changes so -x can detect component regressions sooner.
-            files.sort(key=lambda path: not (
-                path.stem == f"test_{priority}" or path.stem.startswith(f"test_{priority}_")
+            related = {
+                'api_client': ('http_wait', 'api_call', 'api_clients'),
+                'shutdown': ('shutdown', 'signals', 'http_wait', 'soft_stop', 'resume'),
+                'runner': ('soft_stop', 'pipeline', 'resume'),
+                'heartbeat': ('heartbeat', 'soft_stop'),
+                'legacy_resume': ('resume', 'progress'),
+                'processor': ('processor', 'soft_stop', 'resume'),
+                'progress': ('progress', 'resume', 'review'),
+                'main': ('cli_subprocess', 'pipeline', 'soft_stop'),
+                'validators': ('api_call', 'pipeline'),
+                'sampling': ('api_clients', 'api_call', 'cache_memory'),
+                'locking': ('locking', 'pipeline'),
+                'exceptions': ('signals', 'soft_stop', 'pipeline'),
+                'constants': ('exit_status', 'content', 'pipeline'),
+            }.get(priority, (priority,))
+            files.sort(key=lambda path: next(
+                (index for index, name in enumerate(related)
+                 if path.stem == f"test_{name}" or path.stem.startswith(f"test_{name}_")),
+                len(related),
             ))
             tiers = [path.relative_to(work).as_posix() for path in files]
         try:
