@@ -83,6 +83,28 @@ def test_unknown_or_missing_original_is_not_guessed(tmp_path):
         inputs.resolve(leaf)
 
 
+def test_export_retains_unrecoverable_verification_without_relaxing_strict_recovery(tmp_path):
+    inputs, leaf, _, _ = _inputs(tmp_path, accepted='Changed', request_text='View')
+    assert inputs.resolve_for_export(leaf).source is None
+    assert inputs.resolve_for_export(leaf).reference == 'Hello'
+    with pytest.raises(ReviewError, match='request text no longer matches'):
+        inputs.resolve(leaf)
+
+
+def test_export_unavailable_original_has_null_reference(tmp_path):
+    inputs, leaf, source, ops = _inputs(tmp_path)
+    ops.remove_path(str(source))
+    texts = inputs.resolve_for_export(leaf)
+    assert texts.source is None and texts.reference is None
+
+
+@pytest.mark.parametrize('relative', ['../outside.json', '/root.json', 'C:/root.json'])
+def test_export_rejects_malformed_file_identity(tmp_path, relative):
+    inputs, leaf, _, _ = _inputs(tmp_path)
+    with pytest.raises(ReviewError, match='invalid stored file identity'):
+        inputs.resolve_for_export(replace(leaf, relative_path=relative))
+
+
 @pytest.mark.parametrize("raw", ["not JSON", '"t"', '[true]', '[{}]'])
 def test_malformed_stored_paths_fail_explicitly(raw):
     with pytest.raises(ReviewError, match="stored leaf path"):

@@ -1,13 +1,26 @@
 """Shared verification input and provenance reader for processing and audit."""
+import json
 import os
-from typing import Any, Mapping, Optional
+from typing import Any, Dict, Optional
 
 from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.targets import ResultLayout, TargetEntry
-from llm_conductor.constants import STAGE_TRANSLATED
+from llm_conductor.constants import LEAF_ERROR_KIND_SOURCE_STALE, STAGE_TRANSLATED
 from llm_conductor.core.io import safe_read_file
-from llm_conductor.core.leaf_report import legacy_sidecar_v1_reason
-from llm_conductor.core.resume import overlay_resume_values
+from llm_conductor.core.leaf_report import (
+    LeafStageRecord,
+    hash_text,
+    legacy_sidecar_v1_reason,
+    make_degraded,
+    make_ok,
+)
+from llm_conductor.core.progress_types import ResumeAuditStage
+from llm_conductor.core.resume import (
+    leaf_input_digest,
+    overlay_resume_values,
+    source_fingerprint,
+)
+from llm_conductor.core.review import string_at
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import VerificationInputConfigProtocol
 
@@ -86,17 +99,61 @@ class VerificationInputReader:
         """
         return self._read_json(entry.source_path, "input data")
 
+    def _committed_translations(self, source: Any, saved: ResumeAuditStage) -> Dict[str, str]:
+        """Reconcile accepted inputs before applying an overlay or verify gates."""
+        records: Dict[str, LeafStageRecord] = {}
+        overlay: Dict[str, str] = {}
+        whole_source_matches = (
+            saved.header is not None
+            and saved.header.source_digest == source_fingerprint(source)
+        )
+        for path, leaf in saved.leaves.items():
+            try:
+                segments = json.loads(path)
+            except (TypeError, ValueError) as exc:
+                raise FileOperationError(f"Invalid committed translation path: {path}") from exc
+            if not isinstance(segments, list) or any(type(part) not in (str, int) for part in segments):
+                raise FileOperationError(f"Invalid committed translation path: {path}")
+            original = string_at(source, segments)
+            if original is None:
+                continue
+            previous = self._config.leaf_outcomes.get_translation_record(path)
+            if leaf.input_digest:
+                compatible = leaf.input_digest == leaf_input_digest(original)
+                stale = not compatible
+            else:
+                compatible = whole_source_matches or (
+                    previous is not None and not previous.degraded
+                    and previous.source_hash == hash_text(original)
+                    and previous.output_hash == hash_text(leaf.value)
+                )
+                stale = previous is not None and previous.source_hash is not None and (
+                    previous.source_hash != hash_text(original)
+                )
+            if compatible:
+                overlay[path] = leaf.value
+                records[path] = make_ok(original, leaf.value)
+            elif stale:
+                records[path] = make_degraded(original, LEAF_ERROR_KIND_SOURCE_STALE)
+            else:
+                self._config.logger.warning(
+                    f"Cannot confirm committed translation input for leaf {path}; "
+                    "skipping verification until translation metadata is restored."
+                )
+        self._config.leaf_outcomes.replace_translation_records(records)
+        return overlay
+
     def verification_input(
         self,
         entry: TargetEntry,
         source: Any,
-        overlay: Optional[Mapping[str, str]] = None,
+        saved: Optional[ResumeAuditStage] = None,
     ) -> Any:
         """
         Read the tree verify-only would send.
 
         A draft is returned unchanged. Without a draft, accepted translations
-        replace leaves only when ``overlay`` is provided.
+        replace leaves and sidecar provenance when a committed stage is provided.
 
         Raises:
             FileOperationError: Input is unreadable, structurally stale, or uses a v1 sidecar.
@@ -107,6 +164,9 @@ class VerificationInputReader:
         data = self._read_json(translated_path, "translated data")
         self._reject_stale_translated_structure(entry, source, data)
         self._load_leaves_sidecar(entry)
+        overlay = None
+        if saved is not None and saved.header is not None:
+            overlay = self._committed_translations(source, saved)
         if overlay:
             data = overlay_resume_values(data, overlay)
         return data

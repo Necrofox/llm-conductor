@@ -26,6 +26,7 @@ from llm_conductor.cli.verification_input import VerificationInputReader
 from llm_conductor.constants import (
     EXIT_SUCCESS,
     EXIT_USAGE_ERROR,
+    LEAF_ERROR_KIND_SOURCE_STALE,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     STAGE_REDACTED,
@@ -141,9 +142,9 @@ def _translation_status(
     report_key: str,
     is_verification: bool,
     use_saved_translation_status: bool,
-) -> Tuple[Optional[str], bool, bool, bool]:
+) -> Tuple[Optional[str], bool, bool, bool, bool]:
     if not is_verification or not use_saved_translation_status:
-        return None, False, False, False
+        return None, False, False, False, False
     outcomes = config.leaf_outcomes
     translation = outcomes.get_translation_record(report_key)
     source_hash = translation.source_hash if translation is not None else None
@@ -152,6 +153,7 @@ def _translation_status(
         translation is not None,
         outcomes.sidecar_was_merged(),
         outcomes.is_translation_degraded(report_key),
+        translation is not None and translation.error_kind == LEAF_ERROR_KIND_SOURCE_STALE,
     )
 
 
@@ -183,7 +185,7 @@ def _walk(
             return
         if not isinstance(value, str):
             return
-        source_hash, recorded, merged, degraded = _translation_status(
+        source_hash, recorded, merged, degraded, stale = _translation_status(
             config, report_key, is_verification, use_saved_translation_status,
         )
         disposition = classify_leaf_gate(
@@ -195,6 +197,7 @@ def _walk(
             translation_recorded=recorded,
             sidecar_merged=merged,
             translation_degraded=degraded,
+            translation_stale=stale,
         )
         if disposition is not LeafDisposition.PROCEED:
             if record_matches:
@@ -520,8 +523,7 @@ class ResumeAuditor:
         if job.options.translates:
             return project_known_values(original, known, self._config.max_recursion_depth)
         saved = source.fetch(job.entry.relative_path, STAGE_TRANSLATED)
-        overlay = {path: leaf.value for path, leaf in saved.leaves.items()}
-        return self._inputs.verification_input(job.entry, original, overlay)
+        return self._inputs.verification_input(job.entry, original, saved)
 
     def _audit_job(
         self, source: ResumeAuditSourceProtocol, job: AuditJob,

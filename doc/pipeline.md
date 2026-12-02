@@ -196,13 +196,17 @@ Diagnostic write failures are logged and never interrupt leaf fallback.
   `failure_kind: interrupted`, `usage_unknown: true` and unknown token
   counts. Refused admission is not an attempt. Abandoning the client wait
   does not cancel provider-side generation or billing.
-  Accepted progress is flushed after persistence locks unwind. Cache,
+  Accepted progress is flushed after persistence locks unwind. The current
+  file's sidecar is saved after a successful graceful checkpoint; a failed
+  commit does not publish new sidecar statuses. Cache,
   reports and preview are finalized once, then heartbeat ends as
   `interrupted` with exit `130`, even after an unsuccessful preflight. A
   first signal during normal final writes lets them finish and changes the
   exit to `130`; a repeated signal during finalization skips remaining
   saves. Forced exit can leave reports or the terminal heartbeat incomplete;
-  already committed state stays. The handler performs no storage,
+  it does not start another terminal heartbeat write or wait for the writer
+  lock/thread. An atomic write already in progress may finish.
+  Already committed state stays. The handler performs no storage,
   cache, report or heartbeat IO. Stdout and heartbeat describe the wait;
   the log names the stopped file, stage and finished-leaf count, excluding
   an abandoned leaf.
@@ -252,7 +256,10 @@ within it, storage uses short transactions and verifies the header identity
 before each batch. No transaction spans an HTTP request.
 
 `PRAGMA user_version` is **1**. Version 0 with all current schema tables can
-be adopted after interrupted creation; other versions fail the run.
+be adopted after interrupted creation only after all required columns are
+validated; other versions fail the run. Read-only and writable opens both
+validate the required tables and columns. Schema/read failures return exit
+`2` for processing, audit, export and import without replacing accepted rows.
 Opening a database runs `PRAGMA quick_check` (it does not compare index
 contents with tables). Writers set `foreign_keys=ON`, journal mode DELETE,
 `synchronous=FULL`, and a 5 second busy timeout. WAL is not used.
@@ -327,13 +334,25 @@ with an empty `input_digest` can be exported; editing one is rejected until
 a matching `--continue` stores the digest. Relative file identities allow
 dotfiles; roots, drive prefixes, and `.`/`..` components are forbidden.
 
-Export, import validation, and cache population recover inputs with the same
-rules. Translation uses the original leaf. Verification uses an explicit
+Import validation and cache population strictly recover compatible inputs.
+Translation uses the original leaf. Verification uses an explicit
 manifest draft; otherwise accepted translation leaves overlay `translated/`.
 If no translation row exists, the view supplies the input. A present input
 digest must match this effective text; a stale view cannot override a newer
 accepted translation. Cache population skips incompatible inputs with a
 warning instead of indexing changed text under an old request key.
+
+Export includes the whole committed work, even files outside the selected
+target. Those source paths are resolved safely relative to the target
+directory and protected against package overwrite. Unknown drafts/profiles
+are not guessed. Export leaves unavailable or digest-mismatched request text
+as `source: null` and an unavailable original reference as `reference: null`,
+with a warning, preserving the record's identity and accepted answer. An old
+verification candidate can therefore remain in progress after a fresh
+translation without blocking review of the new translation. Import ignores
+unchanged records as usual; editing a null-source record or a file outside
+the selected target rejects the entire package. Restore its inputs and export
+under the appropriate target before editing it. No schema migration is needed.
 
 Import plans every changed leaf of that cache key, sets `origin=import`,
 and increments `revision` only where the stored value changes. A leaf that
@@ -345,7 +364,12 @@ transaction. Import does not open the LLM cache. Stage views catch up on
 the next `run --continue`. Standalone `--stage verify --continue` overlays
 accepted translation leaves from progress onto the `translated/` tree so
 imported translations are proofread without waiting for that view to be
-republished. Explicit drafts retain precedence. Without a draft,
+republished. The same reader supplies resume audit and processing with
+translation provenance: matching committed input digests override stale
+sidecar gates, absent accepted translations are skipped, and mismatched
+digests follow `source_stale`. Legacy rows without leaf digests require a
+matching file source digest or matching sidecar source/output hashes;
+otherwise verification skips them with a warning. Explicit drafts retain precedence. Without a draft,
 `--stage verify` without `--continue` reads the view file only.
 
 A fresh run replaces only the file/stage pairs it enters. Before the first
@@ -396,6 +420,12 @@ Leaf identities in `run_report.json` / sidecars (schema version **2**) are
 compact JSON arrays of `KeyPath` segments (e.g. `["a.b"]` vs `["a","b"]`),
 so a literal dotted key cannot collide with a nested path. Logs still show
 the human dotted form.
+
+New sidecars include `translation_started`, a boolean recording translation
+provenance even when a graceful stop happened before the first leaf. An
+empty translation sidecar then keeps untranslated leaves out of verification.
+Verification-only sidecars leave it false. Older sidecars without this field
+retain the existing translation-record detection; the schema version is unchanged.
 
 **File identities** (the `files` map keys in `run_report.json`, and
 `relative_path` in each leaves sidecar) are target-relative paths with

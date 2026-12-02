@@ -195,6 +195,15 @@ def _user_tables(connection: sqlite3.Connection) -> frozenset:
 
 
 
+def _require_schema_columns(connection: sqlite3.Connection) -> None:
+    """Check every required table and column without changing the database."""
+    if not _SCHEMA_TABLES.issubset(_user_tables(connection)):
+        raise ProgressError('progress database is missing its tables')
+    connection.execute(_WORK_LEAF_SQL + ' LIMIT 0')
+    connection.execute(_FILE_STAGE_SQL + ' LIMIT 0')
+    connection.execute('SELECT key, value FROM meta LIMIT 0')
+
+
 def _require_readable_schema(connection: sqlite3.Connection) -> None:
     """Reject a database whose version or tables this program cannot read."""
     version = int(connection.execute('PRAGMA user_version').fetchone()[0])
@@ -203,11 +212,7 @@ def _require_readable_schema(connection: sqlite3.Connection) -> None:
             f"progress database has unsupported schema version {version} "
             f"(expected {PROGRESS_SCHEMA_VERSION})"
         )
-    if not _SCHEMA_TABLES.issubset(_user_tables(connection)):
-        raise ProgressError('progress database is missing its tables')
-    connection.execute(_WORK_LEAF_SQL + ' LIMIT 0')
-    connection.execute(_FILE_STAGE_SQL + ' LIMIT 0')
-    connection.execute('SELECT key, value FROM meta LIMIT 0')
+    _require_schema_columns(connection)
 
 
 def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
@@ -333,11 +338,14 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
     connection = _connect_readonly(db_path, file_ops)
     try:
         _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
+        _require_readable_schema(connection)
         connection.execute('BEGIN')
         try:
             rows = connection.execute(_WORK_LEAF_SQL).fetchall()
         finally:
             connection.rollback()
+    except sqlite3.Error as exc:
+        raise ProgressError(f"Cannot read accepted work from {db_path}: {exc}") from exc
     finally:
         connection.close()
     return [_work_leaf(row) for row in rows]
@@ -347,11 +355,18 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
 def read_file_stage(
     connection: sqlite3.Connection, relative_path: str, stage: str,
 ) -> Optional[FileStageHeader]:
-    """Return one file/stage header from an open connection, or None."""
-    row = connection.execute(
-        _FILE_STAGE_SQL + ' WHERE relative_path = ? AND stage = ?',
-        (relative_path, stage),
-    ).fetchone()
+    """Return one file/stage header from an open connection, or None.
+
+    Raises:
+        ProgressError: The header cannot be read.
+    """
+    try:
+        row = connection.execute(
+            _FILE_STAGE_SQL + ' WHERE relative_path = ? AND stage = ?',
+            (relative_path, stage),
+        ).fetchone()
+    except sqlite3.Error as exc:
+        raise ProgressError(f"Cannot read progress header for {relative_path} ({stage}): {exc}") from exc
     if row is None:
         return None
     return FileStageHeader(
@@ -363,12 +378,19 @@ def read_file_stage(
 def read_stage_leaves(
     connection: sqlite3.Connection, relative_path: str, stage: str,
 ) -> Dict[str, StoredLeaf]:
-    """Return accepted leaves for one file and stage from an open connection."""
-    rows = connection.execute(
-        'SELECT leaf_path, cache_key, value, revision, origin, input_digest, fingerprints_json '
-        'FROM leaf WHERE relative_path = ? AND stage = ?',
-        (relative_path, stage),
-    ).fetchall()
+    """Return accepted leaves for one file and stage from an open connection.
+
+    Raises:
+        ProgressError: The accepted leaves cannot be read.
+    """
+    try:
+        rows = connection.execute(
+            'SELECT leaf_path, cache_key, value, revision, origin, input_digest, fingerprints_json '
+            'FROM leaf WHERE relative_path = ? AND stage = ?',
+            (relative_path, stage),
+        ).fetchall()
+    except sqlite3.Error as exc:
+        raise ProgressError(f"Cannot read accepted leaves for {relative_path} ({stage}): {exc}") from exc
     return {
         row[0]: StoredLeaf(
             cache_key=row[1], value=row[2], revision=row[3], origin=row[4],
@@ -506,7 +528,7 @@ class ResumeAuditSource:
                 self._connection, relative_path, stage,
             )
             return ResumeAuditStage(header, leaves)
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, ProgressError) as exc:
             raise ProgressError(
                 f"Cannot read stage {relative_path} ({stage}) from {self._db_path}: {exc}"
             ) from exc
@@ -797,12 +819,14 @@ class ProgressStore:
                     ('schema', str(PROGRESS_SCHEMA_VERSION)),
                 )
             elif version == 0 and tables == _SCHEMA_TABLES:
+                _require_schema_columns(self._conn)
                 self._conn.execute(f'PRAGMA user_version = {PROGRESS_SCHEMA_VERSION}')
             elif version != PROGRESS_SCHEMA_VERSION or not _SCHEMA_TABLES.issubset(tables):
                 raise ProgressError(
                     f"progress database {self.db_path} has unsupported schema version {version} "
                     f"(expected {PROGRESS_SCHEMA_VERSION})"
                 )
+            _require_readable_schema(self._conn)
             self._conn.execute('PRAGMA journal_mode = DELETE')
             self._conn.execute('PRAGMA synchronous = FULL')
             self._conn.execute('PRAGMA foreign_keys = ON')
@@ -1034,9 +1058,16 @@ class ProgressStore:
                 ) from exc
 
     def read_work(self) -> List[WorkLeaf]:
-        """Return every accepted leaf in this database."""
-        with self._lock:
-            rows = self._conn.execute(_WORK_LEAF_SQL).fetchall()
+        """Return every accepted leaf in this database.
+
+        Raises:
+            ProgressError: The accepted work cannot be read.
+        """
+        try:
+            with self._lock:
+                rows = self._conn.execute(_WORK_LEAF_SQL).fetchall()
+        except sqlite3.Error as exc:
+            raise ProgressError(f"Cannot read accepted work from {self.db_path}: {exc}") from exc
         return [_work_leaf(row) for row in rows]
 
     def apply_review(self, plan: ApplyPlan) -> None:

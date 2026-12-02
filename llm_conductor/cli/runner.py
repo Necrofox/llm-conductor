@@ -68,7 +68,7 @@ from llm_conductor.core.cache import format_sampling_omission
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.progress import ProgressStore, open_resume_audit_source
-from llm_conductor.core.progress_types import WorkLeaf
+from llm_conductor.core.progress_types import ResumeAuditStage, WorkLeaf
 from llm_conductor.core.review import (
     CachePopulation,
     cache_population,
@@ -228,6 +228,7 @@ class FilePipeline:
             progress=None if self._preview_only else self._progress,
             relative_path=entry.relative_path,
             canonical_imports=None if self._preview_only else self._canonical_imports,
+            on_shutdown_checkpoint=partial(self._write_leaves_sidecar, entry),
         )
 
     def _write_leaves_sidecar(self, entry: TargetEntry) -> None:
@@ -293,16 +294,13 @@ class FilePipeline:
         if options.verifies:
             self._stop_before_stage(entry, 'verification')
             if not options.translates:
-                overlay = None
+                saved = None
                 if self._continue_stage and self._progress is not None:
-                    leaves = self._progress.fetch_leaves(
-                        entry.relative_path, STAGE_TRANSLATED,
+                    saved = ResumeAuditStage(
+                        self._progress.fetch_file_stage(entry.relative_path, STAGE_TRANSLATED),
+                        self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED),
                     )
-                    if leaves:
-                        overlay = {
-                            path: leaf.value for path, leaf in leaves.items()
-                        }
-                data = self._inputs.verification_input(entry, source, overlay)
+                data = self._inputs.verification_input(entry, source, saved)
                 if entry.draft_path is not None:
                     self._config.logger.info(f"Loaded draft data from {entry.draft_path}")
                 else:
@@ -1034,7 +1032,9 @@ class TargetRunner:
                     status.record(EXIT_INTERRUPTED, "run interrupted")
                     if not is_forced_stop():
                         publish_observed_stop()
-                if heartbeat.started and not heartbeat.finalized:
+                if is_forced_stop():
+                    heartbeat.abort()
+                elif heartbeat.started and not heartbeat.finalized:
                     heartbeat.set_problems(status.records)
                     heartbeat.finalize(
                         terminal_status,
@@ -1045,6 +1045,8 @@ class TargetRunner:
                     status.record(EXIT_INTERRUPTED, "run interrupted")
             finally:
                 set_stop_observer(None)
+                if is_forced_stop() and not heartbeat.finalized:
+                    heartbeat.abort()
         code = status.code
         log = self._config.logger.info if code == EXIT_SUCCESS else self._config.logger.error
         log(f"Run finished with exit code {code}")

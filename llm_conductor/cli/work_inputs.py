@@ -7,13 +7,15 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Sequence
 
+from llm_conductor.cli.paths import is_inside
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.constants import STAGE_TRANSLATED
 from llm_conductor.core.io import safe_read_file
+from llm_conductor.core.paths import host_relative_path
 from llm_conductor.core.progress_types import WorkLeaf
 from llm_conductor.core.resume import leaf_input_digest
 from llm_conductor.core.review import string_at
-from llm_conductor.exceptions import ReviewError
+from llm_conductor.exceptions import FileOperationError, ReviewError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
 
@@ -58,6 +60,7 @@ class WorkInputs:
     def __init__(self, target: RunTarget, layout: ResultLayout, leaves: Sequence[WorkLeaf],
                  file_ops: FileOperationsProtocol, logger: Logger):
         self._entries = {entry.relative_path: entry for entry in target.entries}
+        self._directory = target.directory
         self._layout = layout
         self._translated = {
             (leaf.relative_path, leaf.leaf_path): leaf.value
@@ -78,6 +81,58 @@ class WorkInputs:
         if entry is None:
             raise ReviewError(f"accepted progress includes a file that is not in this target: {relative_path}")
         return entry
+
+    def export_source_path(self, relative_path: str) -> str:
+        """Resolve an export source without guessing draft or profile settings.
+
+        Raises:
+            ReviewError: A stored identity escapes the work's source directory.
+        """
+        try:
+            relative = host_relative_path(relative_path)
+        except ValueError as exc:
+            raise ReviewError(f"invalid stored file identity: {relative_path}") from exc
+        if relative_path in self._entries:
+            return self._entries[relative_path].source_path
+        path = os.path.join(self._directory, relative)
+        if not is_inside(os.path.realpath(path), os.path.realpath(self._directory)):
+            raise ReviewError(f"stored source escapes the work directory: {relative_path}")
+        return path
+
+    def resolve_for_export(self, leaf: WorkLeaf) -> LeafTexts:
+        """Recover provable texts, leaving unavailable context null with a warning.
+
+        Unlike import validation, export retains records from the whole work,
+        including a verification candidate whose old request is unrecoverable.
+        Malformed file or leaf identities still reject the entire export.
+        """
+        segments = stored_segments(leaf.leaf_path)
+        path = self.export_source_path(leaf.relative_path)
+        entry = self._entries.get(leaf.relative_path)
+        original = None
+        source = None
+        try:
+            original = string_at(self._read_tree(path, "input data"), segments)
+            if original is not None:
+                if leaf.stage == STAGE_TRANSLATED:
+                    source = original
+                elif entry is not None:
+                    source = self._verification_input(entry, leaf, segments)
+                else:
+                    source = self._translated.get((leaf.relative_path, leaf.leaf_path))
+                if leaf.input_digest and leaf_input_digest(source) != leaf.input_digest:
+                    source = None
+                if entry is None and not leaf.input_digest:
+                    source = None
+        except FileOperationError:
+            source = None
+        if source is None:
+            self._logger.warning(
+                f"Review context unavailable for {leaf.relative_path} stage {leaf.stage} "
+                f"leaf {leaf.leaf_path}; exporting source=null. "
+                "Restore the matching inputs and select their target before editing this record."
+            )
+        return LeafTexts(source, original if leaf.stage != STAGE_TRANSLATED else None)
 
     def _read_tree(self, path: str, label: str) -> Any:
         with self._lock:

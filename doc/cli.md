@@ -64,6 +64,21 @@ work. `--package` must not alias an input, a draft, the manifest, a config,
 a glossary, or a context file, and it must not sit inside the result root,
 the cache directory, or the log directory.
 
+Export includes accepted records from the entire result root, including files
+outside the selected target. It protects those files' source paths against
+package overwrite too. For an unselected file it resolves only a safe relative
+source path; it does not guess an external draft or profile. Unavailable or
+digest-mismatched request text is exported as `source: null` with a warning;
+an unavailable original reference is `reference: null`. Identity, revision and
+accepted answers are retained. This also lets a new translation be reviewed
+when an older verification request can no longer be reconstructed.
+
+Unchanged records with unavailable context are valid. Editing a record with
+`source: null`, or editing a file outside the selected target, rejects the
+whole import with exit `2`. Restore the matching inputs and export again
+using that file's target (or a manifest containing the files and their
+profiles/drafts) before editing it.
+
 A package error, an identity or fingerprint mismatch, and a progress error
 exit `2`. A held work lock exits `7`. An interrupt before commit exits `130`
 and rolls the import transaction back. Success with no edits exits `0`.
@@ -76,6 +91,11 @@ those views and does not write the LLM cache. `--stage verify --continue`
 overlays accepted translations from progress onto the `translated/` view
 before proofreading, so a translation import is visible without republishing
 that view first. An explicit manifest `draft` remains the verification input.
+Committed translation input digests also reconcile the verification gates:
+accepted progress overrides stale sidecar flags, missing translations are
+skipped, and a changed original follows `source_stale`. Legacy rows require
+a matching stored source digest or matching sidecar hashes; otherwise they
+are skipped with a warning until their metadata is restored.
 Without a draft, `--stage verify` without `--continue` reads `translated/` only.
 Review also supports verification-only work with an external draft or an
 existing `translated/` file, without translation rows in progress.
@@ -405,6 +425,9 @@ request refused before admission is not an attempt. The first Ctrl+C
 during normal final writes lets them finish with exit `130`; another
 signal skips remaining saves and can leave reports or the terminal snapshot
 incomplete. See [shutdown behavior](pipeline.md#resilience).
+Forced finalization stops the heartbeat without another terminal write or
+waiting for its writer lock/thread. An atomic operation already in progress
+may finish; the last heartbeat can still say `running`.
 
 On Windows, readers should retry transient sharing violations when opening
 the snapshot during atomic replacement. Use bounded retries and report a

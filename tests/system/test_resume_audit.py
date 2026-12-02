@@ -768,7 +768,7 @@ def test_empty_canonical_answer_is_known_and_skips_verification(
     assert workspace.read_json("result/job.toml/final/two.json") == {"a": ""}
 
 
-def test_verify_only_audit_and_run_apply_the_same_sidecar_gates(
+def test_verify_only_audit_and_run_prefer_committed_progress_over_stale_sidecar(
         workspace, model, run_main, caplog):
     workspace.write_json("four.json", FOUR)
     assert run_main("run", "--target", "four.json", "--no-cache") == EXIT_SUCCESS
@@ -786,13 +786,13 @@ def test_verify_only_audit_and_run_apply_the_same_sidecar_gates(
     assert run_main(
         "run", "--target", "four.json", "--stage", "verify", "--dry-run", "--continue", "--no-cache",
     ) == EXIT_SUCCESS
-    assert "four.json redacted: loaded 4 candidate(s), confirmed 1, resume miss 0, undetermined 0, skipped 3" in caplog.text
+    assert "four.json redacted: loaded 4 candidate(s), confirmed 4, resume miss 0, undetermined 0, skipped 0" in caplog.text
     assert _files(workspace.root) == before
     assert not model.requests
     caplog.clear()
     assert run_main(
         "run", "--target", "four.json", "--stage", "verify", "--continue", "--no-cache",
     ) == EXIT_SUCCESS
-    assert "Verification: resume 1, cache hits 0, dedup 0, API attempts 0" in caplog.text
+    assert "Verification: resume 4, cache hits 0, dedup 0, API attempts 0" in caplog.text
     assert not model.model_calls
-    assert workspace.read_json("result/four.json/final/four.json")["c"] == "Three"
+    assert workspace.read_json("result/four.json/final/four.json")["c"] == "OK(RU(Three))"

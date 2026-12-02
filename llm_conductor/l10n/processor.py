@@ -8,6 +8,7 @@ from llm_conductor.constants import (
     FAILURE_KIND_REJECTED,
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
+    LEAF_ERROR_KIND_SOURCE_STALE,
     LEAF_SKIP_REASON_TRANSLATION_MISSING,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
@@ -501,6 +502,9 @@ class RecursiveProcessor:
             sidecar_merged=outcomes.sidecar_was_merged() if is_verification else False,
             translation_degraded=(
                 outcomes.is_translation_degraded(leaf_path) if is_verification else False
+            ),
+            translation_stale=(
+                translation is not None and translation.error_kind == LEAF_ERROR_KIND_SOURCE_STALE
             ),
         )
         if disposition is LeafDisposition.SOURCE_STALE:
@@ -1218,6 +1222,7 @@ def process_stage_recursive(
     progress: Optional['ProgressStorageProtocol'] = None,
     relative_path: str = '',
     canonical_imports: Optional[Mapping[str, str]] = None,
+    on_shutdown_checkpoint: Optional[Callable[[], None]] = None,
 ) -> Any:
     """
     Run one pipeline stage over a JSON tree and write the stage output file.
@@ -1242,6 +1247,7 @@ def process_stage_recursive(
         progress: Open progress store for this result root. None skips resume.
         relative_path: Portable file identity for the progress rows.
         canonical_imports: Imported answers for this work, keyed by full cache key.
+        on_shutdown_checkpoint: Publish provenance after a successful graceful checkpoint.
 
     Returns:
         The processed tree, with the structure of input_data.
@@ -1275,6 +1281,8 @@ def process_stage_recursive(
     )
 
     try:
+        if not preview_only and not is_verification:
+            config.leaf_outcomes.mark_translation_started()
         if config.value_deduplication_enabled and not is_verification:
             processor.build_dedup_index(input_data)
         elif is_verification and config.is_debug_mode:
@@ -1341,6 +1349,10 @@ def process_stage_recursive(
             begin_finalization()
             publish_observed_stop()
             _log_stopped_file(heartbeat, config.logger)
-            if resume_session is not None:
-                resume_session.flush_for_shutdown()
+            if (resume_session is not None and resume_session.flush_for_shutdown()
+                    and on_shutdown_checkpoint is not None):
+                try:
+                    on_shutdown_checkpoint()
+                except (FileOperationError, OSError) as checkpoint_error:
+                    config.logger.warning(f"Could not save shutdown provenance: {checkpoint_error}")
         raise

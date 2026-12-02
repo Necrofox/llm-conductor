@@ -436,6 +436,23 @@ def test_unsupported_schema_is_not_replaced(tmp_path):
     assert db.read_bytes() == before
 
 
+@pytest.mark.parametrize('operation', ['header', 'leaves', 'work'])
+def test_writable_store_translates_late_read_failures(tmp_path, operation):
+    store, _logger = _open(tmp_path / 'result', False)
+    try:
+        store._conn.set_authorizer(lambda *_args: sqlite3.SQLITE_DENY)
+        with pytest.raises(ProgressError, match='Cannot read'):
+            if operation == 'header':
+                store.fetch_file_stage('sample.json', 'translated')
+            elif operation == 'leaves':
+                store.fetch_leaves('sample.json', 'translated')
+            else:
+                store.read_work()
+    finally:
+        store._conn.set_authorizer(None)
+        store.close()
+
+
 def test_corrupt_database_is_copied_and_kept(tmp_path):
     root = tmp_path / 'result'
     root.mkdir()

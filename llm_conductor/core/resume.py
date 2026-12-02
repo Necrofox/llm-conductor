@@ -594,8 +594,8 @@ class StageResumeSession:
             )
         return True
 
-    def flush_for_shutdown(self) -> None:
-        """Commit and write the overlay view. Failures are logged, not raised."""
+    def flush_for_shutdown(self) -> bool:
+        """Commit and publish the overlay, returning whether both succeeded."""
         try:
             self.commit()
             tree = overlay_resume_values(self.source, self.snapshot_values())
@@ -606,5 +606,8 @@ class StageResumeSession:
                 self.logger.warning(
                     f"Resume flush during shutdown did not fully succeed ({self.stage_path})"
                 )
+                return False
+            return True
         except Exception as exc:  # noqa: BLE001 - signal path must finish
             self.logger.warning(f"Failed to flush stage resume during shutdown: {exc}")
+            return False

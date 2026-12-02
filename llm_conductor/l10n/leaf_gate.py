@@ -32,6 +32,7 @@ def classify_leaf_gate(
     translation_recorded: bool,
     sidecar_merged: bool,
     translation_degraded: bool,
+    translation_stale: bool = False,
 ) -> LeafDisposition:
     """
     Classify a leaf with the same order as the stage processor.
@@ -39,6 +40,8 @@ def classify_leaf_gate(
     ``source_stale`` is decided before the blank/content skip. Verification
     skip reasons apply only after the leaf would otherwise be sent.
     """
+    if is_verification and translation_stale:
+        return LeafDisposition.SOURCE_STALE
     if (
         is_verification
         and translation_recorded

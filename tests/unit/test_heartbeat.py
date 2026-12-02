@@ -64,6 +64,41 @@ def _read(writer: HeartbeatWriter) -> dict:
     return json.loads(text)
 
 
+def test_abort_does_not_wait_for_busy_writer_or_start_another_save(tmp_path, monkeypatch):
+    writer = _writer(tmp_path, interval_sec=0.01)
+    entered = threading.Event()
+    release = threading.Event()
+    aborted = threading.Event()
+    writes = []
+    original = heartbeat_module.safe_write_file
+
+    def blocked(*args, **kwargs):
+        writes.append(True)
+        entered.set()
+        assert release.wait(5)
+        return original(*args, **kwargs)
+
+    writer.start()
+    monkeypatch.setattr(heartbeat_module, 'safe_write_file', blocked)
+    try:
+        assert entered.wait(2)
+
+        def abort():
+            writer.abort()
+            writer.finalize(HEARTBEAT_STATUS_INTERRUPTED, EXIT_INTERRUPTED)
+            aborted.set()
+
+        thread = threading.Thread(target=abort, daemon=True)
+        thread.start()
+        assert aborted.wait(1), 'abort waited for the heartbeat writer lock'
+        assert writer.finalized
+    finally:
+        release.set()
+        writer.abort()
+        writer._join_pulse()
+    assert writes == [True]
+
+
 @pytest.mark.parametrize('permanent', [False, True])
 def test_heartbeat_reader_handles_sharing_violations(tmp_path, monkeypatch, no_sleep, permanent):
     writer = _writer(tmp_path)

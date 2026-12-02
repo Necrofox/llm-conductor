@@ -33,6 +33,7 @@ from llm_conductor.constants import (
     STOP_WAIT_REPEATED,
 )
 from llm_conductor.core.io import safe_write_file
+from llm_conductor.core.shutdown import is_forced_stop
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import FileOperationsProtocol, FileStopProgress, Logger
 
@@ -89,6 +90,7 @@ class HeartbeatWriter:
         self._logger = logger
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._aborted = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
         self._started = False
@@ -143,8 +145,13 @@ class HeartbeatWriter:
 
     @property
     def finalized(self) -> bool:
-        """True after finalize() has written the terminal snapshot."""
-        return self._final
+        """True after terminal publication or abort without another snapshot."""
+        return self._final or self._aborted.is_set()
+
+    def abort(self) -> None:
+        """Stop future saves without IO, acquiring the writer lock, or joining it."""
+        self._aborted.set()
+        self._stop.set()
 
     def set_activity(self, activity: str) -> None:
         """
@@ -268,9 +275,13 @@ class HeartbeatWriter:
         replacement, or waits for a replacement already in progress, so an
         abandoned IO worker cannot publish an older snapshot later.
         """
+        if self._aborted.is_set() or is_forced_stop():
+            return
         try:
             os.makedirs(self._cache_dir, exist_ok=True)
             payload = json.dumps(self._snapshot(), ensure_ascii=False, separators=(',', ':'))
+            if self._aborted.is_set() or is_forced_stop():
+                return
             wrote = safe_write_file(
                 self._path, payload, 'heartbeat progress state',
                 self._file_ops, self._logger,
@@ -403,6 +414,9 @@ class HeartbeatWriter:
             exit_code: Same code the process will exit with.
             stop_signal: Optional signal resolver, rechecked after terminal IO.
         """
+        if self._aborted.is_set() or is_forced_stop():
+            self.abort()
+            return
         self._stop.set()
         try:
             with self._lock:
@@ -430,13 +444,16 @@ class HeartbeatWriter:
                             self._flush_unlocked()
                     self._final = True
         finally:
-            self._join_pulse()
+            if is_forced_stop():
+                self.abort()
+            else:
+                self._join_pulse()
 
     def _pulse(self) -> None:
         """Rewrite the clock until finalize stops this thread."""
         while not self._stop.wait(self._interval_sec):
             with self._lock:
-                if not self._started or self._final:
+                if self._stop.is_set() or self._aborted.is_set() or not self._started or self._final:
                     return
                 self._flush_unlocked()
 

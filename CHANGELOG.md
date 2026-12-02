@@ -69,6 +69,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep verification gates consistent with committed translations after a
+  graceful stop, and publish the current sidecar only after its checkpoint
+  succeeds. Empty interrupted stages retain translation provenance too.
+  Resume audit uses the same provenance reconciliation.
+- Export the whole shared result root without guessing unselected drafts or
+  profiles. Unrecoverable request context is null and cannot be edited;
+  stale verification candidates no longer block review of new translations.
+  Package paths also protect unselected source files in that work.
+- Forced finalization no longer starts a terminal heartbeat save or waits
+  for its writer lock/thread. Already-started atomic IO may finish.
+- Validate required SQLite columns on writable opens and before adopting
+  version-zero state; translate read failures consistently into progress
+  errors (exit 2), preserving accepted rows.
 - Matching resume hits populate the enabled LLM cache with normal request
   metadata and participate in cache auto-save while remaining non-API
   `resume` usage. `--no-cache` and `[cache].enabled = false` prevent this.

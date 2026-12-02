@@ -177,7 +177,7 @@ def test_signals_during_terminal_writes_do_not_restart_finalization(
         assert workspace.exists('result/sample.json/usage.json')
         assert workspace.exists('preview.jsonl')
     else:
-        assert not any(name != 'heartbeat' for name in calls[calls.index(point) + 1:])
+        assert calls[calls.index(point) + 1:] == []
 
 
 def test_repeated_stop_during_preflight_records_unknown_attempt(workspace, model, run_main):

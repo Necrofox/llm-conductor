@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
+from llm_conductor.cli.paths import validate_package_path
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import validate_runtime_config
@@ -74,7 +75,7 @@ class ReviewValidationContext:
 def _export_records(inputs: WorkInputs, leaves: Sequence[WorkLeaf]) -> List[ReviewRecord]:
     records = []
     for leaf in leaves:
-        texts = inputs.resolve(leaf)
+        texts = inputs.resolve_for_export(leaf)
         records.append(ReviewRecord(
             relative_path=leaf.relative_path,
             stage=leaf.stage,
@@ -153,6 +154,8 @@ def _check_edit(context: ReviewValidationContext, edit: ReviewEdit,
                 analyzer: LinguisticContext) -> None:
     config = context.config
     record = edit.record
+    if record.source is None:
+        raise ReviewError("review edit has unavailable source text; restore its inputs and export again")
     entry = context.inputs.entry(record.relative_path)
     runtime, operation = _runtime_for_edit(context, entry, record.stage)
     source_tree = context.inputs.source_tree(entry)
@@ -239,13 +242,18 @@ def export_work(
     Write a review package for the committed progress of this work.
 
     Raises:
-        ReviewError: Progress is missing or a source text cannot be recovered.
+        ReviewError: A committed file or leaf identity is malformed.
         ProgressError: Progress is missing.
         LockUnavailableError: Another command holds this work.
     """
     with hold_work(target.path, layout.root):
         leaves = load_committed_leaves(layout.root, config.file_ops)
         inputs = WorkInputs(target, layout, leaves, config.file_ops, config.logger)
+        validate_package_path(
+            package_path,
+            input_paths=[inputs.export_source_path(leaf.relative_path) for leaf in leaves],
+            reserved_dirs=(),
+        )
         records = _export_records(inputs, leaves)
         parent = os.path.dirname(package_path)
         if parent:

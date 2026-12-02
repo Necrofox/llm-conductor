@@ -19,7 +19,7 @@ import hashlib
 import json
 import threading
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 from llm_conductor.constants import (
     LEAF_ERROR_KIND_SOURCE_STALE,
@@ -223,10 +223,15 @@ class LeafOutcomeRecorder:
             return True
 
     def sidecar_was_merged(self) -> bool:
-        """True when a translation record was loaded for the active file."""
+        """True when translation provenance exists for the active file."""
         with self._lock:
             file_key = self._active_file or ''
             return file_key in self._sidecar_merged_files
+
+    def mark_translation_started(self) -> None:
+        """Remember an entered translation stage, including one with no answers."""
+        with self._lock:
+            self._sidecar_merged_files.add(self._active_file or '')
 
     def record(self, leaf_path: str, stage: str, record: LeafStageRecord) -> None:
         """Store the outcome of one stage for the active file's leaf."""
@@ -235,6 +240,17 @@ class LeafOutcomeRecorder:
             leaves = self._files.setdefault(file_key, {})
             stages = leaves.setdefault(leaf_path, {})
             stages[stage] = record
+
+    def replace_translation_records(self, records: Mapping[str, LeafStageRecord]) -> None:
+        """Use committed translation provenance for the active file, even if empty."""
+        with self._lock:
+            file_key = self._active_file or ''
+            leaves = self._files.setdefault(file_key, {})
+            for stages in leaves.values():
+                stages.pop(OPERATION_TRANSLATION, None)
+            for path, record in records.items():
+                leaves.setdefault(path, {})[OPERATION_TRANSLATION] = record
+            self._sidecar_merged_files.add(file_key)
 
     def get_translation_record(self, leaf_path: str) -> Optional[LeafStageRecord]:
         """Return the active file's translation stage record, or None."""
@@ -269,6 +285,8 @@ class LeafOutcomeRecorder:
             return
         with self._lock:
             file_leaves = self._files.setdefault(file_key, {})
+            if payload.get('translation_started') is True:
+                self._sidecar_merged_files.add(file_key)
             for leaf_path, stages_raw in leaves_raw.items():
                 if not isinstance(leaf_path, str) or not isinstance(stages_raw, dict):
                     continue
@@ -287,6 +305,7 @@ class LeafOutcomeRecorder:
         file_key = portable_file_identity(relative_path)
         with self._lock:
             leaves = self._files.get(file_key, {})
+            translation_started = file_key in self._sidecar_merged_files
             serialized: Dict[str, Dict[str, Any]] = {}
             for leaf_path, stages in leaves.items():
                 serialized[leaf_path] = {
@@ -295,6 +314,7 @@ class LeafOutcomeRecorder:
         return {
             'schema_version': LEAF_REPORT_SCHEMA_VERSION,
             'relative_path': file_key,
+            'translation_started': translation_started,
             'leaves': serialized,
         }
 
