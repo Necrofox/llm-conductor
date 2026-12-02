@@ -18,10 +18,15 @@ Used by ``.github/workflows/release.yml`` after PyInstaller, and locally::
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 CONDUCTOR_TOML = "conductor.toml"
@@ -45,6 +50,82 @@ def _run(argv: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
 def _fail(message: str) -> int:
     print(f"SMOKE FAIL: {message}", file=sys.stderr)
     return 1
+
+
+def _review_smoke(exe: Path, directory: Path) -> int:
+    """Exercise v1 preview, migration, import, and undo against a local stub."""
+    class ModelStub(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers['Content-Length']))
+            payload = json.dumps({'message': {'content': 'OLD'}, 'done': True,
+                                  'prompt_eval_count': 1, 'eval_count': 1}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(('127.0.0.1', 0), ModelStub)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    (directory / CONDUCTOR_TOML).write_text('[cache]\nenabled=false\n', encoding='utf-8')
+    (directory / LLM_TOML).write_text(
+        f'[translation.api]\nurl="http://127.0.0.1:{server.server_port}/api/chat"\n'
+        'model="smoke"\n[preflight]\ncheck_availability=false\n', encoding='utf-8')
+    target = directory / 'input.json'
+    target.write_text('{"a":"Hello"}', encoding='utf-8')
+    package = directory / 'review.json'
+
+    def command(*args):
+        result = _run([str(exe), *args], cwd=directory)
+        print(f'review smoke {args[0]} exit={result.returncode}')
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+
+    try:
+        command('run', '--target', str(target), '--stage', 'translate', '--no-cache')
+        db = directory / 'result/input.json/progress.sqlite'
+        # Convert the disposable fixture to the previous, independent v1 layout.
+        with closing(sqlite3.connect(db)) as connection, connection:
+            triggers = connection.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
+            for (name,) in triggers:
+                connection.execute(f'DROP TRIGGER "{name}"')
+            tables = connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            for (name,) in tables:
+                if name not in {'meta', 'file_stage', 'leaf'}:
+                    connection.execute(f'DROP TABLE "{name}"')
+            connection.execute('ALTER TABLE leaf DROP COLUMN input_kind')
+            connection.execute('PRAGMA user_version=1')
+            connection.execute("UPDATE meta SET value='1' WHERE key='schema'")
+        command('export', '--target', str(target), '--package', str(package))
+        document = json.loads(package.read_text(encoding='utf-8'))
+        document['records'][0]['answer'] = 'FIXED'
+        package.write_text(json.dumps(document), encoding='utf-8')
+        before = db.read_bytes()
+        command('import', '--target', str(target), '--package', str(package), '--dry-run', '--details')
+        if db.read_bytes() != before:
+            raise RuntimeError('preview changed the v1 database')
+        command('import', '--target', str(target), '--package', str(package))
+        if not db.with_name('progress.sqlite.pre-migration').is_file():
+            raise RuntimeError('migration did not preserve its backup')
+        command('undo-import', '--target', str(target), '--dry-run', '--details')
+        (directory / LLM_TOML).unlink()
+        target.unlink()
+        command('undo-import', '--target', str(target), '--no-cache')
+        with closing(sqlite3.connect(db)) as connection, connection:
+            if connection.execute('SELECT value FROM leaf').fetchone() != ('OLD',):
+                raise RuntimeError('undo did not restore the accepted answer')
+            if connection.execute('SELECT COUNT(*) FROM review_journal').fetchone()[0]:
+                raise RuntimeError('undo journal was not consumed')
+        return 0
+    except (OSError, sqlite3.Error, RuntimeError) as exc:
+        return _fail(f'review/migration: {exc}')
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=2)
 
 
 def smoke(exe: Path, expected_version: str) -> int:
@@ -103,6 +184,8 @@ def smoke(exe: Path, expected_version: str) -> int:
                 f"check from foreign cwd exited {check_proc.returncode} "
                 f"(frozen resolve_app_dir likely broken): {check_out!r}"
             )
+        if _review_smoke(smoke_exe, smoke_dir):
+            return 1
 
     print(f"SMOKE OK: {exe.name} version={expected_version}")
     return 0

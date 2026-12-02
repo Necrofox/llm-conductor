@@ -26,6 +26,7 @@ from typing import (
 
 from llm_conductor.constants import DEFAULT_CONTENT_IDENTITY
 from llm_conductor.core.progress_types import (
+    CacheWriteObligation,
     FileStageHeader,
     ResumeAuditStage,
     StoredLeaf,
@@ -218,6 +219,8 @@ class ProgressStorageProtocol(Protocol):
     def fetch_leaves(self, relative_path: str, stage: str) -> Dict[str, StoredLeaf]: ...
     def replace_file_stage(self, relative_path: str, stage: str) -> None: ...
     def complete_file_stage(self, header: FileStageHeader) -> None: ...
+    def mark_published(self, relative_path: str, stage: str) -> None: ...
+    def is_view_stale(self, relative_path: str, stage: str) -> bool: ...
     def write_stage_changes(self, header: FileStageHeader,
                             upserts: Mapping[str, StoredLeaf], deletes: Sequence[str]) -> None: ...
 
@@ -252,6 +255,21 @@ class HasFileOps(Protocol):
 # CACHE MANAGER PROTOCOLS
 # ============================================================================
 @runtime_checkable
+class CacheWriteObserverProtocol(Protocol):
+    """Durable registration of actual cache file writes."""
+
+    def prepare_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None: ...
+    def confirm_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None: ...
+
+
+class CacheCleanupStoreProtocol(Protocol):
+    """Persistent write intentions and outstanding cache cleanup."""
+
+    def cache_obligations(self) -> List[CacheWriteObligation]: ...
+    def finish_cache_obligation(self, obligation: CacheWriteObligation, *, written: bool = False) -> None: ...
+
+
+@runtime_checkable
 class CacheManagerProtocol(Protocol):
     """
     Public surface of the disk cache of model replies.
@@ -266,6 +284,7 @@ class CacheManagerProtocol(Protocol):
     def delete(self, operation_type: str, key: str) -> bool: ...
     def load(self, cache_type: str) -> bool: ...
     def save(self, cache_type: str) -> bool: ...
+    def bind_review(self, observer: Optional[CacheWriteObserverProtocol]) -> None: ...
     def create_cache_key(self, operation_type: str, model: str, system_prompt: str,
                           enhanced_prompt: str, mode: str, value: str,
                           sampling_identity: str, *, api_url: str = '',

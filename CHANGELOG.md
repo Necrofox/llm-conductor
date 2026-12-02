@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only `import --dry-run`, detailed terminal impact reports, and
+  `undo-import` with strict conflict detection and atomic restoration of the
+  last nonempty import. Independent subsequent progress is preserved.
+- SQLite v2 with pre-migration backups, permanent revision allocation, stage
+  generations, verification-input provenance, stale-view markers, and durable
+  cache-write registration and targeted cleanup after undo. Frozen drafts
+  remain independent of translation checkpoint edits. The review package
+  remains schema v1; older executables reject v2 progress databases.
+
 - `run --dry-run --continue` reports which accepted leaves can be resumed,
   without migrating or writing progress. The audit accounts for canonical
   imported answers across the result root, validates pilot-index locations,

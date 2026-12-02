@@ -25,6 +25,8 @@ Equivalent mutations (5th tuple element = True) do not change behaviour
 and are expected to survive; the list is for the history of findings:
   - unmask_order: [T1] is not a prefix of [T10] (closing bracket), so
     replacement order in unmask_tags() has no effect — doc/pipeline.md;
+  - review_import_writes_cache: review commands construct a non-persistent
+    cache manager, so an injected save has no disk effects;
 """
 import shutil
 import subprocess
@@ -45,6 +47,43 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ("review_reindexes_every_record", "llm_conductor/cli/review.py",
+     "classify_edits(ReviewPackage((record,)), leaves_by_identity)",
+     "classify_edits(ReviewPackage((record,)), index_leaves(leaves))",
+     "import repeatedly scans the whole accepted selection for every record"),
+    ("review_work_root_not_held", "llm_conductor/cli/runner.py",
+     "held_directories=(self._layout.root, config.cache_dir)",
+     "held_directories=(config.cache_dir,)",
+     "historical cache cleanup conflicts with the command's own work lock"),
+    ("undo_conflicts_ignored", "llm_conductor/core/review.py",
+     "    if errors:\n        raise ReviewError('Undo is not applicable; nothing was restored:",
+     "    if False:\n        raise ReviewError('Undo is not applicable; nothing was restored:",
+     "undo overwrites subsequent accepted progress"),
+    ("import_group_guard_ignored", "llm_conductor/core/progress.py",
+     "                    if plan.affected_keys:", "                    if False:",
+     "import fails to recheck unchanged members of its affected key group"),
+    ("import_journal_not_saved", "llm_conductor/core/progress.py",
+     "                    record_import(self._conn, plan, before, _review_snapshot(self._conn))",
+     "                    pass", "accepted import commits without its undo journal"),
+    ("undo_cache_not_revoked", "llm_conductor/core/progress_review.py",
+     "    connection.execute('UPDATE cache_write SET revoked=1 WHERE operation_id=?', (plan.operation_id,))",
+     "    pass", "undo fails to preserve its cache cleanup obligation"),
+    ("cache_intent_not_registered", "llm_conductor/core/cache.py",
+     "                observer.prepare_cache_write(self.cache_dir, cache_type, cache_to_save)",
+     "                pass", "a saved imported answer has no durable registration"),
+    ("cleanup_save_skipped", "llm_conductor/cli/cache_reconcile.py",
+     "                    file_ops.write_json_atomic(path, data)",
+     "                    pass", "cleanup acknowledges deletion without saving the cache"),
+    ("cleanup_intent_assumed_written", "llm_conductor/cli/cache_reconcile.py",
+     "written = bool(obligation.confirmed or isinstance(entry, dict)",
+     "written = bool(True or isinstance(entry, dict)",
+     "an unconfirmed intention authorizes deleting a foreign cache value"),
+    ("migration_backup_skipped", "llm_conductor/core/progress.py",
+     "                self.file_ops.write_binary_atomic(destination, backup)",
+     "                pass", "migration changes the database without preserving its backup"),
+    ("undo_reuses_deleted_revision", "llm_conductor/core/progress_review.py",
+     "SELECT revision + 1\n          FROM leaf_revision", "SELECT 1\n          FROM leaf_revision",
+     "recreated accepted rows reuse an old revision identity"),
     ("progress_failed_commit_not_rolled_back", "llm_conductor/core/progress.py",
      "            if self._conn.in_transaction:\n                self._conn.rollback()",
      "            if False and self._conn.in_transaction:\n                self._conn.rollback()",
@@ -53,8 +92,8 @@ MUTANTS = [
      "        if identity != (header.operation, header.run_fingerprint):",
      "        if False:", "answers from a conflicting profile enter another header"),
     ("progress_result2target_unlocked", "llm_conductor/cli/runner.py",
-     "        locks.enter_context(FileLock(\n            os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))",
-     "        if self._layout.shared_by_name:\n            locks.enter_context(FileLock(\n                os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))",
+     "        locks.enter_context(FileLock(root_lock, create=True))",
+     "        if self._layout.shared_by_name:\n            locks.enter_context(FileLock(root_lock, create=True))",
      "result2target allows concurrent writers to the same work"),
     ("resume_cache_not_populated", "llm_conductor/l10n/processor.py",
      "                if self.cache_enabled and cache_manager is not None:",
@@ -265,7 +304,7 @@ MUTANTS = [
      "the cache of the first stage is not saved"),
     ("file_failure_stops_run", "llm_conductor/cli/runner.py", "            logger.error(f\"{entry.relative_path}: {e}\")\n            return FileOutcome(entry, FileStatus.FAILED)", "            raise", "a failed file aborts the whole run"),
     ("file_ratio_ignored", "llm_conductor/cli/runner.py", "            if ratio > threshold:", "            if False:", "failed files never fail the run"),
-    ("cache_not_locked", "llm_conductor/cli/runner.py", "        if self._config.cache_enabled:\n            locks.enter_context(", "        if False:\n            locks.enter_context(", "the cache directory is not locked"),
+    ("cache_not_locked", "llm_conductor/cli/runner.py", "        if self._config.cache_enabled:\n            cache_lock =", "        if False:\n            cache_lock =", "the cache directory is not locked"),
     ("no_cache_ignored", "llm_conductor/cli/main.py", "cache_enabled=False if args.no_cache else None,", "cache_enabled=None,", "--no-cache has no effect"),
     ("disabled_cache_saved", "llm_conductor/core/cache.py", "        if not self.persistent:\n            return True\n\n        cache_filename", "        cache_filename", "a disabled cache is still written"),
     ("glossary_from_cwd", "llm_conductor/cli/glossary.py", "candidate = os.path.join(target.directory, GLOSSARY_FILENAME)", "candidate = GLOSSARY_FILENAME", "the implicit glossary is read from the cwd again"),
@@ -290,17 +329,17 @@ MUTANTS = [
      "        for leaf in [leaf for leaf in by_key.get(cache_key, []) if any(edit.leaf.relative_path == leaf.relative_path and edit.leaf.stage == leaf.stage and edit.leaf.leaf_path == leaf.leaf_path for edit in edits)]:",
      "a sibling with the same cache key keeps the old answer"),
     ("review_verification_kept", "llm_conductor/core/review.py",
-     "        if (relative_path, STAGE_REDACTED, leaf_path) in index:\n            deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))",
-     "        if (relative_path, STAGE_REDACTED, leaf_path) in index:\n            pass",
+     "        if dependent is not None and dependent.input_kind != INPUT_FROZEN_DRAFT:\n            deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))",
+     "        if False:\n            deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))",
      "a changed translation leaves its verification row in place"),
     ("review_continue_warms_disabled_cache", "llm_conductor/cli/runner.py",
      "                if config.cache_enabled:",
      "                if True:",
      "continue writes accepted answers into a disabled cache"),
     ("review_import_writes_cache", "llm_conductor/cli/review.py",
-     "            store.apply_review(plan)\n            applied = len(edits)",
-     "            store.apply_review(plan)\n            config.cache_manager.save(OPERATION_TRANSLATION)\n            applied = len(edits)",
-     "import writes the LLM cache"),
+     "                store.apply_review(plan)",
+     "                store.apply_review(plan)\n                config.cache_manager.save(OPERATION_TRANSLATION)",
+     "save of the non-persistent review cache has no disk effects", True),
     ("review_identity_by_source_text", "llm_conductor/cli/review.py",
      "    if request.cache_key != record.cache_key:",
      "    if current != record.source:",
@@ -495,11 +534,16 @@ def _run_pytest(work: Path, *, priority: str = ""):
             related = {
                 'api_client': ('http_wait', 'api_call', 'api_clients'),
                 'shutdown': ('shutdown', 'signals', 'http_wait', 'soft_stop', 'resume'),
-                'runner': ('soft_stop', 'pipeline', 'resume'),
+                'runner': ('undo_import', 'soft_stop', 'pipeline', 'resume'),
+                'cache': ('cache_memory', 'cache_manager', 'undo_import'),
                 'heartbeat': ('heartbeat', 'soft_stop'),
                 'legacy_resume': ('resume', 'progress'),
                 'processor': ('processor', 'soft_stop', 'resume'),
-                'progress': ('progress', 'resume', 'review'),
+                'progress': ('review_v2', 'progress', 'resume', 'review'),
+                'progress_review': ('review_v2', 'undo_import', 'review_store'),
+                'review': ('review_scaling', 'review_journal', 'review', 'undo_import', 'review_v2'),
+                'review_journal': ('review_journal', 'review_v2', 'undo_import'),
+                'cache_reconcile': ('review_v2', 'undo_import'),
                 'main': ('cli_subprocess', 'pipeline', 'soft_stop'),
                 'validators': ('api_call', 'pipeline'),
                 'sampling': ('api_clients', 'api_call', 'cache_memory'),
@@ -541,7 +585,7 @@ def _run_pytest(work: Path, *, priority: str = ""):
             return "HARNESS_ERROR", diagnostics
         failed = next((ln[len("FAILED "):] for ln in result.stdout.splitlines()
                        if ln.startswith("FAILED ")), failures[0].get("message", "test failure"))
-        return "KILLED", failed.split(" - ")[0]
+        return "KILLED", failed.split(" - ")[0] if priority else diagnostics
 
 
 def main(selected) -> int:

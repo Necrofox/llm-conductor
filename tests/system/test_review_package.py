@@ -461,6 +461,14 @@ def test_unchanged_record_after_fresh_replacement_is_ignored(workspace, run_main
     workspace.write_json("review.json", package)
     workspace.write_json("b.json", {"a": "New value"})
     assert run_main(*flags) == EXIT_SUCCESS
+    # A recreated edited row needs a current export; unchanged old records
+    # remain skippable even though their revisions and input have moved on.
+    assert run_main("export", "--target", "job.toml", "--package", "current.json") == EXIT_SUCCESS
+    current = workspace.read_json("current.json")
+    edited = next(r for r in current["records"] if r["relative_path"] == "a.json")
+    edited["answer"] = "FIXED"
+    package["records"] = [edited, *[r for r in package["records"] if r["relative_path"] != "a.json"]]
+    workspace.write_json("review.json", package)
     assert run_main("import", "--target", "job.toml", "--package", "review.json") == EXIT_SUCCESS
 
 
@@ -523,3 +531,40 @@ def test_import_rejects_current_request_drift(workspace, run_main, model, drift)
     assert run_main("import", "--target", "pair.json", "--package", "review.json") == EXIT_USAGE_ERROR
     assert _rows(workspace) == before
     assert model.requests == []
+
+
+def test_import_validation_preparation_is_reused_and_isolated(workspace, run_main, model, mocker):
+    from llm_conductor.cli import review
+
+    workspace.write_json('a.json', {f't{i}': f'Hello{i}' for i in range(4)})
+    workspace.write_json('b.json', {f't{i}': f'Other{i}' for i in range(4)})
+    workspace.write_text('llm-other.toml', (workspace.root / 'llm.toml').read_text(encoding='utf-8')
+                         .replace('test-model', 'other-model'))
+    workspace.write_text('context-a.toml', '')
+    workspace.write_text('context-b.toml', '')
+    workspace.write_text('job.toml',
+                         '[[targets]]\noriginal="a.json"\ncontext="context-a.toml"\n'
+                         '[[targets]]\noriginal="b.json"\nllm_config="llm-other.toml"\ncontext="context-b.toml"\n')
+    assert run_main('run', '--target', 'job.toml', '--no-cache') == EXIT_SUCCESS
+    digest = mocker.spy(review, 'source_fingerprint')
+    fingerprint = mocker.spy(review, 'build_run_fingerprint')
+    runtime = mocker.spy(review, '_runtime_for_edit')
+    analyzer = mocker.spy(review, 'LinguisticContext')
+    answer = mocker.spy(review, '_validate_answer')
+    request = mocker.spy(review, 'assemble_leaf_request')
+    for iteration in range(2):
+        assert run_main('export', '--target', 'job.toml', '--package', 'review.json') == EXIT_SUCCESS
+        package = workspace.read_json('review.json')
+        for record in package['records']:
+            path = record['leaf_path'][0]
+            if (record['stage'] == STAGE_TRANSLATED) == (path in ('t0', 't1')):
+                record['answer'] = f'FIXED{iteration}'
+        workspace.write_json('review.json', package)
+        assert run_main('import', '--target', 'job.toml', '--package', 'review.json') == EXIT_SUCCESS
+        assert digest.call_count == (iteration + 1) * 2
+        assert fingerprint.call_count == (iteration + 1) * 4
+        assert runtime.call_count == (iteration + 1) * 4
+        assert analyzer.call_count == (iteration + 1) * 2
+        assert answer.call_count == (iteration + 1) * 8
+        assert request.call_count == (iteration + 1) * 8
+    assert len({(call.args[1].relative_path, call.args[2]) for call in runtime.call_args_list}) == 4

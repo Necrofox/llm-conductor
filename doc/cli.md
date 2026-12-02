@@ -9,6 +9,7 @@ llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
 llm-conductor export --target PATH --package PATH
 llm-conductor import --target PATH --package PATH
+llm-conductor undo-import --target PATH [--dry-run] [--details]
 llm-conductor --version
 ```
 
@@ -48,9 +49,10 @@ ordinary run can use that cache. Editing a nested stage output alone does
 not update accepted progress. See the [package contract](pipeline.md#review-package)
 for identity, conflicts, and protected fragments.
 
-One work is one result root. At a time it is either a processing `run` or
-`export` / `import`. For a manifest the lock is the whole manifest and its
-`progress.sqlite`, not one file inside `[[targets]]`. A second command on
+One work is one result root. Processing `run`, `export`, applying `import`,
+and applying `undo-import` exclude other writers. Preview commands take no
+work lock. For a manifest the work includes the whole manifest and its
+`progress.sqlite`, not one file inside `[[targets]]`. A second writer on
 that work exits `7` immediately and does not wait. `export` and `import` of
 the same work also exclude each other. Two different result roots still run
 in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
@@ -83,6 +85,66 @@ A package error, an identity or fingerprint mismatch, and a progress error
 exit `2`. A held work lock exits `7`. An interrupt before commit exits `130`
 and rolls the import transaction back. Success with no edits exits `0`.
 Neither command starts the model, preflight, `usage.json`, or the heartbeat.
+
+### Import preview and undo
+
+```bash
+llm-conductor import --target job.toml --package review.json --dry-run --details
+llm-conductor import --target job.toml --package review.json --details
+llm-conductor undo-import --target job.toml --dry-run --details
+llm-conductor undo-import --target job.toml
+```
+
+Import and undo show summary counts; `--details` lists every updated, reset,
+or restored structural path. Import distinguishes direct package edits from
+propagated answer updates and skipped unchanged records. All independently
+found validation errors are reported even without `--details`; any error
+rejects the entire package. There is no partial apply or JSON report.
+
+Preview uses one read-only database snapshot without taking work locks or
+creating logs, backups, migrations, cache writes, or output files. It can
+read an older supported database. Apply always validates current state again;
+a successful preview does not authorize applying against changed progress.
+
+Only the last successful nonempty import can be undone. Empty, failed, and
+preview imports preserve that operation. Undo restores previous answers,
+provenance, and removed dependent verification rows atomically, using new
+revisions. Changes outside the affected region survive. Changes within it,
+new accepted leaves of an affected full key, new dependent verification, or
+a fresh replacement of an affected stage reject the whole undo and retain
+the journal. Unchanged resume hits and output publication allow undo.
+There is no force, redo, or deeper undo history.
+
+`undo-import` accepts `--target`, `--dry-run`, `--details`, `--verb`,
+`--no-cache`, and JSON-only `--result2target`. It has no package, stage, or
+profile options. It uses storage configuration and the target manifest when
+selected, without loading model profiles, glossary, context, originals, or
+draft contents. For a missing JSON original, supply its previous target path.
+Undo restores accepted state, not compatibility with changed external inputs;
+the next run performs the usual source, draft, and profile checks.
+
+Undo commits the database before cleaning affected keys from caches where
+this work actually saved imported answers. Cache cleanup is not atomic with
+SQLite. Unavailable or locked historical caches leave durable obligations
+and a warning, with exit `0` after a successful restoration. `--no-cache`
+performs no cache access and leaves cleanup pending. Switching `cache.dir`
+does not cancel old obligations. Before either an ordinary or continued run
+uses its selected cache, required cleanup must succeed; failure exits `2`
+(IO/progress) or `7` (lock) before processing. Other deferred directories do
+not prevent using an already reconciled cache. Unused directories, arbitrary
+cache copies, and copies written only by other works are not searched; undo
+does not retract accepted progress from another work.
+
+A cache stored directly in the work's result root is also reconciled after
+switching cache directories. The command reuses its existing work lock for
+that directory.
+
+Import and undo mark affected output views stale without rewriting frozen
+drafts. Reports list these views; `run --continue` republishes processed
+files and stages and may call the model for missing answers. Publishing one
+view does not clear another view's marker. Fresh standalone verification
+refuses a known-stale `translated/` input and explains which stage to resume.
+An explicit frozen draft remains usable independently of that view.
 
 A `run` without `--continue` still replaces progress for the files and
 stages it enters. After import, the next `run --continue` republishes
@@ -306,6 +368,7 @@ target / manifest.
 | `{result}/leaves/{rel}` | Translation sidecar used by later verify runs |
 | `{result}/progress.sqlite` | Accepted leaves for this result root. `--continue` reads this file, not the stage JSON |
 | `{result}/progress.sqlite.previous` | One snapshot taken before the first replace of a fresh run |
+| `{result}/progress.sqlite.pre-migration` | One consistent backup before upgrading an existing SQLite schema |
 | `{result}/resume.retired/<utc>/` | Pilot JSON indexes moved aside after a successful migration or a fresh run |
 
 Semantics of statuses and usage outcomes:

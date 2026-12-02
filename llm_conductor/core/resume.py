@@ -19,6 +19,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 from llm_conductor.constants import (
     CACHE_KEY_VERSION,
     DEFAULT_CONTENT_IDENTITY,
+    INPUT_UNKNOWN,
     MODE_STYLE,
     PROGRESS_ORIGIN_MODEL,
 )
@@ -450,6 +451,8 @@ class StageResumeSession:
         logger: Logger,
         continue_mode: bool = False,
         save_interval: int = 0,
+        input_kind: str = INPUT_UNKNOWN,
+        input_kinds: Optional[Mapping[str, str]] = None,
     ) -> None:
         self._store = store
         self.source = source
@@ -462,6 +465,8 @@ class StageResumeSession:
         self.logger = logger
         self.continue_mode = continue_mode
         self.save_interval = max(0, save_interval)
+        self._input_kind = input_kind
+        self._input_kinds = input_kinds or {}
         self._header = FileStageHeader(
             relative_path=relative_path,
             stage=stage,
@@ -531,6 +536,7 @@ class StageResumeSession:
             if existing is not None and existing.cache_key == cache_key and existing.value == value:
                 leaf = replace(
                     existing,
+                    input_kind=self._input_kinds.get(leaf_path, self._input_kind),
                     input_digest=existing.input_digest or leaf_input_digest(input_text),
                     fingerprints_json=existing.fingerprints_json or (
                         json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
@@ -553,6 +559,7 @@ class StageResumeSession:
                         json.dumps(dict(fingerprints), sort_keys=True, ensure_ascii=False)
                         if fingerprints else None
                     ),
+                    input_kind=self._input_kinds.get(leaf_path, self._input_kind),
                 )
             self._completed[leaf_path] = leaf
             self._prior.pop(leaf_path, None)
@@ -592,6 +599,7 @@ class StageResumeSession:
             raise FileOperationError(
                 f"Failed to save {self.stage} results to {self.stage_path}"
             )
+        self._store.mark_published(self.relative_path, self.stage)
         return True
 
     def flush_for_shutdown(self) -> bool:
@@ -607,6 +615,7 @@ class StageResumeSession:
                     f"Resume flush during shutdown did not fully succeed ({self.stage_path})"
                 )
                 return False
+            self._store.mark_published(self.relative_path, self.stage)
             return True
         except Exception as exc:  # noqa: BLE001 - signal path must finish
             self.logger.warning(f"Failed to flush stage resume during shutdown: {exc}")

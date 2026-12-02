@@ -23,11 +23,15 @@ from datetime import UTC, datetime
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Self, Sequence, Tuple
 
 from llm_conductor.constants import (
+    CACHE_REVIEW_OPERATION,
+    INPUT_UNKNOWN,
+    OPERATION_TRANSLATION,
     PROGRESS_BUSY_TIMEOUT_MS,
     PROGRESS_CORRUPT_KEEP,
     PROGRESS_CORRUPT_PREFIX,
     PROGRESS_DB_FILENAME,
     PROGRESS_META_LEGACY_MIGRATED,
+    PROGRESS_MIGRATION_SNAPSHOT_FILENAME,
     PROGRESS_ORIGIN_LEGACY,
     PROGRESS_SCHEMA_VERSION,
     PROGRESS_SNAPSHOT_FILENAME,
@@ -36,15 +40,27 @@ from llm_conductor.constants import (
     RESUME_DIR_NAME,
     RESUME_RETIRED_DIR_NAME,
     RESUME_RETIRED_KEEP,
+    STAGE_FINAL,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
 from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
+from llm_conductor.core.progress_review import (
+    create_v2,
+    journal_document,
+    mark_stale,
+    record_import,
+    require_v2,
+    restore_import,
+)
 from llm_conductor.core.progress_types import (
     ApplyPlan,
+    CacheWriteObligation,
     FileStageHeader,
     ResumeAuditStage,
+    ReviewSnapshot,
     StoredLeaf,
+    UndoPlan,
     WorkLeaf,
 )
 from llm_conductor.exceptions import FileOperationError, ProgressError
@@ -112,7 +128,6 @@ def _utc_stamp() -> str:
     return datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')
 
 
-
 def _is_remote_path(path: str) -> bool:
     normalized = os.path.abspath(path)
     if normalized.startswith(('\\\\', '//')):
@@ -127,13 +142,11 @@ def _is_remote_path(path: str) -> bool:
     return int(kind) == _DRIVE_REMOTE
 
 
-
 def _require_local_directory(path: str) -> None:
     if _is_remote_path(path):
         raise ProgressError(
             f"progress database must stay on a local disk; {path} is on a network path"
         )
-
 
 
 def _directory_names(directory: str) -> List[str]:
@@ -142,7 +155,6 @@ def _directory_names(directory: str) -> List[str]:
     except OSError:
         return []
     return [name for name in names if os.path.isdir(os.path.join(directory, name))]
-
 
 
 def _corrupt_copy_names(root: str) -> List[str]:
@@ -156,7 +168,6 @@ def _corrupt_copy_names(root: str) -> List[str]:
     ]
 
 
-
 def _prune_oldest(directory: str, names: Sequence[str], keep: int,
                   file_ops: FileOperationsProtocol) -> None:
     """Remove the oldest names until ``keep`` remain. A delete failure stops the rest."""
@@ -168,7 +179,6 @@ def _prune_oldest(directory: str, names: Sequence[str], keep: int,
             file_ops.remove_path(path)
         except OSError:
             return
-
 
 
 def _copy_corrupt(db_path: str, root: Optional[str], file_ops: FileOperationsProtocol) -> None:
@@ -186,13 +196,11 @@ def _copy_corrupt(db_path: str, root: Optional[str], file_ops: FileOperationsPro
     _prune_oldest(root, _corrupt_copy_names(root), PROGRESS_CORRUPT_KEEP, file_ops)
 
 
-
 def _user_tables(connection: sqlite3.Connection) -> frozenset:
     rows = connection.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
     return frozenset(row[0] for row in rows)
-
 
 
 def _require_schema_columns(connection: sqlite3.Connection) -> None:
@@ -207,12 +215,24 @@ def _require_schema_columns(connection: sqlite3.Connection) -> None:
 def _require_readable_schema(connection: sqlite3.Connection) -> None:
     """Reject a database whose version or tables this program cannot read."""
     version = int(connection.execute('PRAGMA user_version').fetchone()[0])
-    if version != PROGRESS_SCHEMA_VERSION:
+    if version not in (0, 1, PROGRESS_SCHEMA_VERSION):
         raise ProgressError(
             f"progress database has unsupported schema version {version} "
             f"(expected {PROGRESS_SCHEMA_VERSION})"
         )
     _require_schema_columns(connection)
+    if version == PROGRESS_SCHEMA_VERSION:
+        require_v2(connection)
+
+
+def _v2(connection: sqlite3.Connection) -> bool:
+    return 'input_kind' in {row[1] for row in connection.execute('PRAGMA table_info(leaf)')}
+
+
+def _work_sql(connection: sqlite3.Connection) -> str:
+    if _v2(connection):
+        return _WORK_LEAF_SQL.replace('file_stage.operation\n', 'file_stage.operation, leaf.input_kind\n')
+    return _WORK_LEAF_SQL
 
 
 def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
@@ -224,13 +244,11 @@ def _has_accepted_rows(connection: sqlite3.Connection) -> bool:
     return header is not None
 
 
-
 def _legacy_directory(root: str) -> Optional[str]:
     path = os.path.join(root, RESUME_DIR_NAME)
     if os.path.isdir(path):
         return path
     return None
-
 
 
 def _legacy_indexes(root: str) -> List[LegacyIndexFile]:
@@ -250,7 +268,6 @@ def _legacy_indexes(root: str) -> List[LegacyIndexFile]:
     return found
 
 
-
 def _require_healthy(connection: sqlite3.Connection, db_path: str,
                      file_ops: FileOperationsProtocol,
                      copy_corrupt_to: Optional[str]) -> None:
@@ -266,7 +283,6 @@ def _require_healthy(connection: sqlite3.Connection, db_path: str,
     raise ProgressError(f"progress database {db_path} failed integrity check: {detail}")
 
 
-
 def _connect_readonly(db_path: str, file_ops: FileOperationsProtocol) -> sqlite3.Connection:
     try:
         connection = file_ops.open_sqlite(db_path, readonly=True)
@@ -278,7 +294,6 @@ def _connect_readonly(db_path: str, file_ops: FileOperationsProtocol) -> sqlite3
         connection.close()
         raise ProgressError(f"Cannot read progress database {db_path}: {exc}") from exc
     return connection
-
 
 
 def sqlite_runtime_version(file_ops: FileOperationsProtocol) -> str:
@@ -306,7 +321,6 @@ def sqlite_runtime_version(file_ops: FileOperationsProtocol) -> str:
     return str(row[0])
 
 
-
 def _work_leaf(row: Sequence[Any]) -> WorkLeaf:
     return WorkLeaf(
         relative_path=row[0],
@@ -320,8 +334,8 @@ def _work_leaf(row: Sequence[Any]) -> WorkLeaf:
         fingerprints_json=row[8],
         run_fingerprint=row[9],
         operation=row[10],
+        input_kind=row[11] if len(row) > 11 else INPUT_UNKNOWN,
     )
-
 
 
 def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
@@ -341,7 +355,7 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
         _require_readable_schema(connection)
         connection.execute('BEGIN')
         try:
-            rows = connection.execute(_WORK_LEAF_SQL).fetchall()
+            rows = connection.execute(_work_sql(connection)).fetchall()
         finally:
             connection.rollback()
     except sqlite3.Error as exc:
@@ -350,6 +364,49 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
         connection.close()
     return [_work_leaf(row) for row in rows]
 
+
+def _cache_writes(connection: sqlite3.Connection) -> List[CacheWriteObligation]:
+    return [CacheWriteObligation(row[0], row[1], row[2], row[3], bool(row[4]), bool(row[5]))
+            for row in connection.execute(
+        'SELECT operation_id,directory,operation,cache_key,confirmed,revoked '
+        'FROM cache_write ORDER BY directory,operation,cache_key')]
+
+
+def _review_snapshot(connection: sqlite3.Connection) -> ReviewSnapshot:
+    leaves = tuple(_work_leaf(row) for row in connection.execute(_work_sql(connection)))
+    headers = {
+        (row[0], row[1]): FileStageHeader(*row)
+        for row in connection.execute(_FILE_STAGE_SQL)
+    }
+    if not _v2(connection):
+        return ReviewSnapshot(leaves, headers, dict.fromkeys(headers, 1))
+    generations = {(row[0], row[1]): row[2] for row in connection.execute(
+        'SELECT relative_path, stage, generation FROM stage_generation')}
+    stale = tuple(connection.execute('SELECT relative_path, stage FROM stale_view ORDER BY 1, 2'))
+    writes = tuple(_cache_writes(connection))
+    return ReviewSnapshot(leaves, headers, generations, journal_document(connection), stale, writes)
+
+
+def load_review_snapshot(root: str, file_ops: FileOperationsProtocol) -> ReviewSnapshot:
+    """Materialize one read-only snapshot without migration or work locks.
+
+    Raises:
+        ProgressError: The database is absent, damaged, or unsupported.
+    """
+    _require_local_directory(root)
+    db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+    if not os.path.isfile(db_path):
+        raise ProgressError(f'no accepted progress at {db_path}')
+    connection = _connect_readonly(db_path, file_ops)
+    try:
+        connection.execute('BEGIN')
+        _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
+        _require_readable_schema(connection)
+        return _review_snapshot(connection)
+    except sqlite3.Error as exc:
+        raise ProgressError(f'Cannot read review snapshot: {exc}') from exc
+    finally:
+        connection.close()
 
 
 def read_file_stage(
@@ -386,6 +443,7 @@ def read_stage_leaves(
     try:
         rows = connection.execute(
             'SELECT leaf_path, cache_key, value, revision, origin, input_digest, fingerprints_json '
+            + (', input_kind ' if _v2(connection) else '') +
             'FROM leaf WHERE relative_path = ? AND stage = ?',
             (relative_path, stage),
         ).fetchall()
@@ -395,6 +453,7 @@ def read_stage_leaves(
         row[0]: StoredLeaf(
             cache_key=row[1], value=row[2], revision=row[3], origin=row[4],
             input_digest=row[5], fingerprints_json=row[6],
+            input_kind=row[7] if len(row) > 7 else INPUT_UNKNOWN,
         )
         for row in rows
     }
@@ -492,9 +551,6 @@ class ResumeAuditSource:
     def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
-        self.close()
-
     def close(self) -> None:
         """Roll back the read transaction and close the connection, if one was opened.
 
@@ -513,6 +569,9 @@ class ResumeAuditSource:
                 connection.close()
         except sqlite3.Error as exc:
             raise ProgressError(f"Cannot close progress snapshot {self._db_path}: {exc}") from exc
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
 
     def fetch(self, relative_path: str, stage: str) -> ResumeAuditStage:
         """Read one stage, translating SQLite failures into progress errors.
@@ -541,7 +600,7 @@ class ResumeAuditSource:
         """
         if self._connection is not None:
             try:
-                return [_work_leaf(row) for row in self._connection.execute(_WORK_LEAF_SQL)]
+                return [_work_leaf(row) for row in self._connection.execute(_work_sql(self._connection))]
             except sqlite3.Error as exc:
                 raise ProgressError(f"Cannot read accepted work from {self._db_path}: {exc}") from exc
         return [
@@ -607,7 +666,6 @@ def progress_exists_message(root: str) -> str:
     )
 
 
-
 def probe_progress(root: str, logger: Logger, file_ops: FileOperationsProtocol) -> None:
     """
     Read-only look at progress for ``--dry-run``.
@@ -633,7 +691,6 @@ def probe_progress(root: str, logger: Logger, file_ops: FileOperationsProtocol) 
             connection.close()
     if has_rows or _legacy_indexes(root):
         logger.warning(progress_exists_message(root))
-
 
 
 class ProgressStore:
@@ -812,15 +869,33 @@ class ProgressStore:
             version = int(self._conn.execute('PRAGMA user_version').fetchone()[0])
             tables = _user_tables(self._conn)
             if version == 0 and not tables:
-                self._conn.executescript(_CREATE_SCHEMA)
-                self._conn.execute(f'PRAGMA user_version = {PROGRESS_SCHEMA_VERSION}')
-                self._conn.execute(
-                    'INSERT INTO meta (key, value) VALUES (?, ?)',
-                    ('schema', str(PROGRESS_SCHEMA_VERSION)),
-                )
-            elif version == 0 and tables == _SCHEMA_TABLES:
+                with self._transaction():
+                    for statement in _CREATE_SCHEMA.split(';'):
+                        if statement.strip():
+                            self._conn.execute(statement)
+                    create_v2(self._conn)
+                    self._conn.execute(f'PRAGMA user_version = {PROGRESS_SCHEMA_VERSION}')
+                    self._conn.execute('INSERT INTO meta VALUES (?, ?)',
+                                       ('schema', str(PROGRESS_SCHEMA_VERSION)))
+            elif version in (0, 1):
                 _require_schema_columns(self._conn)
-                self._conn.execute(f'PRAGMA user_version = {PROGRESS_SCHEMA_VERSION}')
+                destination = os.path.join(self.root, PROGRESS_MIGRATION_SNAPSHOT_FILENAME)
+
+                def backup(temporary: str) -> None:
+                    snapshot = self.file_ops.open_sqlite(temporary)
+                    try:
+                        self._conn.backup(snapshot)
+                    finally:
+                        snapshot.close()
+
+                self.file_ops.write_binary_atomic(destination, backup)
+                with self._transaction():
+                    if not _v2(self._conn):
+                        create_v2(self._conn)
+                    require_v2(self._conn)
+                    self._conn.execute(f'PRAGMA user_version = {PROGRESS_SCHEMA_VERSION}')
+                    self._conn.execute('INSERT OR REPLACE INTO meta VALUES (?, ?)',
+                                       ('schema', str(PROGRESS_SCHEMA_VERSION)))
             elif version != PROGRESS_SCHEMA_VERSION or not _SCHEMA_TABLES.issubset(tables):
                 raise ProgressError(
                     f"progress database {self.db_path} has unsupported schema version {version} "
@@ -831,7 +906,7 @@ class ProgressStore:
             self._conn.execute('PRAGMA synchronous = FULL')
             self._conn.execute('PRAGMA foreign_keys = ON')
             self._conn.execute(f'PRAGMA busy_timeout = {PROGRESS_BUSY_TIMEOUT_MS}')
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, OSError, FileOperationError) as exc:
             raise ProgressError(f"Cannot prepare progress database {self.db_path}: {exc}") from exc
 
     @classmethod
@@ -903,6 +978,104 @@ class ProgressStore:
         """Close the connection. Further calls are errors."""
         self._conn.close()
 
+    def review_snapshot(self) -> ReviewSnapshot:
+        """Read review metadata through this store's connection."""
+        with self._lock:
+            return _review_snapshot(self._conn)
+
+    @contextmanager
+    def _review_transaction(self) -> Iterator[None]:
+        try:
+            with self._lock, self._transaction():
+                yield
+        except sqlite3.Error as exc:
+            raise ProgressError(f'Cannot persist review bookkeeping: {exc}') from exc
+
+    def undo_import(self) -> UndoPlan:
+        """Validate and restore the last import in one transaction.
+
+        Raises:
+            ReviewError: Subsequent progress conflicts with restoration.
+            ProgressError: The restoration could not be committed.
+        """
+        try:
+            with self._lock, self._transaction():
+                return restore_import(self._conn, _review_snapshot(self._conn))
+        except sqlite3.Error as exc:
+            raise ProgressError(f'Failed to undo import: {exc}') from exc
+
+    def mark_published(self, relative_path: str, stage: str) -> None:
+        """Clear only the successfully published view's stale marker."""
+        with self._review_transaction():
+            self._conn.execute('DELETE FROM stale_view WHERE relative_path=? AND stage=?',
+                               (relative_path, stage))
+
+    def is_view_stale(self, relative_path: str, stage: str) -> bool:
+        """Whether this view has an unpublished accepted-state change."""
+        with self._lock:
+            return self._conn.execute('SELECT 1 FROM stale_view WHERE relative_path=? AND stage=?',
+                                      (relative_path, stage)).fetchone() is not None
+
+    def set_input_kind(self, relative_path: str, stage: str, kinds: Mapping[str, str]) -> None:
+        """Persist actual per-leaf input provenance after accepting a stage."""
+        with self._review_transaction():
+            self._conn.executemany(
+                'UPDATE leaf SET input_kind=? WHERE relative_path=? AND stage=? AND leaf_path=?',
+                [(kind, relative_path, stage, path) for path, kind in kinds.items()],
+            )
+
+    def prepare_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None:
+        """Register intentions before a snapshot can reach the filesystem."""
+        directory = os.path.normcase(os.path.realpath(os.path.abspath(directory)))
+        with self._review_transaction():
+            journal = journal_document(self._conn)
+            if journal is None:
+                return
+            operation_id = journal.operation_id
+            accepted = {row.cache_key: row for row in journal.cache_answers}
+            for key, entry in entries.items():
+                row = accepted.get(key)
+                if row is None or (row.stage == STAGE_TRANSLATED) != (operation == OPERATION_TRANSLATION) or entry.get('value') != row.value:
+                    continue
+                entry[CACHE_REVIEW_OPERATION] = operation_id
+                self._conn.execute(
+                    'INSERT OR IGNORE INTO cache_write(operation_id,directory,operation,cache_key) '
+                    'VALUES (?,?,?,?)', (operation_id, directory, operation, key),
+                )
+
+    def confirm_cache_write(self, directory: str, operation: str, entries: Mapping[str, Any]) -> None:
+        """Confirm only entries that were actually saved by this snapshot."""
+        directory = os.path.normcase(os.path.realpath(os.path.abspath(directory)))
+        with self._review_transaction():
+            for key, entry in entries.items():
+                operation_id = entry.get(CACHE_REVIEW_OPERATION)
+                if operation_id:
+                    self._conn.execute('UPDATE cache_write SET confirmed=1 WHERE '
+                                       'operation_id=? AND directory=? AND operation=? AND cache_key=?',
+                                       (operation_id, directory, operation, key))
+
+    def cache_obligations(self) -> List[CacheWriteObligation]:
+        """Read persistent write intentions and outstanding cleanup work."""
+        with self._lock:
+            return _cache_writes(self._conn)
+
+    def finish_cache_obligation(self, obligation: CacheWriteObligation, *, written: bool = False) -> None:
+        """Confirm a recovered write or remove a completed obligation."""
+        with self._review_transaction():
+            identity = (obligation.operation_id, obligation.directory, obligation.operation, obligation.cache_key)
+            journal = journal_document(self._conn)
+            if written and (journal is None or journal.operation_id != obligation.operation_id):
+                # Superseded imports have no undo, but unresolved intentions
+                # must first be reconciled before their registration can retire.
+                self._conn.execute('DELETE FROM cache_write WHERE operation_id=? AND directory=? '
+                                   'AND operation=? AND cache_key=? AND revoked=0', identity)
+            if written:
+                self._conn.execute('UPDATE cache_write SET confirmed=1 WHERE operation_id=? AND '
+                                   'directory=? AND operation=? AND cache_key=?', identity)
+            else:
+                self._conn.execute('DELETE FROM cache_write WHERE operation_id=? AND '
+                                   'directory=? AND operation=? AND cache_key=?', identity)
+
     def maybe_vacuum(self) -> None:
         """
         Compact after a finished run when free pages cross both thresholds.
@@ -952,6 +1125,11 @@ class ProgressStore:
                     self._snapshot_unlocked()
                 with self._transaction():
                     self._conn.execute(
+                        'INSERT INTO stage_generation VALUES(?,?,1) '
+                        'ON CONFLICT(relative_path,stage) DO UPDATE SET generation=generation+1',
+                        (relative_path, stage),
+                    )
+                    self._conn.execute(
                         'DELETE FROM leaf WHERE relative_path = ? AND stage = ?',
                         (relative_path, stage),
                     )
@@ -959,11 +1137,11 @@ class ProgressStore:
                         'DELETE FROM file_stage WHERE relative_path = ? AND stage = ?',
                         (relative_path, stage),
                     )
+                    mark_stale(self._conn, ((relative_path, stage), (relative_path, STAGE_FINAL)))
         except sqlite3.Error as exc:
             raise FileOperationError(
                 f"Failed to replace accepted progress for {relative_path}: {exc}"
             ) from exc
-
 
     def write_stage_changes(
         self,
@@ -992,19 +1170,20 @@ class ProgressStore:
                         self._conn.execute(
                             'INSERT INTO leaf ('
                             'relative_path, stage, leaf_path, cache_key, value, revision, origin, '
-                            'input_digest, fingerprints_json'
-                            ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+                            'input_digest, fingerprints_json, input_kind'
+                            ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
                             'ON CONFLICT(relative_path, stage, leaf_path) DO UPDATE SET '
                             'cache_key = excluded.cache_key, value = excluded.value, '
                             'revision = excluded.revision, origin = excluded.origin, '
                             'input_digest = excluded.input_digest, '
-                            'fingerprints_json = excluded.fingerprints_json',
+                            'fingerprints_json = excluded.fingerprints_json, input_kind = excluded.input_kind',
                             (
                                 header.relative_path, header.stage, leaf_path, leaf.cache_key,
                                 leaf.value, leaf.revision, leaf.origin, leaf.input_digest,
-                                leaf.fingerprints_json,
+                                leaf.fingerprints_json, leaf.input_kind,
                             ),
                         )
+                    mark_stale(self._conn, ((header.relative_path, header.stage), (header.relative_path, STAGE_FINAL)))
                 self.commit_count += 1
         except sqlite3.Error as exc:
             raise FileOperationError(
@@ -1065,7 +1244,7 @@ class ProgressStore:
         """
         try:
             with self._lock:
-                rows = self._conn.execute(_WORK_LEAF_SQL).fetchall()
+                rows = self._conn.execute(_work_sql(self._conn)).fetchall()
         except sqlite3.Error as exc:
             raise ProgressError(f"Cannot read accepted work from {self.db_path}: {exc}") from exc
         return [_work_leaf(row) for row in rows]
@@ -1082,6 +1261,12 @@ class ProgressStore:
         try:
             with self._lock:
                 with self._transaction():
+                    before = _review_snapshot(self._conn)
+                    if plan.affected_keys:
+                        affected_keys = set(plan.affected_keys)
+                        current = tuple(r for r in before.leaves if r.cache_key in affected_keys)
+                        if current != plan.expected_leaves:
+                            raise ProgressError('Accepted key group changed since import planning; nothing was imported')
                     for update in plan.updates:
                         row = self._conn.execute(
                             'SELECT revision, cache_key FROM leaf '
@@ -1110,6 +1295,7 @@ class ProgressStore:
                             'DELETE FROM leaf WHERE relative_path = ? AND stage = ? AND leaf_path = ?',
                             (delete.relative_path, delete.stage, delete.leaf_path),
                         )
+                    record_import(self._conn, plan, before, _review_snapshot(self._conn))
                 self.commit_count += 1
         except ProgressError:
             raise

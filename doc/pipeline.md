@@ -255,10 +255,15 @@ one work. The result lock protects the entire run, including `result2target`;
 within it, storage uses short transactions and verifies the header identity
 before each batch. No transaction spans an HTTP request.
 
-`PRAGMA user_version` is **1**. Version 0 with all current schema tables can
-be adopted after interrupted creation only after all required columns are
-validated; other versions fail the run. Read-only and writable opens both
-validate the required tables and columns. Schema/read failures return exit
+`PRAGMA user_version` is **2**. Writable opens migrate v1 and compatible v0
+databases after validating their required columns and saving a consistent
+`progress.sqlite.pre-migration` backup. The backup is distinct from the
+fresh-run `.previous` snapshot. Backup failure prevents migration; DDL, data
+transfer, and the version change commit in one transaction. Existing answers
+are retained and no undo journal is invented for earlier imports. Preview
+reads supported old schemas without migrating them. Older executables that
+support only v1 reject v2; automatic downgrade is unavailable. Read-only and
+writable opens validate the required tables and columns. Schema/read failures return exit
 `2` for processing, audit, export and import without replacing accepted rows.
 Opening a database runs `PRAGMA quick_check` (it does not compare index
 contents with tables). Writers set `foreign_keys=ON`, journal mode DELETE,
@@ -314,7 +319,7 @@ Canonicality is one accepted answer per full `cache_key` inside the current
 result root. The same source text under another key, or the same key in
 another result root, is a different answer. An unchanged record
 (`answer == baseline`) is skipped without a current-identity check, including
-after an ordinary run has replaced that row with a new revision 1. A changed
+after an ordinary run has replaced that row with a new revision. A changed
 answer whose `revision` or `baseline` no longer matches the row rejects the
 package. Two different answers for one key reject it. A leaf omitted from
 the package is not deleted.
@@ -357,8 +362,13 @@ under the appropriate target before editing it. No schema migration is needed.
 Import plans every changed leaf of that cache key, sets `origin=import`,
 and increments `revision` only where the stored value changes. A leaf that
 already stores the canonical value keeps its `revision` and `origin`.
-Changing a translation deletes the `redacted` row at the same file and leaf
-path, including a sibling whose translation value actually changed. A
+Changing a translation deletes dependent `redacted` rows at the same file and
+leaf path, including a sibling whose translation value actually changed.
+Each accepted verification leaf records its actual input kind and digest:
+accepted translation, mutable translated view, frozen draft, or unknown for
+old progress. An explicitly recorded frozen draft is independent and is
+retained; unknown input provenance is conservatively dependent. Cache and
+resume answers acquire the provenance of their current input. A
 verification edit does not invalidate translations. The plan is one SQLite
 transaction. Import does not open the LLM cache. Stage views catch up on
 the next `run --continue`. Standalone `--stage verify --continue` overlays

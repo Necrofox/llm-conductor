@@ -31,7 +31,7 @@ from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
 from llm_conductor.cli.paths import validate_package_path, validate_preview_output
 from llm_conductor.cli.preflight import validate_target_inputs
-from llm_conductor.cli.review import export_work, import_work
+from llm_conductor.cli.review import export_work, import_work, undo_work
 from llm_conductor.cli.run_manifest import is_legacy_list_path, is_run_manifest_path
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.runner import (
@@ -39,7 +39,12 @@ from llm_conductor.cli.runner import (
     TargetRunner,
     load_glossaries_for_target,
 )
-from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetResolver
+from llm_conductor.cli.targets import (
+    ResultLayout,
+    RunTarget,
+    TargetEntry,
+    TargetResolver,
+)
 from llm_conductor.config import (
     Config,
     ConfigData,
@@ -84,6 +89,7 @@ from llm_conductor.exceptions import (
     TargetError,
 )
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
+from llm_conductor.schema import CONDUCTOR_SCHEMA
 
 # Job flags forbidden with a TOML run manifest (precedence B). Session flags
 # (--verb, --no-cache, --continue, --dry-run) remain allowed.
@@ -173,6 +179,9 @@ def _add_review_command(subcommands, name: str, help_text: str, *, package_help:
         help=f'Input .json file, or a {MANIFEST_EXTENSION} run manifest with [[targets]]',
     )
     command.add_argument('--package', required=True, metavar='PATH', help=package_help)
+    if name == 'import':
+        command.add_argument('--dry-run', action='store_true', help='Preview changes without writing files')
+        command.add_argument('--details', action='store_true', help='Show every affected structural path')
     command.add_argument(
         '--strict', action='store_true',
         help='Strict translation mode for checking edited answers '
@@ -216,7 +225,7 @@ def _build_parser() -> argparse.ArgumentParser:
         version=f'%(prog)s {__version__}',
     )
     subcommands = parser.add_subparsers(
-        dest='command', metavar='{run,init,check,export,import}',
+        dest='command', metavar='{run,init,check,export,import,undo-import}',
     )
 
     llm_config_help = 'Model profile to use instead of llm.toml next to conductor.toml'
@@ -323,6 +332,13 @@ def _build_parser() -> argparse.ArgumentParser:
         package_help='Review package JSON to apply',
     )
 
+    undo = subcommands.add_parser('undo-import', help='Undo the last nonempty import for one work')
+    undo.add_argument('--target', required=True, metavar='PATH')
+    undo.add_argument('--dry-run', action='store_true', help='Preview restoration without writing files')
+    undo.add_argument('--details', action='store_true', help='Show every restored structural path')
+    undo.add_argument('--no-cache', action='store_true', help='Leave cache cleanup pending without accessing caches')
+    undo.add_argument('--result2target', action='store_true', help='Use result/ next to a JSON target')
+    undo.add_argument('--verb', type=str.upper, choices=VALID_LOG_LEVELS)
     return parser
 
 
@@ -751,6 +767,7 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
 
     overrides = RunOverrides(
         log_level=args.verb,
+        cache_enabled=False,
         cache_dir=(os.path.join(target.directory, TARGET_CACHE_DIR_NAME)
                    if prepared.cache2target else None),
     )
@@ -758,7 +775,7 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
         profiles = _load_profiles(locations.conductor_path, llm_paths, overrides)
         config = Config.create_from_files(
             locations.conductor_path, locations.llm_path,
-            log_to_file=True, overrides=overrides,
+            log_to_file=not bool(getattr(args, 'dry_run', False)), overrides=overrides,
             log_name=os.path.basename(args.target),
         )
     except (FileOperationError, ConfigValidationError) as e:
@@ -811,6 +828,8 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
                 contexts=contexts,
                 default_options=RunOptions(stage=RUN_STAGE_ALL, strict=bool(args.strict)),
                 bootstrap_llm=bootstrap_llm,
+                dry_run=bool(getattr(args, 'dry_run', False)),
+                details=bool(getattr(args, 'details', False)),
             )
         code = EXIT_SUCCESS
     except (KeyboardInterrupt, RunInterrupted):
@@ -836,6 +855,48 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
     return code
 
 
+def _command_undo(args: argparse.Namespace, app_dir: str) -> int:
+    """Resolve storage and restore review state without loading a model profile."""
+    logger = ConfigLogger.create(log_to_file=False, log_level=args.verb or 'INFO')
+    file_ops = FileOperations(logger=logger)
+    try:
+        locations = ConfigLocations.resolve(app_dir)
+        document = ConfigFileLoader(logger=logger, file_ops=file_ops).read_document(
+            locations.conductor_path, 'configuration')
+        settings = CONDUCTOR_SCHEMA.resolve(document, locations.conductor_path)
+        cache_enabled = settings['cache']['enabled'] and not args.no_cache
+    except (FileOperationError, ConfigValidationError) as exc:
+        logger.error(str(exc))
+        return EXIT_CONFIG_ERROR
+    try:
+        path = os.path.abspath(args.target)
+        if is_legacy_list_path(path):
+            raise TargetError(f'{LEGACY_LIST_EXTENSION} manifests are no longer supported')
+        if is_run_manifest_path(path):
+            if args.result2target:
+                raise TargetError('--result2target is allowed only with JSON targets')
+            target = TargetResolver(file_ops, logger,
+                                    conductor_dir=os.path.dirname(locations.conductor_path)).resolve(path)
+            result2target = bool(target.settings and target.settings.result2target)
+        else:
+            target = RunTarget(path, (TargetEntry(path, os.path.basename(path)),))
+            result2target = args.result2target
+        layout = ResultLayout.for_target(target, os.path.dirname(locations.conductor_path), result2target)
+        _install_interrupt_signals(_raise_review_interrupted)
+        undo_work(target, layout, file_ops, logger, dry_run=args.dry_run,
+                  details=args.details, cache_enabled=cache_enabled)
+        return EXIT_SUCCESS
+    except (KeyboardInterrupt, RunInterrupted):
+        logger.warning('Undo interrupted; a committed restoration and pending cleanup are preserved.')
+        return EXIT_INTERRUPTED
+    except LockUnavailableError as exc:
+        logger.error(str(exc))
+        return EXIT_TARGET_LOCKED
+    except (ReviewError, ProgressError, TargetError, FileOperationError) as exc:
+        logger.error(str(exc))
+        return EXIT_USAGE_ERROR
+
+
 def _dispatch(argv=None) -> int:
     """Parse the command line and run the subcommand; returns the exit code."""
     parser = _build_parser()
@@ -855,6 +916,8 @@ def _dispatch(argv=None) -> int:
         return _command_check(locations)
     if args.command in ('export', 'import'):
         return _command_review(args, app_dir)
+    if args.command == 'undo-import':
+        return _command_undo(args, app_dir)
     return _command_run(args, app_dir)
 
 

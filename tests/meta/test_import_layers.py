@@ -80,10 +80,17 @@ def test_progress_store_does_not_import_the_review_package():
     assert 'llm_conductor.core.review' not in _imported_modules(tree)
 
 
-@pytest.mark.parametrize("relative", ["core/review.py", "core/paths.py"])
+@pytest.mark.parametrize("relative", ["core/review.py", "core/review_journal.py", "core/paths.py"])
 def test_review_domain_helpers_do_not_depend_on_cli(relative):
     tree = ast.parse((SRC / relative).read_text(encoding="utf-8"))
     assert not any(module.startswith("llm_conductor.cli") for module in _imported_modules(tree))
+
+
+@pytest.mark.parametrize('relative', ['core/review.py', 'core/review_journal.py'])
+def test_review_planning_and_codec_do_not_depend_on_storage(relative):
+    modules = _imported_modules(ast.parse((SRC / relative).read_text(encoding='utf-8')))
+    assert not modules & {'sqlite3', 'llm_conductor.core.progress',
+                          'llm_conductor.core.progress_review', 'llm_conductor.core.io'}
 
 
 @pytest.mark.parametrize("relative", ["cli/review.py", "cli/dry_run.py", "cli/resume_audit.py"])

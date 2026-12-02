@@ -426,7 +426,14 @@ PROGRESS_SNAPSHOT_FILENAME = 'progress.sqlite.previous'
 PROGRESS_CORRUPT_PREFIX = 'progress.sqlite.corrupt-'
 # Newest corrupt-database copies kept. The live database is never deleted here.
 PROGRESS_CORRUPT_KEEP = 3
-PROGRESS_SCHEMA_VERSION = 1
+PROGRESS_SCHEMA_VERSION = 2
+PROGRESS_MIGRATION_SNAPSHOT_FILENAME = 'progress.sqlite.pre-migration'
+INPUT_UNKNOWN = 'unknown'
+INPUT_ACCEPTED_TRANSLATION = 'accepted_translation'
+INPUT_TRANSLATED_VIEW = 'translated_view'
+INPUT_FROZEN_DRAFT = 'frozen_draft'
+CACHE_REVIEW_OPERATION = 'review_operation'
+CACHE_FILENAME_TEMPLATE = '{operation}_cache.json'
 PROGRESS_BUSY_TIMEOUT_MS = 5000
 # VACUUM once after a run only when both thresholds hold. A failed VACUUM
 # leaves accepted rows in place.

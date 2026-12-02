@@ -8,6 +8,7 @@ from llm_conductor.constants import (
     FAILURE_KIND_REJECTED,
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
+    INPUT_UNKNOWN,
     LEAF_ERROR_KIND_SOURCE_STALE,
     LEAF_SKIP_REASON_TRANSLATION_MISSING,
     OPERATION_TRANSLATION,
@@ -1085,6 +1086,8 @@ def _open_resume_session(
     progress: 'ProgressStorageProtocol',
     relative_path: str,
     continue_stage: bool,
+    input_kind: str = INPUT_UNKNOWN,
+    input_kinds: Optional[Mapping[str, str]] = None,
 ) -> StageResumeSession:
     """
     Build the stage-resume journal; hard-fail ``--continue`` on fingerprint mismatch.
@@ -1118,6 +1121,8 @@ def _open_resume_session(
         logger=config.logger,
         continue_mode=continue_stage,
         save_interval=config.resume_save_interval,
+        input_kind=input_kind,
+        input_kinds=input_kinds,
     )
 
 
@@ -1223,6 +1228,8 @@ def process_stage_recursive(
     relative_path: str = '',
     canonical_imports: Optional[Mapping[str, str]] = None,
     on_shutdown_checkpoint: Optional[Callable[[], None]] = None,
+    input_kind: str = INPUT_UNKNOWN,
+    input_kinds: Optional[Mapping[str, str]] = None,
 ) -> Any:
     """
     Run one pipeline stage over a JSON tree and write the stage output file.
@@ -1270,6 +1277,8 @@ def process_stage_recursive(
             progress=progress,
             relative_path=relative_path or os.path.basename(output_path),
             continue_stage=continue_stage,
+            input_kind=input_kind,
+            input_kinds=input_kinds,
         )
 
     context_analyzer = LinguisticContext(config, tuple(context_rules))

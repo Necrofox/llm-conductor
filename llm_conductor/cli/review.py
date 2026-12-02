@@ -1,18 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-Export and import of the review package for one result root.
+Review-package commands and undo for one result root.
 
-Both commands hold the same work locks as a processing run. They do not call
-the model and do not write the LLM cache. Import commits accepted edits in
-one SQLite transaction.
+Export and applying import/undo exclude other writers; previews take no work
+locks. Review commands never call the model. Import commits accepted edits
+in one SQLite transaction; undo reconciles caches after restoration.
 """
 from __future__ import annotations
 
 import os
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
+from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.paths import validate_package_path
@@ -32,23 +33,42 @@ from llm_conductor.constants import (
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.locking import FileLock
-from llm_conductor.core.progress import ProgressStore, load_committed_leaves
-from llm_conductor.core.progress_types import WorkLeaf
+from llm_conductor.core.progress import (
+    ProgressStore,
+    load_committed_leaves,
+    load_review_snapshot,
+)
+from llm_conductor.core.progress_types import (
+    ApplyPlan,
+    LeafDelete,
+    LeafUpdate,
+    WorkLeaf,
+)
 from llm_conductor.core.resume import (
     build_run_fingerprint,
     source_fingerprint,
 )
 from llm_conductor.core.review import (
     ReviewEdit,
+    ReviewPackage,
     ReviewRecord,
+    affected_views,
     build_apply_plan,
+    build_undo_plan,
     classify_edits,
     index_leaves,
     package_document,
     parse_review_package,
 )
-from llm_conductor.exceptions import ProgressError, ReviewError
+from llm_conductor.exceptions import (
+    FileOperationError,
+    ProgressError,
+    ReviewError,
+    RunInterrupted,
+)
 from llm_conductor.interfaces import (
+    FileOperationsProtocol,
+    Logger,
     ProcessorConfigProtocol,
     RuntimeConfigFactoryProtocol,
 )
@@ -150,71 +170,90 @@ def _validate_answer(
         )
 
 
-def _check_edit(context: ReviewValidationContext, edit: ReviewEdit,
-                analyzer: LinguisticContext) -> None:
-    config = context.config
-    record = edit.record
-    if record.source is None:
-        raise ReviewError("review edit has unavailable source text; restore its inputs and export again")
-    entry = context.inputs.entry(record.relative_path)
-    runtime, operation = _runtime_for_edit(context, entry, record.stage)
-    source_tree = context.inputs.source_tree(entry)
-    fingerprint = build_run_fingerprint(
-        operation_type=operation,
-        model=runtime['model'],
-        system_prompt=runtime['system_prompt'],
-        prompt_template=runtime['prompt'],
-        mode=runtime['mode'],
-        sampling_identity=build_sampling_identity(runtime),
-        api_url=runtime.get('api_url', ''),
-        allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
-        content_identity=tuple(runtime['processing'].identity),
-        source_digest=source_fingerprint(source_tree),
-    )
-    if fingerprint != record.run_fingerprint:
-        raise ReviewError(
-            f"profile or source no longer matches the exported review for "
-            f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
-        )
-    texts = context.inputs.resolve(edit.leaf)
-    current, original = texts.source, texts.reference
-    if current is None or current != record.source or original != record.reference:
-        raise ReviewError(
-            f"source or reference no longer matches the exported review for "
-            f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
-        )
-    glossary = context.glossaries.get(entry.glossary_path, GlossarySource())
-    request = assemble_leaf_request(
-        value=current,
-        path=KeyPath(record.leaf_path),
-        is_verification=record.stage == STAGE_REDACTED,
-        original_data=original,
-        glossary=glossary.terms,
-        runtime_config=runtime,
-        mode=runtime['mode'],
-        rules=runtime['processing'],
-        context_analyzer=analyzer,
-        cache_manager=config.cache_manager,
-        config=config,
-    )
-    if request.cache_key != record.cache_key:
-        raise ReviewError(
-            f"request identity no longer matches the exported review for "
-            f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
-        )
-    _validate_answer(config, runtime, record, current, glossary.terms)
+class ReviewValidator:
+    """Validate edits with preparation cached only for this command."""
 
+    def __init__(self, context: ReviewValidationContext) -> None:
+        self._context = context
+        self._analyzers: Dict[Optional[str], LinguisticContext] = {}
+        self._source_digests: Dict[str, str] = {}
+        self._prepared: Dict[Tuple[str, str], Tuple[Dict[str, Any], str]] = {}
 
-def _validate_edits(context: ReviewValidationContext, edits: Tuple[ReviewEdit, ...]) -> None:
-    analyzers: Dict[Optional[str], LinguisticContext] = {}
-    for edit in edits:
-        entry = context.inputs.entry(edit.record.relative_path)
-        analyzer = analyzers.get(entry.context_path)
-        if analyzer is None:
-            source = context.contexts.get(entry.context_path, ContextSource())
-            analyzer = LinguisticContext(context.config, tuple(source.rules))
-            analyzers[entry.context_path] = analyzer
-        _check_edit(context, edit, analyzer)
+    def _analyzer_for(self, entry: TargetEntry) -> LinguisticContext:
+        if entry.context_path not in self._analyzers:
+            source = self._context.contexts.get(entry.context_path, ContextSource())
+            self._analyzers[entry.context_path] = LinguisticContext(self._context.config, tuple(source.rules))
+        return self._analyzers[entry.context_path]
+
+    def _prepared_for(self, entry: TargetEntry, stage: str) -> Tuple[Dict[str, Any], str]:
+        identity = (entry.relative_path, stage)
+        if identity not in self._prepared:
+            context = self._context
+            config = context.config
+            runtime, operation = _runtime_for_edit(context, entry, stage)
+            if entry.source_path not in self._source_digests:
+                self._source_digests[entry.source_path] = source_fingerprint(context.inputs.source_tree(entry))
+            fingerprint = build_run_fingerprint(
+                operation_type=operation,
+                model=runtime['model'],
+                system_prompt=runtime['system_prompt'],
+                prompt_template=runtime['prompt'],
+                mode=runtime['mode'],
+                sampling_identity=build_sampling_identity(runtime),
+                api_url=runtime.get('api_url', ''),
+                allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
+                content_identity=tuple(runtime['processing'].identity),
+                source_digest=self._source_digests[entry.source_path],
+            )
+            self._prepared[identity] = runtime, fingerprint
+        return self._prepared[identity]
+
+    def validate(self, edit: ReviewEdit) -> None:
+        """Check one current request and answer, preserving per-leaf validation.
+
+        Raises:
+            ReviewError: Identity, input text, or the edited answer is invalid.
+            FileOperationError: A required input cannot be read.
+        """
+        context = self._context
+        config = context.config
+        record = edit.record
+        if record.source is None:
+            raise ReviewError("review edit has unavailable source text; restore its inputs and export again")
+        entry = context.inputs.entry(record.relative_path)
+        runtime, fingerprint = self._prepared_for(entry, record.stage)
+        if fingerprint != record.run_fingerprint:
+            raise ReviewError(
+                f"profile or source no longer matches the exported review for "
+                f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
+            )
+        texts = context.inputs.resolve(edit.leaf)
+        current, original = texts.source, texts.reference
+        if current is None or current != record.source or original != record.reference:
+            raise ReviewError(
+                f"source or reference no longer matches the exported review for "
+                f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
+            )
+        glossary = context.glossaries.get(entry.glossary_path, GlossarySource())
+        request = assemble_leaf_request(
+            value=current,
+            path=KeyPath(record.leaf_path),
+            is_verification=record.stage == STAGE_REDACTED,
+            original_data=original,
+            glossary=glossary.terms,
+            runtime_config=runtime,
+            mode=runtime['mode'],
+            rules=runtime['processing'],
+            context_analyzer=self._analyzer_for(entry),
+            cache_manager=config.cache_manager,
+            config=config,
+        )
+        if request.cache_key != record.cache_key:
+            raise ReviewError(
+                f"request identity no longer matches the exported review for "
+                f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
+            )
+        _validate_answer(config, runtime, record, current, glossary.terms)
 
 
 @contextmanager
@@ -262,6 +301,22 @@ def export_work(
     config.logger.info(f"Exported {len(records)} review record(s) to {package_path}")
 
 
+def _report_import(plan: ApplyPlan, edits: int, skipped: int, dry_run: bool, details: bool) -> None:
+    action = 'Planned' if dry_run else 'Applied'
+    print(f'{action} import: {edits} direct edit(s), {len(plan.updates)} answer update(s), '
+          f'{len(plan.deletes)} verification reset(s), {skipped} unchanged record(s) skipped.')
+    print('Cache unchanged. Output views require publication with run --continue.'
+          if plan.updates else 'Cache and output views unchanged.')
+    for path, stage in affected_views(plan):
+        print(f'  Stale view: {path} stage {stage}')
+    if details:
+        groups: tuple[tuple[str, Sequence[LeafUpdate | LeafDelete]], ...] = (
+            ('Update', plan.updates), ('Reset', plan.deletes))
+        for label, rows in groups:
+            for row in sorted(rows, key=lambda r: (r.relative_path, r.stage, r.leaf_path)):
+                print(f'  {label}: {row.relative_path} stage {row.stage} leaf {row.leaf_path}')
+
+
 def import_work(
     config: ProcessorConfigProtocol,
     target: RunTarget,
@@ -273,6 +328,8 @@ def import_work(
     contexts: Mapping[Optional[str], ContextSource],
     default_options: RunOptions,
     bootstrap_llm: str,
+    dry_run: bool = False,
+    details: bool = False,
 ) -> None:
     """
     Apply edited answers from a review package.
@@ -285,25 +342,109 @@ def import_work(
         ProgressError: Progress is missing or a row changed during apply.
         LockUnavailableError: Another command holds this work.
     """
-    applied = 0
-    with hold_work(target.path, layout.root):
+    with nullcontext() if dry_run else hold_work(target.path, layout.root):
         loaded = safe_read_file(
             package_path, "review package", config.file_ops, config.logger,
             critical=True, as_text=False,
         )
         package = parse_review_package(loaded)
-        store = ProgressStore.open_existing(layout.root, config.file_ops, config.logger)
+        snapshot = load_review_snapshot(layout.root, config.file_ops)
+        leaves = snapshot.leaves
+        context = ReviewValidationContext(
+            config, WorkInputs(target, layout, leaves, config.file_ops, config.logger),
+            factories, glossaries, contexts, default_options, bootstrap_llm, target.is_manifest,
+        )
+        validator = ReviewValidator(context)
+        leaves_by_identity = index_leaves(leaves)
+        edits: List[ReviewEdit] = []
+        errors = []
+        answers: Dict[str, str] = {}
+        for record in package.records:
+            try:
+                candidates = classify_edits(ReviewPackage((record,)), leaves_by_identity)
+                for candidate in candidates:
+                    validator.validate(candidate)
+                if candidates:
+                    previous = answers.get(record.cache_key)
+                    if previous is not None and previous != record.answer:
+                        raise ReviewError('different edited answers for one full cache key')
+                    answers[record.cache_key] = record.answer
+                    edits.extend(candidates)
+            except (ReviewError, FileOperationError) as exc:
+                errors.append(f'{record.relative_path} stage {record.stage} '
+                              f'leaf {record.leaf_path_key}: {exc}')
+        if errors:
+            raise ReviewError('Package is entirely inapplicable; nothing was imported:\n' + '\n'.join(errors))
         try:
-            leaves = store.read_work()
-            edits = classify_edits(package, index_leaves(leaves))
-            context = ReviewValidationContext(
-                config, WorkInputs(target, layout, leaves, config.file_ops, config.logger),
-                factories, glossaries, contexts, default_options, bootstrap_llm, target.is_manifest,
-            )
-            _validate_edits(context, edits)
             plan = build_apply_plan(edits, leaves)
-            store.apply_review(plan)
-            applied = len(edits)
-        finally:
-            store.close()
-    config.logger.info(f"Imported {applied} review edit(s) from {package_path}")
+        except ReviewError as exc:
+            raise ReviewError(f'Package is entirely inapplicable; nothing was imported:\n{exc}') from exc
+        if not dry_run and (plan.updates or plan.deletes):
+            store = ProgressStore.open_existing(layout.root, config.file_ops, config.logger)
+            try:
+                store.apply_review(plan)
+            except (KeyboardInterrupt, RunInterrupted):
+                current = store.review_snapshot().journal
+                if current is not None and (snapshot.journal is None or
+                                           current.operation_id != snapshot.journal.operation_id):
+                    print('Database import already committed; output views still require publication.')
+                raise
+            finally:
+                store.close()
+        _report_import(plan, len(edits), len(package.records) - len(edits), dry_run, details)
+
+
+def undo_work(target: RunTarget, layout: ResultLayout, file_ops: FileOperationsProtocol, logger: Logger, *,
+              dry_run: bool = False, details: bool = False, cache_enabled: bool = True) -> None:
+    """Restore the last import without consulting external stage inputs.
+
+    Raises:
+        ReviewError: Undo is unavailable or conflicts with subsequent progress.
+        ProgressError: The snapshot or restoration cannot be persisted.
+    """
+    if not os.path.isdir(layout.root):
+        raise ProgressError(f'No accepted progress at {layout.root}')
+    lock = nullcontext() if dry_run else FileLock(
+        os.path.join(layout.root, CACHE_LOCK_FILENAME), create=True)
+    with lock:
+        layout.check_owner(target.path, file_ops, logger)
+        snapshot = load_review_snapshot(layout.root, file_ops)
+        plan = build_undo_plan(snapshot)
+        translated = sum(row.stage == STAGE_TRANSLATED for row in plan.restores)
+        verified = len(plan.restores) - translated
+        if dry_run:
+            print(f'Planned undo: restore {translated} translation answer(s), {verified} verification result(s).')
+            writes = [row for row in snapshot.cache_writes if row.operation_id == plan.operation_id or row.revoked]
+            cache_action = ('reconciliation will run after apply' if cache_enabled
+                            else 'cache access disabled; cleanup will remain pending')
+            print(f'Cache: {sum(row.confirmed for row in writes)} confirmed key registration(s), '
+                  f'{sum(not row.confirmed for row in writes)} unresolved write intention(s); '
+                  f'{cache_action}. No cache files were read.')
+            for directory in sorted({row.directory for row in writes}):
+                print(f'  Cache cleanup: {directory}')
+        else:
+            store = ProgressStore.open_existing(layout.root, file_ops, logger)
+            try:
+                try:
+                    plan = store.undo_import()
+                except (KeyboardInterrupt, RunInterrupted):
+                    if store.review_snapshot().journal is None:
+                        print('Database restoration already committed; pending cache cleanup is preserved.')
+                    raise
+                print(f'Applied undo: restored {translated} translation answer(s), {verified} verification result(s); '
+                      'database restoration committed.')
+                if cache_enabled:
+                    deferred = reconcile_caches(store, file_ops, logger, held_directories=(layout.root,))
+                else:
+                    deferred = tuple(sorted({row.directory for row in store.cache_obligations() if row.revoked}))
+                if deferred:
+                    print('Warning: database restored; cache cleanup remains pending: ' + ', '.join(deferred))
+                else:
+                    print('Cache reconciliation complete.')
+            finally:
+                store.close()
+        for path, stage in plan.stale:
+            print(f'  Stale view: {path} stage {stage}; publish with run --continue.')
+        if details:
+            for row in plan.restores:
+                print(f'  Restore: {row.relative_path} stage {row.stage} leaf {row.leaf_path}')

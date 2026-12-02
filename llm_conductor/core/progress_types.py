@@ -1,6 +1,12 @@
 """Immutable records shared by progress storage and stage sessions."""
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Mapping, Optional, Tuple
+
+from llm_conductor.constants import INPUT_UNKNOWN
+
+StageIdentity = Tuple[str, str]
+LeafIdentity = Tuple[str, str, str]
 
 
 @dataclass(frozen=True)
@@ -13,6 +19,7 @@ class StoredLeaf:
     origin: str
     input_digest: Optional[str]
     fingerprints_json: Optional[str]
+    input_kind: str = INPUT_UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,7 @@ class WorkLeaf:
     fingerprints_json: Optional[str]
     run_fingerprint: str
     operation: str
+    input_kind: str = INPUT_UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -81,3 +89,58 @@ class ApplyPlan:
 
     updates: Tuple[LeafUpdate, ...] = ()
     deletes: Tuple[LeafDelete, ...] = ()
+    expected_leaves: Tuple[WorkLeaf, ...] = ()
+    affected_keys: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CacheWriteObligation:
+    """One durable cache write intention and its cleanup state."""
+
+    operation_id: str
+    directory: str
+    operation: str
+    cache_key: str
+    confirmed: bool
+    revoked: bool
+
+
+@dataclass(frozen=True)
+class ImportJournal:
+    """Typed restoration boundary for the last nonempty import."""
+
+    operation_id: str
+    keys: Tuple[str, ...]
+    points: Tuple[LeafIdentity, ...]
+    before: Tuple[WorkLeaf, ...]
+    expected: Tuple[WorkLeaf, ...]
+    generations: Mapping[StageIdentity, int]
+    stale: Tuple[StageIdentity, ...]
+    cache_answers: Tuple[LeafUpdate, ...]
+    headers: Mapping[StageIdentity, Optional[FileStageHeader]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'generations', MappingProxyType(dict(self.generations)))
+        object.__setattr__(self, 'headers', MappingProxyType(dict(self.headers)))
+
+
+@dataclass(frozen=True)
+class ReviewSnapshot:
+    """Materialized review state from one database read transaction."""
+
+    leaves: Tuple[WorkLeaf, ...]
+    headers: Mapping[StageIdentity, FileStageHeader]
+    generations: Mapping[StageIdentity, int]
+    journal: Optional[ImportJournal] = None
+    stale: Tuple[StageIdentity, ...] = ()
+    cache_writes: Tuple[CacheWriteObligation, ...] = ()
+
+
+@dataclass(frozen=True)
+class UndoPlan:
+    """Validated restoration of the last import."""
+
+    operation_id: str
+    restores: Tuple[WorkLeaf, ...]
+    keys: Tuple[str, ...]
+    stale: Tuple[StageIdentity, ...]

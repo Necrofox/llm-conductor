@@ -1,11 +1,17 @@
 """Shared verification input and provenance reader for processing and audit."""
 import json
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.targets import ResultLayout, TargetEntry
-from llm_conductor.constants import LEAF_ERROR_KIND_SOURCE_STALE, STAGE_TRANSLATED
+from llm_conductor.constants import (
+    INPUT_ACCEPTED_TRANSLATION,
+    INPUT_FROZEN_DRAFT,
+    INPUT_TRANSLATED_VIEW,
+    LEAF_ERROR_KIND_SOURCE_STALE,
+    STAGE_TRANSLATED,
+)
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.leaf_report import (
     LeafStageRecord,
@@ -148,6 +154,8 @@ class VerificationInputReader:
         entry: TargetEntry,
         source: Any,
         saved: Optional[ResumeAuditStage] = None,
+        *,
+        translated_stale: bool = False,
     ) -> Any:
         """
         Read the tree verify-only would send.
@@ -160,6 +168,11 @@ class VerificationInputReader:
         """
         if entry.draft_path is not None:
             return self._read_json(entry.draft_path, "draft data")
+        if saved is None and translated_stale:
+            raise FileOperationError(
+                f'{entry.relative_path}: translated view is stale; run --stage translate '
+                '--continue before verification, or select an explicit frozen draft'
+            )
         translated_path = self._layout.stage_path(STAGE_TRANSLATED, entry)
         data = self._read_json(translated_path, "translated data")
         self._reject_stale_translated_structure(entry, source, data)
@@ -170,4 +183,11 @@ class VerificationInputReader:
         if overlay:
             data = overlay_resume_values(data, overlay)
         return data
+
+
+def verification_provenance(entry: TargetEntry, accepted_paths: Iterable[str]) -> tuple[str, Dict[str, str]]:
+    """Describe actual verification inputs independently of answer provenance."""
+    if entry.draft_path is not None:
+        return INPUT_FROZEN_DRAFT, {}
+    return INPUT_TRANSLATED_VIEW, dict.fromkeys(accepted_paths, INPUT_ACCEPTED_TRANSLATION)
 

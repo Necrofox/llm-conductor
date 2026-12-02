@@ -10,8 +10,10 @@ from collections import OrderedDict
 from typing import Any, Callable, Dict, FrozenSet, Mapping, Optional, Set, Tuple
 
 from llm_conductor.constants import (
+    CACHE_FILENAME_TEMPLATE,
     CACHE_FINGERPRINT_LENGTH,
     CACHE_KEY_VERSION,
+    CACHE_REVIEW_OPERATION,
     CACHE_SAMPLING_IDENTITY_FIELDS,
     DEFAULT_CONTENT_IDENTITY,
     DEFAULT_GLOSSARY_CACHE_MAX_SIZE,
@@ -24,7 +26,7 @@ from llm_conductor.constants import (
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.sampling import build_openai_sampling_payload
 from llm_conductor.exceptions import FileDurabilityError
-from llm_conductor.interfaces import CacheConfigProtocol
+from llm_conductor.interfaces import CacheConfigProtocol, CacheWriteObserverProtocol
 
 
 def omitted_sampling_names(runtime_config: Mapping[str, Any]) -> FrozenSet[str]:
@@ -497,6 +499,7 @@ class CacheManager:
         self.cache_dir = config.cache_dir
         self.file_ops = config.file_ops
         self.persistent = config.cache_enabled
+        self._review_observer: Optional[CacheWriteObserverProtocol] = None
 
         if self.persistent:
             os.makedirs(self.cache_dir, exist_ok=True)
@@ -517,6 +520,11 @@ class CacheManager:
             OPERATION_VERIFICATION: _CacheWriteCoordinator()
         }
 
+    def bind_review(self, observer: Optional[CacheWriteObserverProtocol]) -> None:
+        """Attach the active work's durable cache-write registration."""
+        with self._lock:
+            self._review_observer = observer
+
     def _get_operation(self, cache_type: str) -> Optional[_OperationCache]:
         """Return the _OperationCache for cache_type, or None after logging an error."""
         op = self._operations.get(cache_type)
@@ -531,7 +539,7 @@ class CacheManager:
 
     def get_cache_filename(self, cache_type: str) -> str:
         """Return the on-disk path for cache_type under self.cache_dir."""
-        return os.path.join(self.cache_dir, f"{cache_type}_cache.json")
+        return os.path.join(self.cache_dir, CACHE_FILENAME_TEMPLATE.format(operation=cache_type))
 
     def load(self, cache_type: str) -> bool:
         """
@@ -708,7 +716,8 @@ class CacheManager:
                     f"Removed {expired_count} expired entries from {cache_type} cache before saving."
                 )
 
-            cache_to_save = dict(cleaned_cache)  # a copy written outside the lock
+            cache_to_save = copy.deepcopy(dict(cleaned_cache))
+            observer = self._review_observer
 
             op.data = cleaned_cache
             op.value_index = cleaned_value_index
@@ -717,9 +726,23 @@ class CacheManager:
             version = self._write_coordinators[cache_type].next_version()
 
         # A stale snapshot (a newer one is already on disk) is dropped silently.
+        def persist() -> None:
+            if observer is not None:
+                observer.prepare_cache_write(self.cache_dir, cache_type, cache_to_save)
+            self.file_ops.write_json_atomic(cache_filename, cache_to_save)
+            if observer is not None:
+                observer.confirm_cache_write(self.cache_dir, cache_type, cache_to_save)
+            # Retain persisted lineage for later saves after the work closes.
+            with self._lock:
+                for key, entry in cache_to_save.items():
+                    current = op.data.get(key)
+                    if (current is not None and current.get('value') == entry.get('value')
+                            and CACHE_REVIEW_OPERATION in entry):
+                        current[CACHE_REVIEW_OPERATION] = entry[CACHE_REVIEW_OPERATION]
+
         try:
             written = self._write_coordinators[cache_type].attempt_write(
-                version, lambda: self.file_ops.write_json_atomic(cache_filename, cache_to_save)
+                version, persist
             )
 
             if self.is_debug:

@@ -3,6 +3,7 @@ import logging
 import signal
 import sqlite3
 import threading
+from contextlib import closing
 
 import pytest
 import responses
@@ -61,7 +62,7 @@ def test_schema_error_has_usage_exit(workspace, model, run_main):
     workspace.write_json('pair.json', {'a': 'Hello'})
     assert run_main('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache') == EXIT_SUCCESS
     db = workspace.root / 'result/pair.json/progress.sqlite'
-    with sqlite3.connect(db) as connection:
+    with closing(sqlite3.connect(db)) as connection, connection:
         connection.execute('ALTER TABLE leaf DROP COLUMN fingerprints_json')
     before = db.read_bytes()
     assert run_main('run', '--target', 'pair.json', '--stage', 'translate',
@@ -188,7 +189,7 @@ def test_invalid_schema_preserves_database_for_every_command(workspace, model, r
     assert run_main('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache') == EXIT_SUCCESS
     assert run_main('export', '--target', 'pair.json', '--package', 'review.json') == EXIT_SUCCESS
     db = workspace.root / 'result/pair.json/progress.sqlite'
-    with sqlite3.connect(db) as connection:
+    with closing(sqlite3.connect(db)) as connection, connection:
         connection.execute('ALTER TABLE leaf DROP COLUMN fingerprints_json')
         connection.execute(f'PRAGMA user_version = {version}')
     before = db.read_bytes()
@@ -208,7 +209,7 @@ def test_null_verification_edit_rejects_the_whole_package(workspace, model, run_
     workspace.write_json('pair.json', {'a': 'Hello'})
     assert run_main('run', '--target', 'pair.json', '--no-cache') == EXIT_SUCCESS
     workspace.write_json('result/pair.json/translated/pair.json', {'a': 'Old view'})
-    with sqlite3.connect(workspace.root / 'result/pair.json/progress.sqlite') as connection:
+    with closing(sqlite3.connect(workspace.root / 'result/pair.json/progress.sqlite')) as connection, connection:
         connection.execute("UPDATE leaf SET value = 'New translation' WHERE stage = 'translated'")
     assert run_main('export', '--target', 'pair.json', '--package', 'review.json') == EXIT_SUCCESS
     package = workspace.read_json('review.json')

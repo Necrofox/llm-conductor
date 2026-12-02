@@ -24,6 +24,7 @@ from typing import (
     Tuple,
 )
 
+from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.exit_status import ExitStatus
 from llm_conductor.cli.glossary import GlossaryResolver, GlossarySource
@@ -37,7 +38,10 @@ from llm_conductor.cli.validators import (
     validate_input_data,
     validate_runtime_config,
 )
-from llm_conductor.cli.verification_input import VerificationInputReader
+from llm_conductor.cli.verification_input import (
+    VerificationInputReader,
+    verification_provenance,
+)
 from llm_conductor.cli.work_inputs import WorkInputs
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
@@ -54,6 +58,7 @@ from llm_conductor.constants import (
     HEARTBEAT_ACTIVITY_WAITING_API,
     HEARTBEAT_STATUS_COMPLETED,
     HEARTBEAT_STATUS_INTERRUPTED,
+    INPUT_UNKNOWN,
     MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
@@ -196,6 +201,8 @@ class FilePipeline:
         path = self._layout.prepare(STAGE_FINAL, entry)
         if not safe_write_file(path, data, "final output", self._config.file_ops, self._config.logger):
             raise FileOperationError(f"failed to write {path}")
+        if self._progress is not None:
+            self._progress.mark_published(entry.relative_path, STAGE_FINAL)
         return path
 
     def _run_stage(self, entry: TargetEntry, stage: str, data: Any, source: Any,
@@ -207,6 +214,11 @@ class FilePipeline:
                    verification_preliminary: bool = False) -> Any:
         """Run one stage over the tree and write its stage result."""
         output_path = "" if self._preview_only else self._layout.prepare(stage, entry)
+        input_kind = INPUT_UNKNOWN
+        input_kinds: Mapping[str, str] = {}
+        if operation_type == OPERATION_VERIFICATION:
+            accepted = self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED) if self._progress else {}
+            input_kind, input_kinds = verification_provenance(entry, accepted)
         return process_stage_recursive(
             output_path,
             stage,
@@ -229,6 +241,8 @@ class FilePipeline:
             relative_path=entry.relative_path,
             canonical_imports=None if self._preview_only else self._canonical_imports,
             on_shutdown_checkpoint=partial(self._write_leaves_sidecar, entry),
+            input_kind=input_kind,
+            input_kinds=input_kinds,
         )
 
     def _write_leaves_sidecar(self, entry: TargetEntry) -> None:
@@ -300,7 +314,9 @@ class FilePipeline:
                         self._progress.fetch_file_stage(entry.relative_path, STAGE_TRANSLATED),
                         self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED),
                     )
-                data = self._inputs.verification_input(entry, source, saved)
+                data = self._inputs.verification_input(
+                    entry, source, saved, translated_stale=bool(self._progress and
+                    self._progress.is_view_stale(entry.relative_path, STAGE_TRANSLATED)))
                 if entry.draft_path is not None:
                     self._config.logger.info(f"Loaded draft data from {entry.draft_path}")
                 else:
@@ -413,6 +429,7 @@ class TargetRunner:
         self._progress_kept = False
         self._partial_file_outcomes: List[FileOutcome] = []
         self._caches_loaded = False
+        self._progress_for_cache: Optional[ProgressStore] = None
         self._finalization_started = False
         self._forced_interruption = False
         self._report_ready = False
@@ -498,10 +515,12 @@ class TargetRunner:
             LockUnavailableError: If a lock is held by another command.
         """
         locks.enter_context(FileLock(self._target.path))
+        root_lock = os.path.join(self._layout.root, CACHE_LOCK_FILENAME)
+        locks.enter_context(FileLock(root_lock, create=True))
         if self._config.cache_enabled:
-            locks.enter_context(FileLock(os.path.join(self._config.cache_dir, CACHE_LOCK_FILENAME), create=True))
-        locks.enter_context(FileLock(
-            os.path.join(self._layout.root, CACHE_LOCK_FILENAME), create=True))
+            cache_lock = os.path.join(self._config.cache_dir, CACHE_LOCK_FILENAME)
+            if os.path.normcase(os.path.realpath(cache_lock)) != os.path.normcase(os.path.realpath(root_lock)):
+                locks.enter_context(FileLock(cache_lock, create=True))
 
     def _runtime_configs_for(self, entry: TargetEntry, options: RunOptions) -> Dict[str, dict]:
         """
@@ -856,18 +875,23 @@ class TargetRunner:
             status.record(EXIT_API_UNAVAILABLE, "an API endpoint is not available")
             return
 
-        # Both caches are loaded even for one stage: a stop saves both.
-        self._config.cache_manager.load(OPERATION_TRANSLATION)
-        self._config.cache_manager.load(OPERATION_VERIFICATION)
-        self._caches_loaded = True
-
         progress = ProgressStore.open(
             self._layout.root, config.file_ops, config.logger,
             continue_mode=self._continue_stage,
         )
         outcomes: List[FileOutcome] = []
         progress_error: Optional[ProgressError] = None
+        self._progress_for_cache = progress
         try:
+            if config.cache_enabled:
+                reconcile_caches(progress, config.file_ops, config.logger,
+                                 selected=config.cache_dir,
+                                 held_directories=(self._layout.root, config.cache_dir))
+            config.cache_manager.bind_review(progress)
+            # Cleanup must complete before either cache is loaded or seeded.
+            config.cache_manager.load(OPERATION_TRANSLATION)
+            config.cache_manager.load(OPERATION_VERIFICATION)
+            self._caches_loaded = True
             if self._continue_stage:
                 leaves = progress.read_work()
                 population = cache_population(leaves)
@@ -884,7 +908,10 @@ class TargetRunner:
                 outcomes = list(self._partial_file_outcomes)
                 self._progress_kept = progress.commit_count > 0
         finally:
-            progress.close()
+            if not self._caches_loaded:
+                config.cache_manager.bind_review(None)
+                progress.close()
+                self._progress_for_cache = None
 
         if progress_error is None or self._progress_kept:
             self._report_ready = True
@@ -1002,7 +1029,13 @@ class TargetRunner:
                         self._forced_interruption = exc.forced
                         raise
                     finally:
-                        self._finalize_run(status)
+                        try:
+                            self._finalize_run(status)
+                        finally:
+                            self._config.cache_manager.bind_review(None)
+                            if self._progress_for_cache is not None:
+                                self._progress_for_cache.close()
+                                self._progress_for_cache = None
             except LockUnavailableError as e:
                 self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
                 status.record(EXIT_TARGET_LOCKED, str(e))

@@ -14,20 +14,28 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor.constants import (
+    INPUT_FROZEN_DRAFT,
+    INPUT_UNKNOWN,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROGRESS_ORIGIN_IMPORT,
     PROGRESS_ORIGIN_MODEL,
     REVIEW_KIND,
     REVIEW_SCHEMA_VERSION,
+    STAGE_FINAL,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
 from llm_conductor.core.paths import host_relative_path
 from llm_conductor.core.progress_types import (
     ApplyPlan,
+    ImportJournal,
     LeafDelete,
+    LeafIdentity,
     LeafUpdate,
+    ReviewSnapshot,
+    StageIdentity,
+    UndoPlan,
     WorkLeaf,
 )
 from llm_conductor.exceptions import ProgressError, ReviewError
@@ -38,7 +46,7 @@ _RECORD_FIELDS = frozenset({
     'input_digest', 'run_fingerprint', 'source', 'reference', 'baseline', 'answer',
 })
 _STAGES = frozenset({STAGE_TRANSLATED, STAGE_REDACTED})
-_LeafKey = Tuple[str, str, str]
+_LeafKey = LeafIdentity
 
 
 def leaf_path_key(segments: Sequence[Any]) -> str:
@@ -370,14 +378,21 @@ def build_apply_plan(
     }
     deletes: List[LeafDelete] = []
     for relative_path, _stage, leaf_path in changed_translations:
-        if (relative_path, leaf_path) in edited_redacted:
+        dependent = index.get((relative_path, STAGE_REDACTED, leaf_path))
+        if (relative_path, leaf_path) in edited_redacted and (
+            dependent is None or dependent.input_kind != INPUT_FROZEN_DRAFT
+        ):
             raise ReviewError(
                 f"translation edit invalidates verification of {relative_path} "
                 f"leaf {leaf_path}; remove that verification edit and import again"
             )
-        if (relative_path, STAGE_REDACTED, leaf_path) in index:
+        if dependent is not None and dependent.input_kind != INPUT_FROZEN_DRAFT:
             deletes.append(LeafDelete(relative_path, STAGE_REDACTED, leaf_path))
-    return ApplyPlan(tuple(updates), tuple(deletes))
+    affected_keys = set(canonical)
+    affected_keys.update(index[(row.relative_path, row.stage, row.leaf_path)].cache_key for row in deletes)
+    return ApplyPlan(tuple(updates), tuple(deletes),
+                     tuple(row for row in leaves if row.cache_key in affected_keys),
+                     tuple(sorted(affected_keys)))
 
 
 def canonical_imported_answers(leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
@@ -443,3 +458,89 @@ def index_leaves(leaves: Sequence[WorkLeaf]) -> Dict[_LeafKey, WorkLeaf]:
         (leaf.relative_path, leaf.stage, leaf.leaf_path): leaf
         for leaf in leaves
     }
+
+
+def affected_views(plan: ApplyPlan) -> tuple[StageIdentity, ...]:
+    """Return the stage and final views requiring publication after apply."""
+    rows: tuple[LeafUpdate | LeafDelete, ...] = (*plan.updates, *plan.deletes)
+    views = {(row.relative_path, row.stage) for row in rows}
+    views.update((row.relative_path, STAGE_FINAL) for row in rows)
+    return tuple(sorted(views))
+
+
+def build_import_journal(plan: ApplyPlan, before: ReviewSnapshot,
+                         after: ReviewSnapshot, operation_id: str) -> ImportJournal:
+    """Capture the restoration boundary without IO or transaction effects."""
+    rows: tuple[LeafUpdate | LeafDelete, ...] = (*plan.updates, *plan.deletes)
+    points = {(row.relative_path, row.stage, row.leaf_path) for row in rows}
+    old = tuple(row for row in before.leaves if (row.relative_path, row.stage, row.leaf_path) in points)
+    keys = {row.cache_key for row in old}
+    independent = {(row.relative_path, row.leaf_path) for row in before.leaves
+                   if row.stage == STAGE_REDACTED and row.input_kind == INPUT_FROZEN_DRAFT}
+    # Track missing dependent verification as well as existing answers.
+    points.update((row.relative_path, STAGE_REDACTED, row.leaf_path)
+                  for row in before.leaves if row.stage == STAGE_TRANSLATED and row.cache_key in keys
+                  and (row.relative_path, row.leaf_path) not in independent)
+    expected = tuple(row for row in after.leaves
+                     if row.cache_key in keys or (row.relative_path, row.stage, row.leaf_path) in points)
+    pairs = {(row.relative_path, row.stage) for row in expected} | {(point[0], point[1]) for point in points}
+    return ImportJournal(
+        operation_id=operation_id, keys=tuple(sorted(keys)), points=tuple(sorted(points)),
+        before=old, expected=expected,
+        generations={pair: after.generations.get(pair, 0) for pair in sorted(pairs)},
+        stale=affected_views(plan), cache_answers=plan.updates,
+        headers={pair: after.headers.get(pair) for pair in sorted(pairs)},
+    )
+
+
+def _answer_signature(row: WorkLeaf) -> tuple[str, str, int, str, str, str]:
+    return (row.cache_key, row.value, row.revision, row.origin,
+            row.run_fingerprint, row.operation)
+
+
+def build_undo_plan(snapshot: ReviewSnapshot) -> UndoPlan:
+    """Validate the entire affected region and plan an atomic restoration.
+
+    Raises:
+        ReviewError: Undo is unavailable or subsequent progress conflicts.
+    """
+    journal = snapshot.journal
+    if journal is None:
+        raise ReviewError('No import is available to undo')
+    keys = set(journal.keys)
+    points = set(journal.points)
+    expected = journal.expected
+    translated_paths = {(r.relative_path, r.leaf_path) for r in expected if r.stage == STAGE_TRANSLATED}
+    current = [r for r in snapshot.leaves
+               if r.cache_key in keys or (r.relative_path, r.stage, r.leaf_path) in points or (
+                   r.stage == STAGE_REDACTED and r.input_kind != INPUT_FROZEN_DRAFT
+                   and (r.relative_path, r.leaf_path) in translated_paths)]
+    # Resume may fill previously missing audit metadata. It does not change an
+    # accepted answer's identity or constitute dependent progress.
+    old_index, new_index = index_leaves(expected), index_leaves(current)
+    errors = []
+    for identity in sorted(old_index.keys() | new_index.keys()):
+        old, new = old_index.get(identity), new_index.get(identity)
+        metadata_changed = old is not None and new is not None and (
+            old.input_digest is not None and old.input_digest != new.input_digest
+            or old.fingerprints_json is not None and old.fingerprints_json != new.fingerprints_json
+            or old.input_kind != INPUT_UNKNOWN and old.input_kind != new.input_kind
+        )
+        if old is None or new is None or _answer_signature(old) != _answer_signature(new) or metadata_changed:
+            errors.append(f'{identity[0]} stage {identity[1]} leaf {identity[2]}: '
+                          'accepted progress changed after import')
+    for (path, stage), generation in journal.generations.items():
+        if snapshot.generations.get((path, stage), 0) != generation:
+            errors.append(f'{path} stage {stage}: stage was replaced after import')
+    for (path, stage), old_header in journal.headers.items():
+        current_header = snapshot.headers.get((path, stage))
+        if old_header is None:
+            continue
+        if current_header is None or any(
+            getattr(old_header, field) is not None and getattr(current_header, field) != getattr(old_header, field)
+            for field in ('operation', 'run_fingerprint', 'source_digest', 'components_json')
+        ):
+            errors.append(f'{path} stage {stage}: accepted stage identity changed after import')
+    if errors:
+        raise ReviewError('Undo is not applicable; nothing was restored:\n' + '\n'.join(errors))
+    return UndoPlan(journal.operation_id, journal.before, tuple(sorted(keys)), journal.stale)
