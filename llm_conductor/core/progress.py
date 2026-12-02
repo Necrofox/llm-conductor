@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -132,7 +133,7 @@ def _is_remote_path(path: str) -> bool:
     normalized = os.path.abspath(path)
     if normalized.startswith(('\\\\', '//')):
         return True
-    if os.name != 'nt':
+    if sys.platform != 'win32':
         return False
     drive = os.path.splitdrive(normalized)[0]
     if not drive:
