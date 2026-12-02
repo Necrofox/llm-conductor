@@ -7,6 +7,7 @@ process-global state that the code keeps in module singletons and cannot
 reset on its own.
 """
 import logging
+import math
 import time
 from pathlib import Path
 
@@ -69,15 +70,17 @@ def no_sleep(monkeypatch):
     ``time.sleep`` through the shared ``time`` module object, so that
     object itself is patched (monkeypatch restores the original). Advancing
     monotonic time also exercises deadline-based waits without real delays.
+    A zero origin and accurate summation avoid host-uptime-dependent rounding
+    when deadline waits are split into many small polling steps.
     Returns the list of requested delays — used to assert the backoff
     sequence itself.
     """
     delays = []
-    clock = [time.monotonic()]
+    clock = [0.0]
 
     def fake_sleep(seconds):
         delays.append(seconds)
-        clock[0] += seconds
+        clock[0] = math.fsum(delays)
 
     monkeypatch.setattr(time, 'sleep', fake_sleep)
     monkeypatch.setattr(time, 'monotonic', lambda: clock[0])
