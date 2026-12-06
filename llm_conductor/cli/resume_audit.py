@@ -41,7 +41,6 @@ from llm_conductor.core.resume import (
     StageResumeIdentity,
     describe_resume_fingerprint_mismatch,
     resolve_resume_value,
-    stage_mode,
     stage_resume_identity_for_config,
 )
 from llm_conductor.core.review import canonical_imported_answers
@@ -163,7 +162,6 @@ def _walk(
     original_data: Any,
     is_verification: bool,
     runtime_config: Mapping[str, Any],
-    mode: str,
     glossary: Mapping[str, str],
     context_rules: Tuple[Any, ...],
     config: ResumeAuditConfigProtocol,
@@ -216,7 +214,6 @@ def _walk(
             original_data=original,
             glossary=glossary,
             runtime_config=runtime_config,
-            mode=mode,
             rules=rules,
             context_analyzer=analyzer,
             cache_manager=config.cache_manager,
@@ -356,11 +353,9 @@ def audit_stage(
     A stored path the walk does not visit stays in ``loaded`` and is not a miss.
     """
     leaves = snapshot.leaves
-    mode = stage_mode(runtime_config)
     identity = stage_resume_identity_for_config(
         operation=operation,
         runtime_config=runtime_config,
-        mode=mode,
         input_data=data,
         original_data=original_data,
         default_processing=config.processing,
@@ -380,7 +375,6 @@ def audit_stage(
         original_data=original_data,
         is_verification=is_verification,
         runtime_config=runtime_config,
-        mode=mode,
         glossary=glossary,
         context_rules=context_rules,
         config=config,
@@ -500,7 +494,7 @@ class ResumeAuditor:
         runtime = job.runtime_configs[OPERATION_VERIFICATION]
         identity = stage_resume_identity_for_config(
             operation=OPERATION_VERIFICATION, runtime_config=runtime,
-            mode=stage_mode(runtime), input_data=original, original_data=original,
+             input_data=original, original_data=original,
             default_processing=self._config.processing,
             default_allowed_scripts=self._config.validation.allowed_scripts,
         )

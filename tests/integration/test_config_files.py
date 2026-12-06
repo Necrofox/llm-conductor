@@ -22,12 +22,9 @@ from llm_conductor.config import Config, ConfigFileLoader, ConfigLogger
 from llm_conductor.constants import (
     DEFAULT_GLOSSARY_CACHE_MAX_SIZE,
     DEFAULT_PROFILE_NAME,
-    DEFAULT_TRANSLATION_STRICT_PROMPT,
+    DEFAULT_TRANSLATION_USER_PROMPT,
     DEFAULT_VALIDATION_ALLOWED_SCRIPTS,
     DEFAULT_VERIFICATION_SYSTEM_PROMPT,
-    EXAMPLE_EN_RU_ALLOWED_SCRIPTS,
-    MODE_STRICT,
-    MODE_STYLE,
 )
 from llm_conductor.exceptions import ConfigValidationError, FileOperationError
 from llm_conductor.schema import CONDUCTOR_SCHEMA, CONTEXT_SCHEMA, LLM_SCHEMA, ValueKind
@@ -69,7 +66,7 @@ def test_absent_allowed_scripts_resolves_empty_not_example_profile():
     assert DEFAULT_VALIDATION_ALLOWED_SCRIPTS == ()
 
     parsed = tomllib.loads(TomlTemplateRenderer(LLM_SCHEMA).render())
-    assert tuple(parsed["validation"]["allowed_scripts"]) == EXAMPLE_EN_RU_ALLOWED_SCRIPTS
+    assert tuple(parsed["validation"]["allowed_scripts"]) == ()
 
 
 def test_init_places_content_rules_only_in_model_profile():
@@ -112,7 +109,7 @@ def test_glossary_cache_size_is_in_the_conductor_template():
 def test_template_prompts_survive_byte_for_byte():
     parsed = tomllib.loads(TomlTemplateRenderer(LLM_SCHEMA).render())
 
-    assert parsed["translation"]["prompts"]["strict"] == DEFAULT_TRANSLATION_STRICT_PROMPT
+    assert parsed["translation"]["prompts"]["user"] == DEFAULT_TRANSLATION_USER_PROMPT
     assert parsed["verification"]["prompts"]["system"] == DEFAULT_VERIFICATION_SYSTEM_PROMPT
 
 
@@ -367,7 +364,7 @@ def test_broken_toml_names_the_file(tmp_path):
 
 
 def test_misspelled_key_is_rejected_with_a_suggestion(tmp_path):
-    paths = _write(tmp_path, translation__sampling__strict__tempreature=0.1)
+    paths = _write(tmp_path, translation__sampling__openai__tempreature=0.1)
 
     with pytest.raises(ConfigValidationError, match="did you mean 'temperature'"):
         Config.create_from_files(*paths, log_to_file=False)
@@ -442,7 +439,7 @@ def test_profile_without_keep_alive_loads_with_empty_default(tmp_path):
 
     assert config.translation_api.keep_alive == ''
     assert config.verification_api.keep_alive == ''
-    assert config.get_translation_config_for_mode(MODE_STRICT)['keep_alive'] == ''
+    assert config.get_stage_config("translation")['keep_alive'] == ''
 
 
 def test_keep_alive_from_llm_toml_reaches_runtime_config(tmp_path):
@@ -451,8 +448,8 @@ def test_keep_alive_from_llm_toml_reaches_runtime_config(tmp_path):
         log_to_file=False)
 
     assert config.translation_api.keep_alive == "5m"
-    assert config.get_translation_config_for_mode(MODE_STYLE)['keep_alive'] == "5m"
-    assert config.get_verification_config()['keep_alive'] == "0"
+    assert config.get_stage_config("translation")['keep_alive'] == "5m"
+    assert config.get_stage_config("verification")['keep_alive'] == "0"
 
 
 def test_profile_without_max_tokens_param_loads_with_max_tokens_default(tmp_path):
@@ -461,7 +458,7 @@ def test_profile_without_max_tokens_param_loads_with_max_tokens_default(tmp_path
 
     assert config.translation_api.max_tokens_param == 'max_tokens'
     assert config.verification_api.max_tokens_param == 'max_tokens'
-    assert config.get_translation_config_for_mode(MODE_STRICT)['max_tokens_param'] == 'max_tokens'
+    assert config.get_stage_config("translation")['max_tokens_param'] == 'max_tokens'
 
 
 def test_max_tokens_param_from_llm_toml_reaches_runtime_config(tmp_path):
@@ -472,9 +469,9 @@ def test_max_tokens_param_from_llm_toml_reaches_runtime_config(tmp_path):
         log_to_file=False)
 
     assert config.translation_api.max_tokens_param == "max_completion_tokens"
-    assert (config.get_translation_config_for_mode(MODE_STYLE)['max_tokens_param']
+    assert (config.get_stage_config("translation")['max_tokens_param']
             == "max_completion_tokens")
-    assert config.get_verification_config()['max_tokens_param'] == "max_tokens"
+    assert config.get_stage_config("verification")['max_tokens_param'] == "max_tokens"
 
 
 @pytest.mark.parametrize("catalog", [

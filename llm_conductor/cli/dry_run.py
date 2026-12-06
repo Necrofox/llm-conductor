@@ -93,7 +93,7 @@ def emit_duplicate_key_warnings(
 
 
 def _options_for(entry: TargetEntry, target: RunTarget, default: RunOptions) -> RunOptions:
-    """Effective stage/strict for one entry."""
+    """Effective stage for one entry."""
     if target.is_manifest:
         return RunOptions.for_entry(entry)
     return default
@@ -168,12 +168,12 @@ def format_effective_table(
     """
     Build the effective-settings table (stdout body).
 
-    Columns: index, original, draft, stage, strict, llm_config, glossary,
+    Columns: index, original, draft, stage, llm_config, glossary,
     result paths. Paths are absolute. ``profile_paths`` is keyed by absolute
     llm.toml path (values unused).
     """
     headers = (
-        "index", "original", "draft", "stage", "strict",
+        "index", "original", "draft", "stage",
         "llm_config", "glossary", "context", "result_paths",
     )
     contexts = contexts or {}
@@ -185,7 +185,6 @@ def format_effective_table(
             entry.source_path,
             entry.draft_path if entry.draft_path else "-",
             options.stage,
-            "true" if options.strict else "false",
             _llm_path_for(entry, profile_paths, bootstrap_llm),
             _glossary_path_for(entry, glossaries),
             _context_path_for(entry, contexts),

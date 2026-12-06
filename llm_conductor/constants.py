@@ -161,72 +161,46 @@ DEFAULT_OPENAI_PREFLIGHT_MAX_TOKENS = 16
 # the leaf value is glued to the prompt without a separator, so every user
 # prompt ends with a label and a newline.
 DEFAULT_TRANSLATION_SYSTEM_PROMPT = (
-    "You are an automated localization tool. Translate the English text to Russian.\n"
+    "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\n"
     "CRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\n"
-    "comments, alternatives, or apologies. NEVER mix English words into the translation.\n"
+    "comments, alternatives, or apologies. Use the target language consistently.\n"
     "Even a single word or a short label is text to translate: output only its translation.\n"
     "Preserve every formatting marker exactly as it appears and in its correct position.\n"
 )
-DEFAULT_TRANSLATION_STRICT_PROMPT = (
-    "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\n"
-    "Text to translate:\n"
-)
-DEFAULT_TRANSLATION_STYLE_PROMPT = (
-    "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\n"
+DEFAULT_TRANSLATION_USER_PROMPT = (
+    "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\n"
     "Text to translate:\n"
 )
 DEFAULT_VERIFICATION_SYSTEM_PROMPT = (
-    "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\n"
-    "Fix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\n"
-    "the length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\n"
-    "NEVER translate it into English or any other language. NEVER include explanations or lists\n"
-    "of changes. Preserve every formatting marker exactly as it appears and in its correct\n"
-    "position. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\n"
-    "present, it is the English source given only for reference - never copy it or its markers\n"
-    "into your output.\n"
+    "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\n"
+    "Fix grammar and awkward phrasing; preserve meaning and formatting markers.\n"
+    "Output ONLY the corrected text, without explanations, alternatives or comments.\n"
+    "If already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\n"
+    "reference text only: never copy its markers into the output or translate back.\n"
 )
-DEFAULT_VERIFICATION_EDIT_PROMPT = (
+DEFAULT_VERIFICATION_USER_PROMPT = (
     "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\n"
     "Text to proofread:\n"
 )
+LANGUAGE_SETUP_MARKERS = ('<SOURCE_LANGUAGE>', '<TARGET_LANGUAGE>')
+DEFAULT_STOP_SEQUENCES = ()
+DEFAULT_SAMPLING_TEMPERATURE = 0.1
+DEFAULT_SAMPLING_TOP_P = 0.9
+DEFAULT_SAMPLING_TOP_K = 40
+DEFAULT_SAMPLING_REPEAT_PENALTY = 1.05
+DEFAULT_SAMPLING_NUM_PREDICT = 1024
+DEFAULT_SAMPLING_NUM_CTX = 4096
+DEFAULT_SAMPLING_FREQUENCY_PENALTY = 0.0
+DEFAULT_SAMPLING_PRESENCE_PENALTY = 0.0
+DEFAULT_OPENAI_OMIT_PARAMETERS = ('top_p', 'frequency_penalty', 'presence_penalty')
+DEFAULT_OLLAMA_OMIT_PARAMETERS = ('frequency_penalty', 'presence_penalty')
+PROFILE_MIGRATION_HINT = (
+    'Use the explicit 1.1.4 to 1.1.5 migration before running this work; '
+    'select the converted profile with --llm-config or manifest llm_config. '
+    'See doc/configuration.md#upgrading-from-114.'
+)
 
-# Sampling. Real newlines of the source are masked into [Tn] markers, so a
-# blank line in a reply is always model chatter. Ollama replaces the model's
-# own stop tokens with this list - the Qwen tokens of the default model are
-# therefore repeated here.
-DEFAULT_STOP_SEQUENCES = ("\n\n", "<|im_end|>", "<|im_start|>")
-
-# [translation.sampling] - shared by both translation modes
-DEFAULT_TRANSLATION_FREQUENCY_PENALTY = 0.0
-DEFAULT_TRANSLATION_PRESENCE_PENALTY = 0.0
-
-# [translation.sampling.strict]
-DEFAULT_TRANSLATION_STRICT_TEMPERATURE = 0.3
-DEFAULT_TRANSLATION_STRICT_TOP_P = 0.15
-DEFAULT_TRANSLATION_STRICT_TOP_K = 5
-DEFAULT_TRANSLATION_STRICT_REPEAT_PENALTY = 1.1
-DEFAULT_TRANSLATION_STRICT_NUM_PREDICT = 150
-DEFAULT_TRANSLATION_STRICT_NUM_CTX = 2048
-
-# [translation.sampling.style]
-DEFAULT_TRANSLATION_STYLE_TEMPERATURE = 0.8
-DEFAULT_TRANSLATION_STYLE_TOP_P = 0.95
-DEFAULT_TRANSLATION_STYLE_TOP_K = 60
-DEFAULT_TRANSLATION_STYLE_REPEAT_PENALTY = 1.25
-DEFAULT_TRANSLATION_STYLE_NUM_PREDICT = 200
-DEFAULT_TRANSLATION_STYLE_NUM_CTX = 3072
-
-# [verification.sampling]
-DEFAULT_VERIFICATION_TEMPERATURE = 0.2
-DEFAULT_VERIFICATION_TOP_P = 0.9
-DEFAULT_VERIFICATION_TOP_K = 40
-DEFAULT_VERIFICATION_REPEAT_PENALTY = 1.1
-DEFAULT_VERIFICATION_FREQUENCY_PENALTY = 0.0
-DEFAULT_VERIFICATION_PRESENCE_PENALTY = 0.0
-DEFAULT_VERIFICATION_NUM_PREDICT = 200
-DEFAULT_VERIFICATION_NUM_CTX = 2048
-
-# Valid ranges of sampling parameters, checked by TranslationConfig.validate().
+# Valid ranges of sampling parameters, checked by SamplingConfig.validate().
 MIN_TEMPERATURE = 0.0
 MAX_TEMPERATURE = 2.0
 MIN_TOP_P = 0.0
@@ -368,12 +342,6 @@ EXIT_CODE_PRIORITY = (
 # ============================================================================
 # PIPELINE
 # ============================================================================
-# Translation modes
-VALID_MODES = ['strict', 'style', 'verification']
-MODE_STRICT = 'strict'      # precise, technical translation
-MODE_STYLE = 'style'        # translation with natural style
-MODE_VERIFICATION = 'verification'
-
 # Operation types - each has its own cache
 OPERATION_TRANSLATION = 'translation'
 OPERATION_VERIFICATION = 'verification'
@@ -403,11 +371,11 @@ MANIFEST_DRIVE_PATTERN = re.compile(r'^[A-Za-z]:')
 
 # Allowed top-level keys of a run manifest (unknown → exit 2).
 RUN_MANIFEST_RUN_KEYS = frozenset({
-    'verb', 'result2target', 'cache2target', 'stage', 'strict',
+    'verb', 'result2target', 'cache2target', 'stage',
     'llm_config', 'glossary', 'context', 'targets',
 })
 RUN_MANIFEST_TARGET_KEYS = frozenset({
-    'original', 'draft', 'stage', 'strict', 'llm_config', 'glossary', 'context',
+    'original', 'draft', 'stage', 'llm_config', 'glossary', 'context',
 })
 
 # Results go to <root>/result/{translated,redacted,final}/<relative path>.
@@ -453,7 +421,7 @@ PROGRESS_ORIGIN_LEGACY = 'legacy'
 PROGRESS_ORIGIN_IMPORT = 'import'
 PROGRESS_META_LEGACY_MIGRATED = 'legacy_migrated'
 # Explicit review interchange. Distinct from nested stage JSON.
-REVIEW_SCHEMA_VERSION = 1
+REVIEW_SCHEMA_VERSION = 2
 REVIEW_KIND = 'llm-conductor.review'
 RUN_REPORT_FILENAME = 'run_report.json'
 USAGE_REPORT_FILENAME = 'usage.json'
@@ -549,7 +517,7 @@ LOCK_REGION_LENGTH = 1
 # Prompt injection markers (user places these in prompt templates)
 LINGUISTIC_CONTEXT_MARKER = "{LINGUISTIC_CONTEXT}"
 GLOSSARY_MARKER = "{GLOSSARY}"
-# Verification-only marker: the masked English source, inserted for
+# Verification-only marker: the masked source, inserted for
 # alignment reference. Empty for translation - never present.
 ORIGINAL_TEXT_MARKER = "{ORIGINAL_TEXT}"
 # Optional per-leaf path inserted into the user prompt sent to the API.
@@ -588,7 +556,7 @@ ORIGINAL_TEXT_BLOCK_NOTE = (
 # never needs a manual cleanup of cache_dir.
 # v2: generation-affecting sampling parameters join the key identity.
 # v5: invalidate replies accepted before marker-origin fragment validation.
-CACHE_KEY_VERSION = 5
+CACHE_KEY_VERSION = 6
 # Separate keyed requests from legacy prompts hashed with the marker removed,
 # including the empty-string resource key. Unkeyed hashes stay compatible.
 RESOURCE_KEY_CACHE_NAMESPACE = "resource-key-v1"

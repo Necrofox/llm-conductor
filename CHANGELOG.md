@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replace built-in style/strict translation branches with one translation
+  behavior per model profile. Both stages use `prompts.system` / `prompts.user`
+  and independent `sampling.openai` / `sampling.ollama` tables. Legacy selectors
+  and settings are rejected with explicit migration guidance.
+- Generate language-neutral templates with checked language setup markers,
+  updated transport sampling defaults and empty stop lists. Existing sampling
+  controls remain available; default exclusions are configurable.
+- Use request-key version 6 without mode and review-package version 2. Shipping
+  this format requires the coordinated configuration and accepted-state
+  migration described in [the upgrade contract](doc/configuration.md#upgrading-from-114).
+
 ## [1.1.4] - 2026-12-03
 
 ### Added

@@ -1,6 +1,7 @@
 """Resume JSON loading and the stage session on top of the progress database."""
 import json
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -26,6 +27,26 @@ def _sample_index() -> ResumeIndex:
             '["b"]': ResumeLeafEntry('key-b', 'second'),
         },
     )
+
+
+def test_changed_key_version_requires_migration_without_changing_accepted_rows(tmp_path):
+    store, seeded = _session(tmp_path, continue_mode=False, save_interval=0)
+    try:
+        seeded.note_accepted('["a"]', 'old-key', 'manual answer', input_text='one')
+        assert seeded.commit()
+        header = store.fetch_file_stage('sample.json', 'translated')
+        store.complete_file_stage(replace(header, components_json='{"cache_key_version":"old"}'))
+        before = store.fetch_leaves('sample.json', 'translated')
+        with pytest.raises(FileOperationError, match='explicit.*migration'):
+            StageResumeSession(
+                store=store, source={'a': 'one'}, stage='translated', operation='translation',
+                relative_path='sample.json', run_fingerprint='new', source_digest='digest',
+                components_json='{"cache_key_version":"new"}', stage_path=str(tmp_path / 'stage.json'),
+                file_ops=FileOperations(), logger=RecordingLogger(), continue_mode=True, save_interval=0,
+            )
+        assert store.fetch_leaves('sample.json', 'translated') == before
+    finally:
+        store.close()
 
 
 def _session(tmp_path, *, continue_mode: bool, save_interval: int,

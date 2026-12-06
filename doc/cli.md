@@ -58,7 +58,7 @@ the same work also exclude each other. Two different result roots still run
 in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
 
 `--target` is a JSON file or a TOML manifest, resolved like `run`.
-`--result2target`, `--llm-config`, `--glossary`, `--context`, and `--strict`
+`--result2target`, `--llm-config`, `--glossary`, `--context`
 are job flags and are forbidden with a manifest, the same way as on `run`.
 `--verb` is a session flag. `export` and `import` have no `--stage`,
 `--no-cache`, or `--cache2target`. The package always describes the whole
@@ -168,7 +168,6 @@ existing `translated/` file, without translation rows in progress.
 |---|---|
 | `--target PATH` | Required. `.json` file or `.toml` run manifest |
 | `--stage {all,translate,verify}` | Default `all` (JSON targets only) |
-| `--strict` | Translation in strict mode (JSON targets only) |
 | `--no-cache` | Disable persistent cache for this run |
 | `--continue` | Resume accepted leaves from `{result}/progress.sqlite` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file. A run without this flag replaces saved progress for each file and stage it enters |
 | `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Without `--continue`, warns when accepted progress exists and does not count matches. With `--continue`, counts which stored leaves can be resumed |
@@ -189,7 +188,7 @@ database (not manifests, locks, or live API). It prints the SQLite version.
 `run`, exit `0` on a clean plan, exit `2` on contract/path/JSON/glossary/draft
 errors, exit `3` when a resolved profile/config fails to load (same as a real
 `run`). On success it prints an effective-settings table (index, original,
-draft, stage, strict, llm_config, glossary, context, result paths). If
+draft, stage, llm_config, glossary, context, result paths). If
 accepted progress or an unimported pilot index is readable, it warns that a
 run without `--continue` replaces that progress. Without `--continue` it
 does not count matching leaves. It does not migrate, snapshot, or compact.
@@ -262,7 +261,6 @@ verb = "INFO"
 result2target = true
 cache2target = false
 stage = "all"          # all | translate | verify
-strict = false
 llm_config = "llm.toml"
 glossary = "glossary.json"
 context = "context.toml"
@@ -273,7 +271,6 @@ original = "dialogs/ui.json"
 # llm_config = "profiles/editor-a.toml"
 # glossary = "glossaries/matrix.json"
 # context = "contexts/dialog.toml"
-# strict = true
 
 [[targets]]
 original = "mechanics.json"
@@ -282,7 +279,7 @@ llm_config = "profiles/mechanics.toml"
 
 ### Precedence B (manifest target)
 
-Job fields come **only** from the manifest: `stage`, `strict`, `llm_config`,
+Job fields come **only** from the manifest: `stage`, `llm_config`,
 `glossary`, `context`, `result2target`, `cache2target`, plus per-target `original` /
 `draft` / overrides. Any **passed** job CLI flag with a `.toml` target →
 **exit 2** (not quiet ignore). Session flags still apply: `--verb`,
@@ -540,3 +537,16 @@ previews use the actual translation and are not marked preliminary. Previews
 are printed before cache/dedup lookup, so a printed candidate payload does
 not imply that an HTTP call will be needed. A path filter or limit stops
 only this output.
+
+### Single-profile translation
+
+Translation has no style/strict selector. Select another `llm.toml` with
+`--llm-config` for a JSON target, or `llm_config` in a run manifest.
+Removed `--strict` flags and manifest `strict` fields are errors, including
+`strict=false`; follow [the upgrade contract](configuration.md#upgrading-from-114).
+
+`init` writes a neutral template without overwriting existing files. `check`
+validates both stages and reports unresolved `<SOURCE_LANGUAGE>` and
+`<TARGET_LANGUAGE>` markers. Configure language names in prompts before running.
+Run and prompt-preview validate only the stages selected for each target, before
+preflight or processing any file. An unused stage may retain its template markers.

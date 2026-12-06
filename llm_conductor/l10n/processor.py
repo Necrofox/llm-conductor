@@ -43,7 +43,6 @@ from llm_conductor.core.leaf_report import (
 from llm_conductor.core.resume import (
     StageResumeSession,
     resolve_resume_value,
-    stage_mode,
     stage_resume_identity_for_config,
 )
 from llm_conductor.core.shutdown import (
@@ -474,7 +473,6 @@ class RecursiveProcessor:
         process_func: Callable,
         glossary: dict,
         runtime_config: dict,
-        mode: str,
         original_data: Optional[Any],
         is_verification: bool
     ) -> str:
@@ -558,7 +556,6 @@ class RecursiveProcessor:
             original_data=original_data,
             glossary=glossary,
             runtime_config=runtime_config,
-            mode=mode,
             rules=rules,
             context_analyzer=self.context_analyzer,
             cache_manager=self.cache_manager,
@@ -701,7 +698,6 @@ class RecursiveProcessor:
                     self.config,
                     enhanced_config,
                     "",  # the glossary is already part of the prompt
-                    mode=mode
                 )
             finally:
                 if self._heartbeat is not None:
@@ -842,7 +838,6 @@ class RecursiveProcessor:
         process_func: Callable,
         glossary: dict,
         runtime_config: dict,
-        mode: str,
         original_data: Optional[Any],
         is_verification: bool
     ) -> str:
@@ -869,8 +864,8 @@ class RecursiveProcessor:
             process_func: translate_key or verify_key.
             glossary: Glossary {term: translation}.
             runtime_config: Flat API parameters.
-            mode: Translation mode.
-            original_data: English source of the leaf (verification only).
+
+            original_data: source of the leaf (verification only).
             is_verification: True on the verification stage.
 
         Returns:
@@ -881,7 +876,7 @@ class RecursiveProcessor:
         try:
             result = self._process_leaf_body(
                 value, path, process_func, glossary, runtime_config,
-                mode, original_data, is_verification,
+                 original_data, is_verification,
             )
             if self._resume is not None:
                 self._resume.discard_prior(path.report_key())
@@ -899,7 +894,6 @@ class RecursiveProcessor:
         process_func: Callable,
         glossary: dict,
         runtime_config: dict,
-        mode: str,
         original_data: Optional[Any] = None,
         is_verification: bool = False,
         current_depth: int = 0
@@ -917,8 +911,8 @@ class RecursiveProcessor:
             process_func: Leaf function (translate_key / verify_key).
             glossary: Glossary {term: translation}.
             runtime_config: Flat API parameters.
-            mode: Translation mode.
-            original_data: Matching node of the English source (verification only).
+
+            original_data: Matching node of the source (verification only).
             is_verification: True on the verification stage.
             current_depth: Depth of the node.
 
@@ -955,7 +949,7 @@ class RecursiveProcessor:
                 self.stats['dict_nodes'] += 1
             return self._traverse_dict(
                 data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification,
+                runtime_config,  original_data, is_verification,
                 current_depth
             )
 
@@ -964,7 +958,7 @@ class RecursiveProcessor:
                 self.stats['list_nodes'] += 1
             return self._traverse_list(
                 data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification,
+                runtime_config,  original_data, is_verification,
                 current_depth
             )
 
@@ -973,7 +967,7 @@ class RecursiveProcessor:
                 self.stats['leaf_nodes'] += 1
             return self._process_leaf(
                 data, current_path, process_func, glossary,
-                runtime_config, mode, original_data, is_verification
+                runtime_config,  original_data, is_verification
             )
 
         else:
@@ -987,7 +981,6 @@ class RecursiveProcessor:
         process_func: Callable,
         glossary: dict,
         runtime_config: dict,
-        mode: str,
         original_data: Optional[Any],
         is_verification: bool,
         depth: int
@@ -1012,7 +1005,6 @@ class RecursiveProcessor:
                 process_func=process_func,
                 glossary=glossary,
                 runtime_config=runtime_config,
-                mode=mode,
                 original_data=original_value,
                 is_verification=is_verification,
                 current_depth=depth + 1
@@ -1027,7 +1019,6 @@ class RecursiveProcessor:
         process_func: Callable,
         glossary: dict,
         runtime_config: dict,
-        mode: str,
         original_data: Optional[Any],
         is_verification: bool,
         depth: int
@@ -1053,7 +1044,6 @@ class RecursiveProcessor:
                     process_func=process_func,
                     glossary=glossary,
                     runtime_config=runtime_config,
-                    mode=mode,
                     original_data=original_value,
                     is_verification=is_verification,
                     current_depth=depth + 1
@@ -1081,7 +1071,6 @@ def _open_resume_session(
     input_data: Any,
     original_data: Any,
     runtime_config: dict,
-    mode: str,
     output_path: str,
     progress: 'ProgressStorageProtocol',
     relative_path: str,
@@ -1096,11 +1085,10 @@ def _open_resume_session(
         FileOperationError: Fingerprint or operation mismatch on continue.
         ProgressError: Replacing an existing stage could not be snapshotted.
     """
-    # Fingerprint the English source so a changed original invalidates continue.
+    # Fingerprint the source so a changed original invalidates continue.
     identity = stage_resume_identity_for_config(
         operation=operation,
         runtime_config=runtime_config,
-        mode=mode,
         input_data=input_data,
         original_data=original_data,
         default_processing=config.processing,
@@ -1238,7 +1226,7 @@ def process_stage_recursive(
         output_path: Where the stage output file is written; its directory must exist.
         stage_name: STAGE_TRANSLATED or STAGE_REDACTED.
         input_data: Tree to process (any JSON value).
-        original_data: English source tree; glossary terms of the
+        original_data: source tree; glossary terms of the
             verification stage are matched against it.
         process_func: Leaf function (translate_key / verify_key).
         is_verification: True on the verification stage.
@@ -1246,7 +1234,7 @@ def process_stage_recursive(
         glossary: Glossary {term: translation}.
         config_prefix: Cache type whose statistics are printed
             (OPERATION_TRANSLATION / OPERATION_VERIFICATION).
-        runtime_config: Flat API parameters, including 'mode'.
+        runtime_config: Flat API parameters of the selected stage.
         preview: Path filter, limit, and JSONL sink for this stage. Emission only.
         verification_preliminary: Mark this stage's offline verification requests.
         heartbeat: Optional progress writer for begin_stage / note_leaf.
@@ -1259,7 +1247,6 @@ def process_stage_recursive(
     Returns:
         The processed tree, with the structure of input_data.
     """
-    current_mode = stage_mode(runtime_config)
 
     config.logger.info(f"Starting {stage_name} stage (recursive mode)...")
 
@@ -1272,7 +1259,6 @@ def process_stage_recursive(
             input_data=input_data,
             original_data=original_data,
             runtime_config=runtime_config,
-            mode=current_mode,
             output_path=output_path,
             progress=progress,
             relative_path=relative_path or os.path.basename(output_path),
@@ -1311,7 +1297,6 @@ def process_stage_recursive(
             process_func=process_func,
             glossary=glossary,
             runtime_config=runtime_config,
-            mode=current_mode,
             original_data=original_data,
             is_verification=is_verification,
             current_depth=0

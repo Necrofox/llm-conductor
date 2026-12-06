@@ -67,6 +67,7 @@ from llm_conductor.constants import (
     MANIFEST_EXTENSION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    PROFILE_MIGRATION_HINT,
     RUN_STAGE_ALL,
     TARGET_CACHE_DIR_NAME,
     VALID_LOG_LEVELS,
@@ -95,7 +96,6 @@ from llm_conductor.schema import CONDUCTOR_SCHEMA
 # (--verb, --no-cache, --continue, --dry-run) remain allowed.
 _JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
     ('stage', '--stage'),
-    ('strict', '--strict'),
     ('llm_config', '--llm-config'),
     ('glossary', '--glossary'),
     ('context', '--context'),
@@ -105,12 +105,18 @@ _JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
 
 # Job flags forbidden on export/import of a TOML run manifest. ``--verb`` stays.
 _REVIEW_JOB_FLAG_ATTRS: Tuple[Tuple[str, str], ...] = (
-    ('strict', '--strict'),
     ('llm_config', '--llm-config'),
     ('glossary', '--glossary'),
     ('context', '--context'),
     ('result2target', '--result2target'),
 )
+
+
+class RemovedStrictAction(argparse.Action):
+    """Recognize a removed flag solely to provide an actionable error."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error("--strict was removed. " + PROFILE_MIGRATION_HINT)
 
 
 def _install_interrupt_signals(handler) -> None:
@@ -183,9 +189,7 @@ def _add_review_command(subcommands, name: str, help_text: str, *, package_help:
         command.add_argument('--dry-run', action='store_true', help='Preview changes without writing files')
         command.add_argument('--details', action='store_true', help='Show every affected structural path')
     command.add_argument(
-        '--strict', action='store_true',
-        help='Strict translation mode for checking edited answers '
-             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+        '--strict', nargs=0, action=RemovedStrictAction, help=argparse.SUPPRESS,
     )
     command.add_argument('--llm-config', metavar='PATH', help=(
         'Model profile to use instead of llm.toml next to conductor.toml '
@@ -217,7 +221,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='llm-conductor',
         description='JSON localization with language models (Ollama and OpenAI-compatible APIs)',
-        epilog='Example: llm-conductor run --target strings.json --stage translate --strict',
+        epilog='Example: llm-conductor run --target strings.json --stage translate',
     )
     parser.add_argument(
         '--version',
@@ -245,9 +249,7 @@ def _build_parser() -> argparse.ArgumentParser:
              f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
     )
     run.add_argument(
-        '--strict', action='store_true',
-        help='Strict translation mode (precise, technical) for the whole run '
-             f'(JSON targets only; forbidden with a {MANIFEST_EXTENSION} manifest)',
+        '--strict', nargs=0, action=RemovedStrictAction, help=argparse.SUPPRESS,
     )
     run.add_argument(
         '--no-cache', action='store_true',
@@ -356,6 +358,7 @@ def _command_check(locations: ConfigLocations) -> int:
     """Validate configuration files without creating logs or caches; returns the exit code."""
     try:
         data = ConfigFileLoader().load(locations.conductor_path, locations.llm_path)
+        data.require_ready()
         context_path = os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)
         if os.path.isfile(context_path):
             ContextResolver(FileOperations(), ConfigLogger.create(log_to_file=False)).load_path(
@@ -384,7 +387,7 @@ def _passed_job_flags(args: argparse.Namespace) -> List[str]:
     passed: List[str] = []
     for attr, flag in _JOB_FLAG_ATTRS:
         value = getattr(args, attr, None)
-        if attr in ('strict', 'result2target', 'cache2target'):
+        if attr in ('result2target', 'cache2target'):
             if value:
                 passed.append(flag)
         elif value is not None:
@@ -543,7 +546,12 @@ def _execute_run(config: Config, args: argparse.Namespace,
     )
 
     stage = args.stage if args.stage is not None else RUN_STAGE_ALL
-    options = RunOptions(stage=stage, strict=args.strict)
+    options = RunOptions(stage=stage)
+    for entry in target.entries:
+        effective = RunOptions.for_entry(entry) if target.is_manifest else options
+        factory = RuntimeConfigFactory(profiles[entry.llm_config_path or locations.llm_path])
+        for operation in effective.operations:
+            factory.get_stage_config(operation)
 
     if args.dry_run:
         try:
@@ -693,6 +701,9 @@ def _command_run(args: argparse.Namespace, app_dir: str) -> int:
         code = _execute_run(
             config, args, locations, target, profiles, result2target, preview,
         )
+    except ConfigValidationError as e:
+        config.logger.error(str(e))
+        code = EXIT_CONFIG_ERROR
     except TargetError as e:
         config.logger.error(f"{e}. Nothing was processed.")
         code = EXIT_USAGE_ERROR
@@ -721,7 +732,7 @@ def _review_job_flags(args: argparse.Namespace) -> List[str]:
     passed: List[str] = []
     for attr, flag in _REVIEW_JOB_FLAG_ATTRS:
         value = getattr(args, attr, None)
-        if attr in ('strict', 'result2target'):
+        if attr in ('result2target',):
             if value:
                 passed.append(flag)
         elif value is not None:
@@ -826,7 +837,7 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
                 factories=factories,
                 glossaries=glossaries,
                 contexts=contexts,
-                default_options=RunOptions(stage=RUN_STAGE_ALL, strict=bool(args.strict)),
+                default_options=RunOptions(stage=RUN_STAGE_ALL),
                 bootstrap_llm=bootstrap_llm,
                 dry_run=bool(getattr(args, 'dry_run', False)),
                 details=bool(getattr(args, 'details', False)),

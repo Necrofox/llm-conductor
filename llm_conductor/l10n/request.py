@@ -54,7 +54,6 @@ def assemble_leaf_request(
     original_data: Any,
     glossary: Mapping[str, str],
     runtime_config: Mapping[str, Any],
-    mode: str,
     rules: ContentRulesProtocol,
     context_analyzer: LinguisticAnalyzerProtocol,
     cache_manager: Optional[CacheManagerProtocol],
@@ -67,10 +66,10 @@ def assemble_leaf_request(
         value: Unmasked leaf text that would be sent.
         path: Structural path of the leaf.
         is_verification: True on the verification stage.
-        original_data: English source of the leaf, verification only.
+        original_data: source of the leaf, verification only.
         glossary: Glossary terms for this file.
         runtime_config: Flat stage configuration, including the prompt.
-        mode: Translation or verification mode string.
+
         rules: Content rules of the active profile.
         context_analyzer: Hint lookup for ``path``.
         cache_manager: Supplies ``create_cache_key`` and fingerprints.
@@ -131,7 +130,6 @@ def assemble_leaf_request(
             prompt_template=prompt_template,
             hints_text=hints_text,
             glossary_string=glossary_string,
-            mode=mode,
             sampling_identity=sampling_identity,
             api_url=api_url,
             allowed_scripts=allowed_scripts,
@@ -143,7 +141,6 @@ def assemble_leaf_request(
             model=runtime_config['model'],
             system_prompt=runtime_config['system_prompt'],
             enhanced_prompt=request_prompt,
-            mode=mode,
             value=value,
             sampling_identity=sampling_identity,
             api_url=api_url,

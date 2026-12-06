@@ -48,7 +48,7 @@ client (not trusted to the model or reply `strip()`); the cache stores the
 Full-request identity (see `CACHE_KEY_VERSION` / `CACHE_SAMPLING_IDENTITY_FIELDS`
 in `llm_conductor/constants.py`) includes the operation type, API URL, model name,
 system prompt, assembled user prompt (hints/glossary/original, and
-`{RESOURCE_KEY}` when that marker is used), mode, leaf value,
+`{RESOURCE_KEY}` when that marker is used), leaf value,
 the active profile's allowed writing systems, both content-rule expressions,
 and generation-affecting sampling that is actually sent. For OpenAI-compatible
 APIs the cache and HTTP body share one sampling serializer: unsupported
@@ -473,3 +473,11 @@ Preflight stays in its own bucket. Resume adds no tokens and is not a cache
 hit. Leaf-call timing and the failure-ratio threshold stay on the leaf-call
 counts. Token banners and stage summaries are English. Clean log-file retention depends on
 `[logging].level` (see schema / `init` comments).
+
+### Profile identity transition
+
+Current leaf and resume identities use cache-key version 6, without a mode
+component. The operation still separates translation and verification. Only the
+active transport table contributes effective sampling. Profile names and paths
+are not request-key ingredients. See [the upgrade contract](configuration.md#upgrading-from-114)
+for explicit migration of compatible accepted work and review-package changes.

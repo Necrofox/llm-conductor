@@ -59,7 +59,6 @@ from llm_conductor.constants import (
     HEARTBEAT_STATUS_COMPLETED,
     HEARTBEAT_STATUS_INTERRUPTED,
     INPUT_UNKNOWN,
-    MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     RUN_REPORT_FILENAME,
@@ -223,7 +222,7 @@ class FilePipeline:
             output_path,
             stage,
             data,
-            source,  # the English source: glossary terms are matched against it
+            source,  # the source: glossary terms are matched against it
             process_func,
             operation_type == OPERATION_VERIFICATION,
             self._config,
@@ -351,7 +350,7 @@ class FilePipeline:
 
         Args:
             entry: The input file (and optional draft).
-            options: Stage and mode selection for this file.
+            options: Stage selection for this file.
             glossary: Glossary {term: translation}.
             runtime_configs: Validated runtime_config per operation type that runs.
 
@@ -408,7 +407,7 @@ class TargetRunner:
             factories: Runtime config factories keyed by absolute llm.toml path.
             endpoints: API endpoints keyed by the same llm.toml paths.
             glossaries: Glossary sources keyed by absolute path (``None`` → empty).
-            default_options: Fallback stage/strict when an entry has no overrides
+            default_options: Fallback stage when an entry has no overrides
                 (lone JSON path); unused when every entry carries its own settings.
             continue_stage: Reuse matching leaves from the progress database.
         """
@@ -442,7 +441,7 @@ class TargetRunner:
         return self._preview.write(self._config.file_ops, self._config.logger)
 
     def _options_for(self, entry: TargetEntry) -> RunOptions:
-        """Effective stage/strict for one entry."""
+        """Effective stage for one entry."""
         if self._target.is_manifest:
             return RunOptions.for_entry(entry)
         return self._default_options
@@ -489,8 +488,6 @@ class TargetRunner:
         else:
             options = self._options_for(self._target.entries[0]) if self._target.entries else self._default_options
             logger.info(f"  - Stages: {', '.join(options.operations)}")
-            if options.translates:
-                logger.info(f"  - Translation mode: {options.translation_mode.upper()}")
         logger.info(f"  - Results: {self._layout.root}")
         cache = self._config.cache_dir if self._config.cache_enabled else "disabled"
         logger.info(f"  - Cache: {cache}")
@@ -532,13 +529,11 @@ class TargetRunner:
         factory = self._factories[self._profile_path_for(entry)]
         configs: Dict[str, dict] = {}
         if options.translates:
-            translation = factory.get_translation_config_for_mode(options.translation_mode)
-            translation['mode'] = options.translation_mode
+            translation = factory.get_stage_config(OPERATION_TRANSLATION)
             configs[OPERATION_TRANSLATION] = validate_runtime_config(
                 translation, self._config, OPERATION_TRANSLATION)
         if options.verifies:
-            verification = factory.get_verification_config()
-            verification['mode'] = MODE_VERIFICATION
+            verification = factory.get_stage_config(OPERATION_VERIFICATION)
             configs[OPERATION_VERIFICATION] = validate_runtime_config(
                 verification, self._config, OPERATION_VERIFICATION)
         profile = self._profile_path_for(entry)
@@ -735,7 +730,7 @@ class TargetRunner:
                 self._config.logger.info("=" * 70)
                 self._config.logger.info(f"File {index}/{len(entries)}: {entry.relative_path}")
                 self._config.logger.info(
-                    f"  stage={options.stage} strict={options.strict} "
+                    f"  stage={options.stage} "
                     f"llm_config={entry.llm_config_path or '(bootstrap)'} "
                     f"glossary={glossary.path or '(none)'} "
                     f"context={context.path or '(none)'}"

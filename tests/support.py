@@ -157,15 +157,22 @@ def dump_toml(document: Mapping[str, Any]) -> str:
 def base_llm_doc() -> Dict[str, Any]:
     """llm.toml of the test tiers: Ollama on a fake host, short prompts, no stop sequences."""
     return {
+        "validation": {"allowed_scripts": ["cyrillic"]},
         "translation": {
             "api": {"url": OLLAMA_URL, "type": "ollama", "model": "test-model"},
-            "prompts": {"system": "", "strict": "Translate the text: ", "style": "Translate the text: "},
-            "sampling": {"stop": []},
+            "prompts": {"system": "", "user": "Translate the text: "},
+            "sampling": {
+                "openai": {"stop": [], "omit_parameters": []},
+                "ollama": {"stop": [], "omit_parameters": []},
+            },
         },
         "verification": {
             "api": {"url": OLLAMA_URL, "type": "ollama", "model": "test-model"},
-            "prompts": {"system": "", "edit": "Verify the text: "},
-            "sampling": {"stop": []},
+            "prompts": {"system": "", "user": "Verify the text: "},
+            "sampling": {
+                "openai": {"stop": [], "omit_parameters": []},
+                "ollama": {"stop": [], "omit_parameters": []},
+            },
         },
     }
 

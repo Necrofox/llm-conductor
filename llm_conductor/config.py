@@ -24,6 +24,8 @@ from llm_conductor.constants import (
     DEFAULT_LOG_LEVEL,
     DEFAULT_LOG_RETENTION_DAYS,
     DEFAULT_MAX_TOKENS_PARAM,
+    LANGUAGE_SETUP_MARKERS,
+    LLM_CONFIG_FILENAME,
     LOG_FILE_PREFIX,
     LOG_TIMESTAMP_FORMAT,
     MAX_OPENAI_STOP_SEQUENCES,
@@ -31,9 +33,9 @@ from llm_conductor.constants import (
     MAX_TOP_P,
     MIN_TEMPERATURE,
     MIN_TOP_P,
-    MODE_STRICT,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    PROFILE_MIGRATION_HINT,
     RESOURCE_KEY_MARKER,
     SAMPLING_OMITTABLE_NAMES,
     SAMPLING_OMITTABLE_PARAMETERS,
@@ -378,10 +380,9 @@ class APIConfig:
 
 
 @dataclass(frozen=True)
-class TranslationConfig:
-    """Prompt and sampling parameters of one mode (strict, style or verification)."""
+class SamplingConfig:
+    """Sampling parameters of one transport, shared structurally by both stages."""
 
-    prompt: str
     temp: float
     num_predict: int
     num_ctx: int
@@ -394,32 +395,20 @@ class TranslationConfig:
     omit_parameters: Tuple[str, ...] = ()
 
     @classmethod
-    def from_sections(cls, prompt: str, mode: SectionValues, shared: SectionValues) -> 'TranslationConfig':
-        """
-        Build a mode from its own sampling table and the table shared between modes.
+    def from_section(cls, values: SectionValues) -> 'SamplingConfig':
+        """Build sampling from one resolved transport table.
 
         Args:
-            prompt: User prompt of the mode.
-            mode: Resolved per-mode sampling (temperature, top_p, top_k,
-                repeat_penalty, num_predict, num_ctx).
-            shared: Resolved shared sampling (frequency_penalty,
-                presence_penalty, stop, omit_parameters); may be the same table as mode.
+            values: Schema-resolved sampling values.
 
         Returns:
-            The mode configuration (not yet validated).
+            An immutable sampling configuration.
         """
         return cls(
-            prompt=prompt,
-            temp=mode["temperature"],
-            num_predict=mode["num_predict"],
-            num_ctx=mode["num_ctx"],
-            top_p=mode["top_p"],
-            top_k=mode["top_k"],
-            repeat_penalty=mode["repeat_penalty"],
-            frequency_penalty=shared["frequency_penalty"],
-            presence_penalty=shared["presence_penalty"],
-            stop=shared["stop"],
-            omit_parameters=tuple(shared["omit_parameters"]),
+            temp=values["temperature"], num_predict=values["num_predict"], num_ctx=values["num_ctx"],
+            top_p=values["top_p"], top_k=values["top_k"], repeat_penalty=values["repeat_penalty"],
+            frequency_penalty=values["frequency_penalty"], presence_penalty=values["presence_penalty"],
+            stop=tuple(values["stop"]), omit_parameters=tuple(values["omit_parameters"]),
         )
 
     def validate(self) -> None:
@@ -456,6 +445,60 @@ class TranslationConfig:
             raise ConfigValidationError(
                 f"omit_parameters has unknown sampling names: {', '.join(unknown)}. "
                 f"Allowed: {allowed}"
+            )
+
+
+@dataclass(frozen=True)
+class StageConfig:
+    """One stage's endpoint, user prompt and independent transport sampling."""
+
+    api: APIConfig
+    user_prompt: str
+    openai: SamplingConfig
+    ollama: SamplingConfig
+
+    @classmethod
+    def from_sections(cls, stage: str, values: Mapping[str, Mapping[str, Any]],
+                      environ: Mapping[str, str]) -> 'StageConfig':
+        """Build a stage from schema-resolved sections.
+
+        Args:
+            stage: Translation or verification section prefix.
+            values: Resolved model-profile sections.
+            environ: Environment used to resolve endpoint credentials.
+
+        Returns:
+            An immutable stage with independent transport sampling.
+        """
+        return cls(
+            api=APIConfig.from_section(values[f"{stage}.api"], values[f"{stage}.prompts"]["system"], environ),
+            user_prompt=values[f"{stage}.prompts"]["user"],
+            openai=SamplingConfig.from_section(values[f"{stage}.sampling.openai"]),
+            ollama=SamplingConfig.from_section(values[f"{stage}.sampling.ollama"]),
+        )
+
+    @property
+    def sampling(self) -> SamplingConfig:
+        """Sampling selected by the endpoint's explicit transport type."""
+        return self.openai if self.api.api_type == 'openai' else self.ollama
+
+    def require_ready(self, operation: str) -> None:
+        """Reject unresolved template language markers before any HTTP request.
+
+        Args:
+            operation: Stage name used to identify incomplete prompt fields.
+
+        Raises:
+            ConfigValidationError: A prompt contains a language setup marker.
+        """
+        missing = [
+            f"{operation}.prompts.{key}: {marker}"
+            for key, prompt in (("system", self.api.system_prompt), ("user", self.user_prompt))
+            for marker in LANGUAGE_SETUP_MARKERS if marker in prompt
+        ]
+        if missing:
+            raise ConfigValidationError(
+                "Configure language names in prompts before use: " + "; ".join(missing)
             )
 
 
@@ -604,6 +647,25 @@ class ValidationConfig:
             )
 
 
+def _reject_legacy_profile(document: Mapping[str, Any], source: str) -> None:
+    """Reject removed profile fields without interpreting or exposing their values."""
+    paths = []
+    for stage in ("translation", "verification"):
+        raw = document.get(stage)
+        if not isinstance(raw, Mapping):
+            continue
+        prompts = raw.get("prompts")
+        if isinstance(prompts, Mapping):
+            for key in (("strict", "style") if stage == "translation" else ("edit",)):
+                if key in prompts:
+                    paths.append(f"{stage}.prompts.{key}")
+        sampling = raw.get("sampling")
+        if isinstance(sampling, Mapping):
+            paths.extend(f"{stage}.sampling.{key}" for key in sampling if key not in VALID_API_TYPES)
+    if paths:
+        raise ConfigValidationError(f"Invalid {source}: removed legacy settings: {', '.join(paths)}. {PROFILE_MIGRATION_HINT}")
+
+
 @dataclass(frozen=True)
 class ConfigData:
     """
@@ -613,11 +675,8 @@ class ConfigData:
     turned into objects by from_toml().
     """
 
-    translation_api: APIConfig
-    verification_api: APIConfig
-    translation_strict: TranslationConfig
-    translation_style: TranslationConfig
-    verification: TranslationConfig
+    translation: StageConfig
+    verification: StageConfig
     preflight: PreflightConfig
     limits: LimitsConfig
     heartbeat: HeartbeatConfig
@@ -638,6 +697,27 @@ class ConfigData:
     cache_auto_save_interval: int
     glossary_patterns_cache_max_size: int
     value_deduplication_enabled: bool
+
+    @property
+    def translation_api(self) -> APIConfig:
+        """Endpoint selected for translation."""
+        return self.translation.api
+
+    @property
+    def verification_api(self) -> APIConfig:
+        """Endpoint selected for verification."""
+        return self.verification.api
+
+    def require_ready(self) -> None:
+        """Check both stages of a profile without contacting their endpoints."""
+        errors = []
+        for name, stage in ((OPERATION_TRANSLATION, self.translation), (OPERATION_VERIFICATION, self.verification)):
+            try:
+                stage.require_ready(name)
+            except ConfigValidationError as exc:
+                errors.append(str(exc))
+        if errors:
+            raise ConfigValidationError("\n".join(errors))
 
     @property
     def is_debug_mode(self) -> bool:
@@ -676,25 +756,15 @@ class ConfigData:
         Raises:
             ConfigValidationError: On a schema violation or a broken invariant.
         """
+        _reject_legacy_profile(llm_doc, llm_source or LLM_CONFIG_FILENAME)
         llm = LLM_SCHEMA.resolve(llm_doc, llm_source)
         conductor = CONDUCTOR_SCHEMA.resolve(conductor_doc, conductor_source)
         env = os.environ if environ is None else environ
 
         cache = conductor["cache"]
         data = cls(
-            translation_api=APIConfig.from_section(
-                llm["translation.api"], llm["translation.prompts"]["system"], env),
-            verification_api=APIConfig.from_section(
-                llm["verification.api"], llm["verification.prompts"]["system"], env),
-            translation_strict=TranslationConfig.from_sections(
-                llm["translation.prompts"]["strict"], llm["translation.sampling.strict"],
-                llm["translation.sampling"]),
-            translation_style=TranslationConfig.from_sections(
-                llm["translation.prompts"]["style"], llm["translation.sampling.style"],
-                llm["translation.sampling"]),
-            verification=TranslationConfig.from_sections(
-                llm["verification.prompts"]["edit"], llm["verification.sampling"],
-                llm["verification.sampling"]),
+            translation=StageConfig.from_sections(OPERATION_TRANSLATION, llm, env),
+            verification=StageConfig.from_sections(OPERATION_VERIFICATION, llm, env),
             preflight=PreflightConfig(**llm["preflight"]),
             limits=LimitsConfig(**conductor["limits"]),
             heartbeat=HeartbeatConfig(**conductor["heartbeat"]),
@@ -744,8 +814,9 @@ class ConfigData:
                     f"the system prompt is shared by every leaf"
                 )
 
-        for mode in (self.translation_strict, self.translation_style, self.verification):
-            mode.validate()
+        for stage in (self.translation, self.verification):
+            stage.openai.validate()
+            stage.ollama.validate()
 
         self._validate_stop_limits()
         self.preflight.validate()
@@ -790,7 +861,7 @@ class ConfigData:
         Reject stop lists longer than the OpenAI API accepts.
 
         The cap is a property of the endpoint type, so it is checked here
-        rather than in TranslationConfig, which does not know its endpoint.
+        rather than in SamplingConfig, which does not know its endpoint.
         Ollama has no such limit.
 
         Raises:
@@ -798,9 +869,8 @@ class ConfigData:
                 than MAX_OPENAI_STOP_SEQUENCES stop sequences.
         """
         pairs = (
-            (self.translation_api, 'translation stop', self.translation_strict),
-            (self.translation_api, 'translation stop', self.translation_style),
-            (self.verification_api, 'verification stop', self.verification),
+            (self.translation_api, 'translation stop', self.translation.sampling),
+            (self.verification_api, 'verification stop', self.verification.sampling),
         )
         for api, key, translation_config in pairs:
             if api.api_type == 'openai' and len(translation_config.stop) > MAX_OPENAI_STOP_SEQUENCES:
@@ -855,8 +925,7 @@ class RuntimeConfigFactory:
     """
     Turns ConfigData into the flat runtime dictionaries of the API call.
 
-    Every call returns a new dictionary, so callers may extend it (the
-    entry point adds 'mode') without touching shared state.
+    Every call returns a new dictionary without touching shared state.
     """
 
     def __init__(self, config_data: ConfigData):
@@ -867,8 +936,9 @@ class RuntimeConfigFactory:
         """Content rules of this model profile, shared by both stages."""
         return self.config_data.processing
 
-    def _build(self, api: APIConfig, sampling: TranslationConfig) -> dict:
-        """Flatten one endpoint and one mode into the runtime_config contract of call_model_api()."""
+    def _build(self, stage: StageConfig) -> dict:
+        """Flatten a stage into the runtime dictionary used by the shared leaf pipeline."""
+        api, sampling = stage.api, stage.sampling
         return {
             'api_url': api.url,
             'api_type': api.api_type,
@@ -882,7 +952,7 @@ class RuntimeConfigFactory:
             'system_prompt': api.system_prompt,
             'keep_alive': api.keep_alive,
             'max_tokens_param': api.max_tokens_param,
-            'prompt': sampling.prompt,
+            'prompt': stage.user_prompt,
             'temp': sampling.temp,
             'num_predict': sampling.num_predict,
             'num_ctx': sampling.num_ctx,
@@ -895,30 +965,25 @@ class RuntimeConfigFactory:
             'omit_parameters': list(sampling.omit_parameters),
         }
 
-    def get_translation_config_for_mode(self, mode: str) -> dict:
-        """
-        Runtime configuration of the translation stage.
+    def get_stage_config(self, operation: str) -> dict:
+        """Build a fresh runtime dictionary for a configured stage.
 
         Args:
-            mode: MODE_STRICT; any other value selects the style mode.
+            operation: Translation or verification operation constant.
 
         Returns:
-            A new runtime_config dictionary.
-        """
-        if mode == MODE_STRICT:
-            trans_config = self.config_data.translation_strict
-        else:
-            trans_config = self.config_data.translation_style
-        return self._build(self.config_data.translation_api, trans_config)
+            The selected stage and transport's runtime dictionary.
 
-    def get_verification_config(self) -> dict:
+        Raises:
+            ConfigValidationError: The operation is unknown or language markers remain.
         """
-        Runtime configuration of the verification stage.
-
-        Returns:
-            A new runtime_config dictionary.
-        """
-        return self._build(self.config_data.verification_api, self.config_data.verification)
+        stages = {OPERATION_TRANSLATION: self.config_data.translation,
+                  OPERATION_VERIFICATION: self.config_data.verification}
+        if operation not in stages:
+            raise ConfigValidationError(f"Unknown pipeline operation: {operation}")
+        stage = stages[operation]
+        stage.require_ready(operation)
+        return self._build(stage)
 
 
 class ConfigFileLoader:
@@ -1298,13 +1363,10 @@ class Config:
         """Delegates to ConfigData."""
         return self.data.verification_api
 
-    def get_translation_config_for_mode(self, mode: str) -> dict:
-        """Delegates to RuntimeConfigFactory."""
-        return self.runtime_factory.get_translation_config_for_mode(mode)
+    def get_stage_config(self, operation: str) -> dict:
+        """Build one stage through the common runtime factory."""
+        return self.runtime_factory.get_stage_config(operation)
 
-    def get_verification_config(self) -> dict:
-        """Delegates to RuntimeConfigFactory."""
-        return self.runtime_factory.get_verification_config()
 
     def print_api_metrics(self) -> None:
         """

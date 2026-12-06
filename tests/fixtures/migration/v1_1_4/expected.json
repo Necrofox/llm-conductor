@@ -1,0 +1,3160 @@
+{
+    "baseline_commit": "35626c23a7a058ef97c4509a52548cc8960259c9",
+    "source_sha256": {
+        "llm_conductor/__init__.py": "f96dddc7f1a30d9acfb98e2e5386cade035678d7185e506aa7d22cc3b3388c61",
+        "llm_conductor/__main__.py": "1b32c798bfad02f885334a7f7ad1cdaac3d9d486c2d7cfefd7f8d0d6e41c18cc",
+        "llm_conductor/cli/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/cli/cache_reconcile.py": "1cdb8cf8aa01eb4b27f1ffc075531c6f6ebed4ca54b3c0a1e5b7cb22f43125a1",
+        "llm_conductor/cli/context_file.py": "25eb9cd140945faedd46bd910ee36e8aa56fca80329339413be2f79fbc793648",
+        "llm_conductor/cli/draft_validate.py": "d195939a5ccedacefeaf5d4421ae53de1ffb9786d339f93b4539bec5e6af04a2",
+        "llm_conductor/cli/dry_run.py": "bd19716eb109a2ccb24605383f6d58c60de566a289aeb172e1ac7e28a744e30c",
+        "llm_conductor/cli/exit_status.py": "1a2313cb42c753cb92a39ff7698f46e0b6e118c63e5fdfee9b03f82628092c2d",
+        "llm_conductor/cli/glossary.py": "ba4de61c5d4bdfe347c51a63b8351ced01281a356b62bcebd44a50404608d23f",
+        "llm_conductor/cli/heartbeat.py": "f07432344199285fd5439b799479dc411547b8c9fc0ff3cb86bd13dfbebf2cf8",
+        "llm_conductor/cli/init.py": "778751bcb727cd7de402748f1d83f0bbb28199dfc925718f5d5a954b215be323",
+        "llm_conductor/cli/locations.py": "30866cda20e76c8f8e65afd24bf4b12191762331ef25db074a25dc6079b40be9",
+        "llm_conductor/cli/main.py": "7c537846880d5656134dddd3ebd802c09a08af48b6c01133c16b1617b6fd67ab",
+        "llm_conductor/cli/paths.py": "ee338cfe1d3a2f7ffdeb82387d6a84106522b6cac2177983576e72b99bb76cdc",
+        "llm_conductor/cli/preflight.py": "3bc9560330dd4236432a8ea6c45ad9bc0bf9249ee6a3399d588f8296ef8eee78",
+        "llm_conductor/cli/resume_audit.py": "ae2e0177d32f7cc6a2b360250dcdc7731573b9ee3ffbaaac3b8994958d57b5df",
+        "llm_conductor/cli/review.py": "dbe5cc071e0983612370e01bbe7914969fd37ebb3a04e3ce28abe8547a044b96",
+        "llm_conductor/cli/run_manifest.py": "7d6c7323447f3a93ef12820f541b936232e6ff5d1d6925bc27d53d781459378e",
+        "llm_conductor/cli/run_options.py": "0ab61c3c5a0a66e724a832bdcac099460cfbf4d4164769a5af23dd3467e4bc21",
+        "llm_conductor/cli/runner.py": "68b5d9e5c3fdd16075de99a550268f77c59523284ea1a9df3fcc16db888803c7",
+        "llm_conductor/cli/targets.py": "55f4392d08d35ebed5ac8e6c21a4fcb464d555e06e46c111c53c438469e20b8b",
+        "llm_conductor/cli/validators.py": "7cc2fa149dda8cf0befe601c04fe53b1cf493bafc32af209b4c6cd876c4a0e57",
+        "llm_conductor/cli/verification_input.py": "ede1afea910caf5030393ad31739d4c3cde6b2974ac8acc356231621cc228967",
+        "llm_conductor/cli/work_inputs.py": "ec0cd928959f9c1bba57867a43f88fc41e86a300ad3a3165898afe06a1497e94",
+        "llm_conductor/config.py": "3550714e1fcc67e1b2715cb1632ed0e26d08502e8477b6745dbdd10828f7f4db",
+        "llm_conductor/constants.py": "51ee9d666e2bee074d0ceccc300e3553e0690f6715b4097af8ca4bd87076fb50",
+        "llm_conductor/core/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/core/api_client.py": "964c414b8d2c9b48b117c4b13109013723cc32ceaecbd72a61d905a903eb877f",
+        "llm_conductor/core/cache.py": "af879c6078d0849f9170be7fb71d0458094d92d2f28036eb1ea77d5a561c4c1e",
+        "llm_conductor/core/circuit_breaker.py": "cba9032be40d12892d9f73bc05373230a6a5d4f99a1ed3711e55855bc7a2348c",
+        "llm_conductor/core/io.py": "3e026807ae995f23139a66673ed7c24067e5b690e014749ada353f0538b1aa48",
+        "llm_conductor/core/leaf_report.py": "7599a9ad719955e8127eb2cdfcdb145948e9b58dfac09b8a681d495c463ad311",
+        "llm_conductor/core/legacy_resume.py": "170db001905a0776daeedf7582fba80566f15c3a17e202ba40cd16cf003f5440",
+        "llm_conductor/core/locking.py": "a1f0df7bc19bb6c3f7f19c7943b6b76eac09997c8cd5c8b35777dca3530f741f",
+        "llm_conductor/core/metrics.py": "48618318fec978a6ff3a17f177b7cfb977181bf7d21e642e5cdb285065e89b89",
+        "llm_conductor/core/paths.py": "c697de661e29b308737920fddb96521c7dd6f0954aa2ff8bfccc691b5da1858a",
+        "llm_conductor/core/progress.py": "422b37d5af3afd4c4ad0a649be301fdc91a2f759147e472406398195443c0018",
+        "llm_conductor/core/progress_review.py": "790b181381a43c1a93d46fa14bff57e1f3cf3f4ae159cebac56e9293ee7e73ad",
+        "llm_conductor/core/progress_types.py": "238aa1fc79dd57de544071dc804f3ee1dbc79586fc6c1be04179889d7fcb1379",
+        "llm_conductor/core/resume.py": "fc6af8457cdb7aa0821f3381ae633dc9b9c61c6f820f0a3b2fc0d6618fa34a75",
+        "llm_conductor/core/review.py": "bf9449e88e125ce439080fa1efcc91233aa03cc0c8313b5e22226810f1fa0415",
+        "llm_conductor/core/review_journal.py": "b570e6f697db4fed52188901bf463ca121f43a15207280350ddcb971f730cdfa",
+        "llm_conductor/core/sampling.py": "35b77633758b388df9194f3fc7519418d25123bec5881ce9384d4b3017b961ce",
+        "llm_conductor/core/shutdown.py": "b49aaf9677e1c24dc2091151f7042180448b2bd9738c69c52c663d632bae021d",
+        "llm_conductor/core/usage.py": "b4c44013c0435804111b0ad3805e0beee336801e70d7fba1c93d1c12e1675939",
+        "llm_conductor/exceptions.py": "01cfc56402ef86554bb35f93b924c81a81dbdd418910710b3bfb3a51094a9cfc",
+        "llm_conductor/interfaces.py": "ed3114558a8e09401ff3d99dd589e6b595be3214c5b25c8e94d654e6535c2c6a",
+        "llm_conductor/l10n/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/l10n/content.py": "33c61cd8ce5b3db82a06f74cf7991a658bd74ceedf6d94e6f1dbab15676111ce",
+        "llm_conductor/l10n/context.py": "3403e2310a1e6e7dc1db66e9bb8e6a6c74ab4aab5149528c5a3cdc2c6e405631",
+        "llm_conductor/l10n/descend.py": "694fec1aed87c0f7df496dea92fe1047b0da1a4f0175e057961e6e5da3a1c1c1",
+        "llm_conductor/l10n/leaf_gate.py": "ef74a137ca1b2cdc360af7781574b9f5c5f9f9466b86172e7a53f9437f8fb41a",
+        "llm_conductor/l10n/preview.py": "00dbf3eea78d86550d5f633ba18dcca96358fd803c79370a22ab4b954d3e3918",
+        "llm_conductor/l10n/processor.py": "5098bb85a5d26f59a049568091c0f1da5bea8b834205996b36c0036a0060e2ad",
+        "llm_conductor/l10n/prompt.py": "0470e52cd2e43d87ca3bff18955d8843a01c630ea503016599a47982e8612179",
+        "llm_conductor/l10n/request.py": "3fe63236ed6f2fb2d1d19afa0ebf778123a7b17853d5a1981b9cb8d7d9998b48",
+        "llm_conductor/l10n/validation.py": "c445e48568eb9f10d1158a4f0ddb50dc79864ca5c769a8ae574ad6e66200e958",
+        "llm_conductor/schema.py": "06431dcda1672325829a6c51dadb0198d161c27adf92f176256c893e5c1e4d2b",
+        "llm_conductor/utils.py": "27b215b1e9fcf48b26f5bf2bb1af98224ad751bda601a3de82f0c110420b38dc"
+    },
+    "inputs_sha256": "a98be3933943f7f0ec4dc17bbe6a643be4e1ee0177f5d009fe86f0c3bcd4b954",
+    "schemas": {
+        "llm.toml": {
+            "sections": [
+                {
+                    "path": [
+                        "processing"
+                    ],
+                    "description": "String eligibility and protected fragments; recipes: doc/content.md.",
+                    "settings": [
+                        {
+                            "key": "required_content_pattern",
+                            "kind": "string",
+                            "default": "\\p{L}",
+                            "description": "Regex searched after protected fragments become spaces; empty admits all nonblank strings.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "mask_pattern",
+                            "kind": "string",
+                            "default": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+                            "description": "Full regex of protected fragments (replaces default); empty disables masking.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "meta"
+                    ],
+                    "description": "Profile identity, printed in the run banner and the log.",
+                    "settings": [
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "default": "Local Ollama (qwen2.5:14b)",
+                            "description": "Short profile name.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "description",
+                            "kind": "string",
+                            "default": "Translation and verification on a local Ollama server",
+                            "description": "Free-form description.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "preflight"
+                    ],
+                    "description": "Endpoint check before the run (minimal probe; honors sampling exclusions).",
+                    "settings": [
+                        {
+                            "key": "check_availability",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Check the endpoints before processing; false skips the check.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Check timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "api"
+                    ],
+                    "description": "Endpoint of the translation stage.",
+                    "settings": [
+                        {
+                            "key": "url",
+                            "kind": "string",
+                            "default": "http://localhost:11434/api/chat",
+                            "description": "Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "type",
+                            "kind": "string",
+                            "default": "ollama",
+                            "description": "Request format, one of: openai, ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key_env",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of the environment variable holding the API key (takes priority over 'key').",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 90,
+                            "description": "Request timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_retries",
+                            "kind": "integer",
+                            "default": 3,
+                            "description": "Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retry_backoff_factor",
+                            "kind": "number",
+                            "default": 2.0,
+                            "description": "Exponential backoff base: wait = factor ** attempt seconds.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "model",
+                            "kind": "string",
+                            "default": "qwen2.5:14b",
+                            "description": "Model name as the provider knows it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "keep_alive",
+                            "kind": "string",
+                            "default": "",
+                            "description": "How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_tokens_param",
+                            "kind": "string",
+                            "default": "max_tokens",
+                            "description": "Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "prompts"
+                    ],
+                    "description": "Prompts. The leaf text is appended right after the user prompt, so end it with a label and a newline.",
+                    "settings": [
+                        {
+                            "key": "system",
+                            "kind": "string",
+                            "default": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                            "description": "System prompt of both translation modes.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "strict",
+                            "kind": "string",
+                            "default": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                            "description": "User prompt of --strict; {LINGUISTIC_CONTEXT} and {GLOSSARY} mark where hints and glossary go.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "style",
+                            "kind": "string",
+                            "default": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                            "description": "User prompt of the default (style) mode.",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "sampling"
+                    ],
+                    "description": "Sampling shared by both translation modes.",
+                    "settings": [
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "sampling",
+                        "strict"
+                    ],
+                    "description": "Sampling of --strict (precise UI text).",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.3,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.15,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 5,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.1,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 150,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 2048,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "sampling",
+                        "style"
+                    ],
+                    "description": "Sampling of the style mode (dialogue, narrative).",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.8,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.95,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 60,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.25,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 200,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 3072,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "api"
+                    ],
+                    "description": "Endpoint of the verification stage.",
+                    "settings": [
+                        {
+                            "key": "url",
+                            "kind": "string",
+                            "default": "http://localhost:11434/api/chat",
+                            "description": "Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "type",
+                            "kind": "string",
+                            "default": "ollama",
+                            "description": "Request format, one of: openai, ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key_env",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of the environment variable holding the API key (takes priority over 'key').",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 60,
+                            "description": "Request timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_retries",
+                            "kind": "integer",
+                            "default": 3,
+                            "description": "Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retry_backoff_factor",
+                            "kind": "number",
+                            "default": 2.0,
+                            "description": "Exponential backoff base: wait = factor ** attempt seconds.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "model",
+                            "kind": "string",
+                            "default": "qwen2.5:14b",
+                            "description": "Model name as the provider knows it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "keep_alive",
+                            "kind": "string",
+                            "default": "",
+                            "description": "How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_tokens_param",
+                            "kind": "string",
+                            "default": "max_tokens",
+                            "description": "Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "prompts"
+                    ],
+                    "description": "Prompts of the proofreading stage.",
+                    "settings": [
+                        {
+                            "key": "system",
+                            "kind": "string",
+                            "default": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                            "description": "System prompt of the verification stage.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "edit",
+                            "kind": "string",
+                            "default": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                            "description": "User prompt; {LINGUISTIC_CONTEXT} and {GLOSSARY} as in the translation prompts, plus {ORIGINAL_TEXT} for the masked English source (alignment reference only).",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "sampling"
+                    ],
+                    "description": "Sampling of the verification stage (a single mode).",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.2,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.9,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 40,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.1,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 200,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 2048,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "validation"
+                    ],
+                    "description": "Target writing systems for the reply sanity check (both stages). Other [validation] keys live in conductor.toml.",
+                    "settings": [
+                        {
+                            "key": "allowed_scripts",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Writing systems always allowed in model replies (besides characters already in the source or glossary). Empty = none. Known names: latin, cyrillic, greek, arabic, hebrew, cjk, thai. Absent key resolves empty; the EN→RU example profile sets [\"cyrillic\"].",
+                            "multiline": false,
+                            "template_default": [
+                                "cyrillic"
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "arrays": [],
+            "maps": [],
+            "template": "# Model profile: endpoints, keys, prompts and sampling.\n# Switch profiles with --llm-config PATH. Prompt rules: doc/prompts.md.\n# Protected fragments become [T0], [T1] markers; rules: [processing].\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# String eligibility and protected fragments; recipes: doc/content.md.\n[processing]\n# Regex searched after protected fragments become spaces; empty admits all nonblank strings. Default: \"\\\\p{L}\"\nrequired_content_pattern = \"\\\\p{L}\"\n# Full regex of protected fragments (replaces default); empty disables masking. Default: \"(?:\\\\{\\\\d+\\\\})|(?:\\\\n)|(?:<[^>]+>)\"\nmask_pattern = \"(?:\\\\{\\\\d+\\\\})|(?:\\\\n)|(?:<[^>]+>)\"\n\n# Profile identity, printed in the run banner and the log.\n[meta]\n# Short profile name. Default: \"Local Ollama (qwen2.5:14b)\"\nname = \"Local Ollama (qwen2.5:14b)\"\n# Free-form description. Default: \"Translation and verification on a local Ollama server\"\ndescription = \"Translation and verification on a local Ollama server\"\n\n# Endpoint check before the run (minimal probe; honors sampling exclusions).\n[preflight]\n# Check the endpoints before processing; false skips the check. Default: true\ncheck_availability = true\n# Check timeout, seconds (> 0). Default: 30\ntimeout = 30\n\n# Endpoint of the translation stage.\n[translation.api]\n# Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'. Default: \"http://localhost:11434/api/chat\"\nurl = \"http://localhost:11434/api/chat\"\n# Request format, one of: openai, ollama. Default: \"ollama\"\ntype = \"ollama\"\n# Name of the environment variable holding the API key (takes priority over 'key'). Default: \"\"\nkey_env = \"\"\n# Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama. Default: \"\"\nkey = \"\"\n# Request timeout, seconds (> 0). Default: 90\ntimeout = 90\n# Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt. Default: 3\nmax_retries = 3\n# Exponential backoff base: wait = factor ** attempt seconds. Default: 2.0\nretry_backoff_factor = 2.0\n# Model name as the provider knows it. Default: \"qwen2.5:14b\"\nmodel = \"qwen2.5:14b\"\n# How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints. Default: \"\"\nkeep_alive = \"\"\n# Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama. Default: \"max_tokens\"\nmax_tokens_param = \"max_tokens\"\n\n# Prompts. The leaf text is appended right after the user prompt, so end it with a label and a newline.\n[translation.prompts]\n# System prompt of both translation modes.\nsystem = '''\nYou are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n'''\n# User prompt of --strict; {LINGUISTIC_CONTEXT} and {GLOSSARY} mark where hints and glossary go.\nstrict = '''\n[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n'''\n# User prompt of the default (style) mode.\nstyle = '''\n[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n'''\n\n# Sampling shared by both translation modes.\n[translation.sampling]\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"]\nstop = [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"]\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: []\nomit_parameters = []\n\n# Sampling of --strict (precise UI text).\n[translation.sampling.strict]\n# Randomness, 0.0..2.0. Default: 0.3\ntemperature = 0.3\n# Nucleus sampling, 0.0..1.0. Default: 0.15\ntop_p = 0.15\n# Candidate tokens per step (Ollama only). Default: 5\ntop_k = 5\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.1\nrepeat_penalty = 1.1\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 150\nnum_predict = 150\n# Context window, tokens (> 0, Ollama only). Default: 2048\nnum_ctx = 2048\n\n# Sampling of the style mode (dialogue, narrative).\n[translation.sampling.style]\n# Randomness, 0.0..2.0. Default: 0.8\ntemperature = 0.8\n# Nucleus sampling, 0.0..1.0. Default: 0.95\ntop_p = 0.95\n# Candidate tokens per step (Ollama only). Default: 60\ntop_k = 60\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.25\nrepeat_penalty = 1.25\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 200\nnum_predict = 200\n# Context window, tokens (> 0, Ollama only). Default: 3072\nnum_ctx = 3072\n\n# Endpoint of the verification stage.\n[verification.api]\n# Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'. Default: \"http://localhost:11434/api/chat\"\nurl = \"http://localhost:11434/api/chat\"\n# Request format, one of: openai, ollama. Default: \"ollama\"\ntype = \"ollama\"\n# Name of the environment variable holding the API key (takes priority over 'key'). Default: \"\"\nkey_env = \"\"\n# Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama. Default: \"\"\nkey = \"\"\n# Request timeout, seconds (> 0). Default: 60\ntimeout = 60\n# Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt. Default: 3\nmax_retries = 3\n# Exponential backoff base: wait = factor ** attempt seconds. Default: 2.0\nretry_backoff_factor = 2.0\n# Model name as the provider knows it. Default: \"qwen2.5:14b\"\nmodel = \"qwen2.5:14b\"\n# How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints. Default: \"\"\nkeep_alive = \"\"\n# Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama. Default: \"max_tokens\"\nmax_tokens_param = \"max_tokens\"\n\n# Prompts of the proofreading stage.\n[verification.prompts]\n# System prompt of the verification stage.\nsystem = '''\nYou are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n'''\n# User prompt; {LINGUISTIC_CONTEXT} and {GLOSSARY} as in the translation prompts, plus {ORIGINAL_TEXT} for the masked English source (alignment reference only).\nedit = '''\n[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n'''\n\n# Sampling of the verification stage (a single mode).\n[verification.sampling]\n# Randomness, 0.0..2.0. Default: 0.2\ntemperature = 0.2\n# Nucleus sampling, 0.0..1.0. Default: 0.9\ntop_p = 0.9\n# Candidate tokens per step (Ollama only). Default: 40\ntop_k = 40\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.1\nrepeat_penalty = 1.1\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 200\nnum_predict = 200\n# Context window, tokens (> 0, Ollama only). Default: 2048\nnum_ctx = 2048\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"]\nstop = [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"]\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: []\nomit_parameters = []\n\n# Target writing systems for the reply sanity check (both stages). Other [validation] keys live in conductor.toml.\n[validation]\n# Writing systems always allowed in model replies (besides characters already in the source or glossary). Empty = none. Known names: latin, cyrillic, greek, arabic, hebrew, cjk, thai. Absent key resolves empty; the EN→RU example profile sets [\"cyrillic\"]. Default: []\nallowed_scripts = [\"cyrillic\"]\n"
+        },
+        "conductor.toml": {
+            "sections": [
+                {
+                    "path": [
+                        "logging"
+                    ],
+                    "description": "Run log.",
+                    "settings": [
+                        {
+                            "key": "level",
+                            "kind": "string",
+                            "default": "INFO",
+                            "description": "One of: DEBUG, VERBOSE, INFO, WARNING, ERROR, CRITICAL. DEBUG/VERBOSE add diagnostics.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dir",
+                            "kind": "string",
+                            "default": "./logs",
+                            "description": "Directory of log files; created if missing.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retention_days",
+                            "kind": "integer",
+                            "default": 7,
+                            "description": "Rotated daily log files kept in [logging].dir (>= 1); the oldest is deleted at midnight rotation.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "extended_diagnostic",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Also write full prompts and cache-key hashes to a separate TRACE-level log file.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "cache"
+                    ],
+                    "description": "Disk cache of model replies.",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Read and write the reply cache.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dir",
+                            "kind": "string",
+                            "default": "./cache",
+                            "description": "Directory of cache files; created if missing.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_size",
+                            "kind": "integer",
+                            "default": 10000,
+                            "description": "Entries per cache file (> 0); the oldest are evicted first.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "expiry_days",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Entries older than this are dropped (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "auto_save_interval",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Flush to disk after this many new entries (>= 0, 0 = only at the end).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "glossary_patterns_max_size",
+                            "kind": "integer",
+                            "default": 1000,
+                            "description": "In-memory cache of compiled glossary term patterns (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "dedup"
+                    ],
+                    "description": "Reuse of replies for identical strings within one run.",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Translate identical requests once per run.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "resume"
+                    ],
+                    "description": "Accepted-progress database used by --continue.",
+                    "settings": [
+                        {
+                            "key": "save_interval",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Commit after this many new or changed accepted leaves, or discards of priors that were skipped, rejected, or no longer match (>= 0; 0 = only at stage end and on graceful interruption). Unchanged resume hits are not counted. A failed write does not promise a maximum number of unsaved leaves.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "heartbeat"
+                    ],
+                    "description": "Progress snapshot for external monitors (progress_state.json).",
+                    "settings": [
+                        {
+                            "key": "interval",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Rewrite progress_state.json every N string leaves (>= 0; 0 = only on file/stage/run boundaries).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "interval_sec",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Also rewrite progress_state.json at least this often, in seconds, while a run is in progress, including while a request is waiting (>= 0; 0 = no time-based updates). Refreshes the snapshot time and elapsed time only; completed-leaf counts stay unchanged.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "limits"
+                    ],
+                    "description": "Safety limits.",
+                    "settings": [
+                        {
+                            "key": "max_recursion_depth",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Deeper JSON subtrees are kept untranslated (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "large_file_threshold_mb",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Warn when writing a file larger than this, MB (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "file_operation_timeout",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Timeout of one file read or write, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_error_display",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Items listed in one diagnostic message (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dedup_log_interval",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Log progress every N reused duplicates (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "resilience"
+                    ],
+                    "description": "Circuit breaker for runs of consecutive model-call failures.",
+                    "settings": [
+                        {
+                            "key": "max_consecutive_failures",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Abort a stage after this many consecutive failed calls (>= 0, 0 disables the breaker).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_failure_ratio",
+                            "kind": "number",
+                            "default": 0.5,
+                            "description": "Exit with a non-zero code if a stage's failure share exceeds this, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "fail_on_any_error",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Exit with code 5 if any leaf ended degraded (stricter than max_failure_ratio alone).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "validation"
+                    ],
+                    "description": "Sanity checks of a model reply before it is cached (both stages). allowed_scripts lives in llm.toml [validation] (travels with the profile).",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Reject an obviously broken reply instead of caching it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_length_ratio",
+                            "kind": "number",
+                            "default": 3.0,
+                            "description": "Reject a reply longer than original_length * ratio + slack (>= 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_length_slack",
+                            "kind": "integer",
+                            "default": 20,
+                            "description": "Flat allowance added to the length check, characters (>= 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "latin_text_policy",
+                            "kind": "string",
+                            "default": "warn",
+                            "description": "One of warn, reject, for Latin text absent from the source and the glossary when latin is not in allowed_scripts.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "save_rejected_replies",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Write each content-validator rejection's full masked reply under [logging].dir/rejected/<operation>/ with a unique name and .meta.json attribution (opt-in diagnostics).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                }
+            ],
+            "arrays": [],
+            "maps": [],
+            "template": "# Behaviour of LLM-Conductor, independent of the model profile.\n# Relative paths are resolved from the directory of this file.\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# Run log.\n[logging]\n# One of: DEBUG, VERBOSE, INFO, WARNING, ERROR, CRITICAL. DEBUG/VERBOSE add diagnostics. Default: \"INFO\"\nlevel = \"INFO\"\n# Directory of log files; created if missing. Default: \"./logs\"\ndir = \"./logs\"\n# Rotated daily log files kept in [logging].dir (>= 1); the oldest is deleted at midnight rotation. Default: 7\nretention_days = 7\n# Also write full prompts and cache-key hashes to a separate TRACE-level log file. Default: false\nextended_diagnostic = false\n\n# Disk cache of model replies.\n[cache]\n# Read and write the reply cache. Default: true\nenabled = true\n# Directory of cache files; created if missing. Default: \"./cache\"\ndir = \"./cache\"\n# Entries per cache file (> 0); the oldest are evicted first. Default: 10000\nmax_size = 10000\n# Entries older than this are dropped (> 0). Default: 30\nexpiry_days = 30\n# Flush to disk after this many new entries (>= 0, 0 = only at the end). Default: 100\nauto_save_interval = 100\n# In-memory cache of compiled glossary term patterns (> 0). Default: 1000\nglossary_patterns_max_size = 1000\n\n# Reuse of replies for identical strings within one run.\n[dedup]\n# Translate identical requests once per run. Default: true\nenabled = true\n\n# Accepted-progress database used by --continue.\n[resume]\n# Commit after this many new or changed accepted leaves, or discards of priors that were skipped, rejected, or no longer match (>= 0; 0 = only at stage end and on graceful interruption). Unchanged resume hits are not counted. A failed write does not promise a maximum number of unsaved leaves. Default: 10\nsave_interval = 10\n\n# Progress snapshot for external monitors (progress_state.json).\n[heartbeat]\n# Rewrite progress_state.json every N string leaves (>= 0; 0 = only on file/stage/run boundaries). Default: 100\ninterval = 100\n# Also rewrite progress_state.json at least this often, in seconds, while a run is in progress, including while a request is waiting (>= 0; 0 = no time-based updates). Refreshes the snapshot time and elapsed time only; completed-leaf counts stay unchanged. Default: 30\ninterval_sec = 30\n\n# Safety limits.\n[limits]\n# Deeper JSON subtrees are kept untranslated (> 0). Default: 30\nmax_recursion_depth = 30\n# Warn when writing a file larger than this, MB (> 0). Default: 100\nlarge_file_threshold_mb = 100\n# Timeout of one file read or write, seconds (> 0). Default: 30\nfile_operation_timeout = 30\n# Items listed in one diagnostic message (> 0). Default: 10\nmax_error_display = 10\n# Log progress every N reused duplicates (> 0). Default: 100\ndedup_log_interval = 100\n\n# Circuit breaker for runs of consecutive model-call failures.\n[resilience]\n# Abort a stage after this many consecutive failed calls (>= 0, 0 disables the breaker). Default: 10\nmax_consecutive_failures = 10\n# Exit with a non-zero code if a stage's failure share exceeds this, 0.0..1.0. Default: 0.5\nmax_failure_ratio = 0.5\n# Exit with code 5 if any leaf ended degraded (stricter than max_failure_ratio alone). Default: false\nfail_on_any_error = false\n\n# Sanity checks of a model reply before it is cached (both stages). allowed_scripts lives in llm.toml [validation] (travels with the profile).\n[validation]\n# Reject an obviously broken reply instead of caching it. Default: true\nenabled = true\n# Reject a reply longer than original_length * ratio + slack (>= 0). Default: 3.0\nmax_length_ratio = 3.0\n# Flat allowance added to the length check, characters (>= 0). Default: 20\nmax_length_slack = 20\n# One of warn, reject, for Latin text absent from the source and the glossary when latin is not in allowed_scripts. Default: \"warn\"\nlatin_text_policy = \"warn\"\n# Write each content-validator rejection's full masked reply under [logging].dir/rejected/<operation>/ with a unique name and .meta.json attribution (opt-in diagnostics). Default: false\nsave_rejected_replies = false\n"
+        },
+        "context.toml": {
+            "sections": [],
+            "arrays": [
+                {
+                    "path": [
+                        "rules"
+                    ],
+                    "description": "Rules, first match per slot wins. Speaker patterns are listed before generic suffixes.",
+                    "row": [
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Unique rule name.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "match",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Which string the pattern sees: last (last path segment) or path.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "pattern",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Python regex. First match in file order fills the slot.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "slot",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context channel. At most one text per slot per leaf.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "priority",
+                            "kind": "integer",
+                            "default": 0,
+                            "description": "Orders texts of different slots in the prompt (higher first).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context text. Set this or template, not both.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "template",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of a [templates.<name>] entry.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "value",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Replaces {value} in the template text.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ],
+                    "init_rows": [
+                        {
+                            "name": "speaker-male",
+                            "match": "last",
+                            "pattern": "(?i)^speaker_(?:.*_)?male$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Speaker is MALE - use masculine verb endings and pronouns if the target language marks gender there"
+                        },
+                        {
+                            "name": "speaker-female",
+                            "match": "last",
+                            "pattern": "(?i)^speaker_(?:.*_)?female$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Speaker is FEMALE - use feminine verb endings and pronouns if the target language marks gender there"
+                        },
+                        {
+                            "name": "suffix-masculine",
+                            "match": "last",
+                            "pattern": "(?i)(?:_male|_m|_masculine)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use MASCULINE grammatical forms if the target language has grammatical gender (male speaker/subject)"
+                        },
+                        {
+                            "name": "suffix-feminine",
+                            "match": "last",
+                            "pattern": "(?i)(?:_female|_f|_feminine)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use FEMININE grammatical forms if the target language has grammatical gender (female speaker/subject)"
+                        },
+                        {
+                            "name": "suffix-neuter",
+                            "match": "last",
+                            "pattern": "(?i)(?:_neutral|_n|_neuter)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use NEUTER grammatical forms if the target language has grammatical gender"
+                        },
+                        {
+                            "name": "suffix-plural",
+                            "match": "last",
+                            "pattern": "(?i)(?:_plural|_many|_multiple)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate in PLURAL form (many items) if the target language distinguishes number"
+                        },
+                        {
+                            "name": "suffix-singular",
+                            "match": "last",
+                            "pattern": "(?i)(?:_single|_one|_singular)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate in SINGULAR form (one item) if the target language distinguishes number"
+                        },
+                        {
+                            "name": "suffix-few",
+                            "match": "last",
+                            "pattern": "(?i)_few$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate for FEW items (a small count, e.g. 2-4) if the target language has a dedicated form for it"
+                        },
+                        {
+                            "name": "suffix-zero",
+                            "match": "last",
+                            "pattern": "(?i)(?:_zero|_none|_empty)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate for ZERO items (no items) if the target language has a distinct form for it"
+                        },
+                        {
+                            "name": "prefix-count",
+                            "match": "last",
+                            "pattern": "(?i)^count_",
+                            "slot": "plural",
+                            "priority": 3,
+                            "text": "Translate as a COUNTABLE noun"
+                        },
+                        {
+                            "name": "suffix-formal",
+                            "match": "last",
+                            "pattern": "(?i)(?:_formal|_polite|_respectful)$",
+                            "slot": "formality",
+                            "priority": 7,
+                            "text": "Use FORMAL address forms if the target language distinguishes formal/informal address (formal tone)"
+                        },
+                        {
+                            "name": "suffix-informal",
+                            "match": "last",
+                            "pattern": "(?i)(?:_informal|_casual|_friendly)$",
+                            "slot": "formality",
+                            "priority": 7,
+                            "text": "Use INFORMAL address forms if the target language distinguishes formal/informal address (casual tone)"
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "leaves"
+                    ],
+                    "description": "Exact sidecar map. path is a JSON array of keys/indices; these slots override regex rules. Leaf mappings never inherit to descendants.",
+                    "row": [
+                        {
+                            "key": "path",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Structural JSON-array path, e.g. '[\"dialogs\",0,\"text\"]'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "slot",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context channel. At most one text per slot per leaf.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "priority",
+                            "kind": "integer",
+                            "default": 0,
+                            "description": "Orders texts of different slots in the prompt (higher first).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context text. Set this or template, not both.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "template",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of a [templates.<name>] entry.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "value",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Replaces {value} in the template text.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ],
+                    "init_rows": []
+                }
+            ],
+            "maps": [
+                {
+                    "path": [
+                        "templates"
+                    ],
+                    "description": "Reusable context texts. A rule selects one by template and may pass value.",
+                    "entry": [
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Template body. {value} is replaced from the rule.",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                }
+            ],
+            "template": "# Key-context catalog: rules that add text to a leaf from its JSON path.\n# A file next to the target, or a manifest context field, replaces this file entirely.\n# Omitting [[rules]] does not restore the catalog below.\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# Reusable context texts. A rule selects one by template and may pass value.\n# [templates.<name>]\n# Template body. {value} is replaced from the rule.\n\n# Rules, first match per slot wins. Speaker patterns are listed before generic suffixes.\n[[rules]]\nname = \"speaker-male\"\nmatch = \"last\"\npattern = \"(?i)^speaker_(?:.*_)?male$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nSpeaker is MALE - use masculine verb endings and pronouns if the target language marks gender there'''\n\n[[rules]]\nname = \"speaker-female\"\nmatch = \"last\"\npattern = \"(?i)^speaker_(?:.*_)?female$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nSpeaker is FEMALE - use feminine verb endings and pronouns if the target language marks gender there'''\n\n[[rules]]\nname = \"suffix-masculine\"\nmatch = \"last\"\npattern = \"(?i)(?:_male|_m|_masculine)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse MASCULINE grammatical forms if the target language has grammatical gender (male speaker/subject)'''\n\n[[rules]]\nname = \"suffix-feminine\"\nmatch = \"last\"\npattern = \"(?i)(?:_female|_f|_feminine)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse FEMININE grammatical forms if the target language has grammatical gender (female speaker/subject)'''\n\n[[rules]]\nname = \"suffix-neuter\"\nmatch = \"last\"\npattern = \"(?i)(?:_neutral|_n|_neuter)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse NEUTER grammatical forms if the target language has grammatical gender'''\n\n[[rules]]\nname = \"suffix-plural\"\nmatch = \"last\"\npattern = \"(?i)(?:_plural|_many|_multiple)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate in PLURAL form (many items) if the target language distinguishes number'''\n\n[[rules]]\nname = \"suffix-singular\"\nmatch = \"last\"\npattern = \"(?i)(?:_single|_one|_singular)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate in SINGULAR form (one item) if the target language distinguishes number'''\n\n[[rules]]\nname = \"suffix-few\"\nmatch = \"last\"\npattern = \"(?i)_few$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate for FEW items (a small count, e.g. 2-4) if the target language has a dedicated form for it'''\n\n[[rules]]\nname = \"suffix-zero\"\nmatch = \"last\"\npattern = \"(?i)(?:_zero|_none|_empty)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate for ZERO items (no items) if the target language has a distinct form for it'''\n\n[[rules]]\nname = \"prefix-count\"\nmatch = \"last\"\npattern = \"(?i)^count_\"\nslot = \"plural\"\npriority = 3\ntext = '''\nTranslate as a COUNTABLE noun'''\n\n[[rules]]\nname = \"suffix-formal\"\nmatch = \"last\"\npattern = \"(?i)(?:_formal|_polite|_respectful)$\"\nslot = \"formality\"\npriority = 7\ntext = '''\nUse FORMAL address forms if the target language distinguishes formal/informal address (formal tone)'''\n\n[[rules]]\nname = \"suffix-informal\"\nmatch = \"last\"\npattern = \"(?i)(?:_informal|_casual|_friendly)$\"\nslot = \"formality\"\npriority = 7\ntext = '''\nUse INFORMAL address forms if the target language distinguishes formal/informal address (casual tone)'''\n\n\n# Exact sidecar map. path is a JSON array of keys/indices; these slots override regex rules. Leaf mappings never inherit to descendants.\n# [[leaves]]\n# Structural JSON-array path, e.g. '[\"dialogs\",0,\"text\"]'.\n# path = \"\"\n# Context channel. At most one text per slot per leaf.\n# slot = \"\"\n# Orders texts of different slots in the prompt (higher first).\n# priority = 0\n# Context text. Set this or template, not both.\n# text = \"\"\n# Name of a [templates.<name>] entry.\n# template = \"\"\n# Replaces {value} in the template text.\n# value = \"\"\n"
+        }
+    },
+    "configs": {
+        "omitted": {
+            "effective": {
+                "translation_api": {
+                    "url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "verification_api": {
+                    "url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "translation_strict": {
+                    "prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.3,
+                    "num_predict": 150,
+                    "num_ctx": 2048,
+                    "top_p": 0.15,
+                    "top_k": 5,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "translation_style": {
+                    "prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.8,
+                    "num_predict": 200,
+                    "num_ctx": 3072,
+                    "top_p": 0.95,
+                    "top_k": 60,
+                    "repeat_penalty": 1.25,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "verification": {
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval": 100,
+                    "interval_sec": 30
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": []
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "requests": {
+                "style": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                        "temp": 0.8,
+                        "num_predict": 200,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "cd3b4a58df3fa10f70570b6a7dc0ea10",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "8dd130e023e1",
+                            "prompt_template": "30a47b4d6684",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "a1b01e734b57",
+                            "sampling": "84f703555f88",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 3072, \"num_predict\": 200, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.25, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.8, \"top_k\": 60, \"top_p\": 0.95}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.8,
+                            "top_p": 0.95,
+                            "top_k": 60,
+                            "num_predict": 200,
+                            "num_ctx": 3072,
+                            "repeat_penalty": 1.25,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                },
+                "strict": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                        "temp": 0.3,
+                        "num_predict": 150,
+                        "num_ctx": 2048,
+                        "top_p": 0.15,
+                        "top_k": 5,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "583b331188ff53fb25448f549561fd29",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "8dd130e023e1",
+                            "prompt_template": "2b4f76623731",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "2133fd717402",
+                            "sampling": "621d4f39e82d",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"num_predict\": 150, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.3, \"top_k\": 5, \"top_p\": 0.15}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.3,
+                            "top_p": 0.15,
+                            "top_k": 5,
+                            "num_predict": 150,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                },
+                "verification": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\n",
+                        "masked_text": "Гильдия [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "65b84e4d3889e90678119e343f6fd63f",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "fbad4b6f1e71",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "20494f8e7b79",
+                            "prompt_template": "f3d955261eb2",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "fbad4b6f1e71",
+                            "sampling": "d3de6b7a867d",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Гильдия <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"num_predict\": 200, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.2, \"top_k\": 40, \"top_p\": 0.9}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\nГильдия [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.2,
+                            "top_p": 0.9,
+                            "top_k": 40,
+                            "num_predict": 200,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "init": {
+            "effective": {
+                "translation_api": {
+                    "url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "verification_api": {
+                    "url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "translation_strict": {
+                    "prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.3,
+                    "num_predict": 150,
+                    "num_ctx": 2048,
+                    "top_p": 0.15,
+                    "top_k": 5,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "translation_style": {
+                    "prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.8,
+                    "num_predict": 200,
+                    "num_ctx": 3072,
+                    "top_p": 0.95,
+                    "top_k": 60,
+                    "repeat_penalty": 1.25,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "verification": {
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval": 100,
+                    "interval_sec": 30
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": [
+                        "cyrillic"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "requests": {
+                "style": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                        "temp": 0.8,
+                        "num_predict": 200,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "a33c8c7b847518df1d17f5f48d7bd8ff",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "8dd130e023e1",
+                            "prompt_template": "30a47b4d6684",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "a1b01e734b57",
+                            "sampling": "84f703555f88",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "218051c9d05e",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 3072, \"num_predict\": 200, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.25, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.8, \"top_k\": 60, \"top_p\": 0.95}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[CONTEXT: DIALOGUE AND NARRATIVE TEXT - NATURAL, LIVELY STYLE]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.8,
+                            "top_p": 0.95,
+                            "top_k": 60,
+                            "num_predict": 200,
+                            "num_ctx": 3072,
+                            "repeat_penalty": 1.25,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                },
+                "strict": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                        "temp": 0.3,
+                        "num_predict": 150,
+                        "num_ctx": 2048,
+                        "top_p": 0.15,
+                        "top_k": 5,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "6e7ea92c122c918b26dd4ef09f5b9f83",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "8dd130e023e1",
+                            "prompt_template": "2b4f76623731",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "2133fd717402",
+                            "sampling": "621d4f39e82d",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "218051c9d05e",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"num_predict\": 150, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.3, \"top_k\": 5, \"top_p\": 0.15}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated localization tool. Translate the English text to Russian.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. NEVER mix English words into the translation.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[CONTEXT: USER INTERFACE TEXT - PRECISE, CONCISE TRANSLATION]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.3,
+                            "top_p": 0.15,
+                            "top_k": 5,
+                            "num_predict": 150,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                },
+                "verification": {
+                    "runtime": {
+                        "api_url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\n",
+                        "masked_text": "Гильдия [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "a91e5632556b28c506fa946bb6fc3612",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "fbad4b6f1e71",
+                            "model": "62cb34c797d5",
+                            "system_prompt": "20494f8e7b79",
+                            "prompt_template": "f3d955261eb2",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "fbad4b6f1e71",
+                            "sampling": "d3de6b7a867d",
+                            "api_url": "ae1d70e38d4a",
+                            "allowed_scripts": "218051c9d05e",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic"
+                        ],
+                        "prefix": " \t",
+                        "core": "Гильдия <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"num_predict\": 200, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.2, \"top_k\": 40, \"top_p\": 0.9}",
+                    "payload": {
+                        "model": "qwen2.5:14b",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\nГильдия [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.2,
+                            "top_p": 0.9,
+                            "top_k": 40,
+                            "num_predict": 200,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "custom_ollama": {
+            "effective": {
+                "translation_api": {
+                    "url": "http://fixture.invalid/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 123,
+                    "max_retries": 7,
+                    "retry_backoff_factor": 1.5,
+                    "model": "custom-translation",
+                    "system_prompt": "Custom translation system\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": " 10m ",
+                    "max_tokens_param": "max_tokens"
+                },
+                "verification_api": {
+                    "url": "http://fixture.invalid/verify",
+                    "api_type": "ollama",
+                    "timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-verification",
+                    "system_prompt": "Custom verification system\n",
+                    "api_key": null,
+                    "key_env": "",
+                    "keep_alive": "0",
+                    "max_tokens_param": "max_tokens"
+                },
+                "translation_strict": {
+                    "prompt": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} {RESOURCE_KEY}\nText:\n",
+                    "temp": 0.1,
+                    "num_predict": 333,
+                    "num_ctx": 2048,
+                    "top_p": 0.63,
+                    "top_k": 13,
+                    "repeat_penalty": 1.01,
+                    "frequency_penalty": 0.4,
+                    "presence_penalty": -0.2,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ],
+                    "omit_parameters": [
+                        "top_k",
+                        "temperature"
+                    ]
+                },
+                "translation_style": {
+                    "prompt": "Style {RESOURCE_KEY}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "temp": 1.1,
+                    "num_predict": 777,
+                    "num_ctx": 4096,
+                    "top_p": 0.87,
+                    "top_k": 31,
+                    "repeat_penalty": 1.2,
+                    "frequency_penalty": 0.4,
+                    "presence_penalty": -0.2,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ],
+                    "omit_parameters": [
+                        "top_k",
+                        "temperature"
+                    ]
+                },
+                "verification": {
+                    "prompt": "Edit {RESOURCE_KEY}{ORIGINAL_TEXT}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "DONE"
+                    ],
+                    "omit_parameters": [
+                        "num_predict"
+                    ]
+                },
+                "preflight": {
+                    "check_availability": false,
+                    "timeout": 9
+                },
+                "limits": {
+                    "max_recursion_depth": 12,
+                    "large_file_threshold_mb": 13,
+                    "file_operation_timeout": 14,
+                    "max_error_display": 15,
+                    "dedup_log_interval": 16
+                },
+                "heartbeat": {
+                    "interval": 1,
+                    "interval_sec": 0
+                },
+                "resume": {
+                    "save_interval": 3
+                },
+                "resilience": {
+                    "max_consecutive_failures": 4,
+                    "max_failure_ratio": 0.4,
+                    "fail_on_any_error": true
+                },
+                "validation": {
+                    "enabled": false,
+                    "max_length_ratio": 3.2,
+                    "max_length_slack": 19,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": true,
+                    "allowed_scripts": [
+                        "cyrillic",
+                        "latin"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "[A-Za-z]",
+                    "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                },
+                "profile_name": "custom profile",
+                "profile_description": "Preserve both branches.",
+                "log_level": "VERBOSE",
+                "log_dir": "custom-logs",
+                "log_retention_days": 11,
+                "log_extended_diagnostic": true,
+                "cache_enabled": false,
+                "cache_dir": "custom-cache",
+                "cache_max_size": 123,
+                "cache_expiry_days": 9,
+                "cache_auto_save_interval": 0,
+                "glossary_patterns_cache_max_size": 47,
+                "value_deduplication_enabled": false
+            },
+            "requests": {
+                "style": {
+                    "runtime": {
+                        "api_url": "http://fixture.invalid/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 123,
+                        "max_retries": 7,
+                        "retry_backoff_factor": 1.5,
+                        "model": "custom-translation",
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "[A-Za-z]",
+                            "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                        },
+                        "system_prompt": "Custom translation system\n",
+                        "keep_alive": " 10m ",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Style {RESOURCE_KEY}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                        "temp": 1.1,
+                        "num_predict": 777,
+                        "num_ctx": 4096,
+                        "top_p": 0.87,
+                        "top_k": 31,
+                        "repeat_penalty": 1.2,
+                        "frequency_penalty": 0.4,
+                        "presence_penalty": -0.2,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ],
+                        "omit_parameters": [
+                            "top_k",
+                            "temperature"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "Style speaker_m.line\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "54bc4a370b0af6024a8b2f0e888cffa2",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "95cacf70f3d8",
+                            "system_prompt": "f98d275cc7ef",
+                            "prompt_template": "74ebac8d9738",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "a1b01e734b57",
+                            "sampling": "b778435b2002",
+                            "api_url": "1361219d1471",
+                            "allowed_scripts": "f8c1bf331d60",
+                            "content_rules": "48abf9911eda",
+                            "resource_key": "bd2fc3fd841b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.4, \"num_ctx\": 4096, \"num_predict\": 777, \"presence_penalty\": -0.2, \"repeat_penalty\": 1.2, \"stop\": [\"END\", \"STOP\"], \"top_p\": 0.87}",
+                    "payload": {
+                        "model": "custom-translation",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Custom translation system\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Style speaker_m.line\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "top_p": 0.87,
+                            "num_predict": 777,
+                            "num_ctx": 4096,
+                            "repeat_penalty": 1.2,
+                            "frequency_penalty": 0.4,
+                            "presence_penalty": -0.2,
+                            "stop": [
+                                "END",
+                                "STOP"
+                            ]
+                        },
+                        "keep_alive": "10m"
+                    }
+                },
+                "strict": {
+                    "runtime": {
+                        "api_url": "http://fixture.invalid/api/chat",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 123,
+                        "max_retries": 7,
+                        "retry_backoff_factor": 1.5,
+                        "model": "custom-translation",
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "[A-Za-z]",
+                            "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                        },
+                        "system_prompt": "Custom translation system\n",
+                        "keep_alive": " 10m ",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} {RESOURCE_KEY}\nText:\n",
+                        "temp": 0.1,
+                        "num_predict": 333,
+                        "num_ctx": 2048,
+                        "top_p": 0.63,
+                        "top_k": 13,
+                        "repeat_penalty": 1.01,
+                        "frequency_penalty": 0.4,
+                        "presence_penalty": -0.2,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ],
+                        "omit_parameters": [
+                            "top_k",
+                            "temperature"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "Strict \n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n speaker_m.line\nText:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "936ad2dda57dcde311824ef58cb5be3d",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "95cacf70f3d8",
+                            "system_prompt": "f98d275cc7ef",
+                            "prompt_template": "d9a34ca89e91",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "2133fd717402",
+                            "sampling": "008a65bc35ed",
+                            "api_url": "1361219d1471",
+                            "allowed_scripts": "f8c1bf331d60",
+                            "content_rules": "48abf9911eda",
+                            "resource_key": "bd2fc3fd841b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.4, \"num_ctx\": 2048, \"num_predict\": 333, \"presence_penalty\": -0.2, \"repeat_penalty\": 1.01, \"stop\": [\"END\", \"STOP\"], \"top_p\": 0.63}",
+                    "payload": {
+                        "model": "custom-translation",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Custom translation system\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Strict \n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n speaker_m.line\nText:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "top_p": 0.63,
+                            "num_predict": 333,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.01,
+                            "frequency_penalty": 0.4,
+                            "presence_penalty": -0.2,
+                            "stop": [
+                                "END",
+                                "STOP"
+                            ]
+                        },
+                        "keep_alive": "10m"
+                    }
+                },
+                "verification": {
+                    "runtime": {
+                        "api_url": "http://fixture.invalid/verify",
+                        "api_type": "ollama",
+                        "api_key": null,
+                        "api_timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-verification",
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "processing": {
+                            "required_content_pattern": "[A-Za-z]",
+                            "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                        },
+                        "system_prompt": "Custom verification system\n",
+                        "keep_alive": "0",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Edit {RESOURCE_KEY}{ORIGINAL_TEXT}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "DONE"
+                        ],
+                        "omit_parameters": [
+                            "num_predict"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "Edit speaker_m.line\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText:\n",
+                        "masked_text": "Гильдия [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "00df4c63bd5ccb4a363391856872c01f",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "fbad4b6f1e71",
+                            "model": "bd18f92e6010",
+                            "system_prompt": "3d185c1ebf6e",
+                            "prompt_template": "b2a9e7766ba8",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "fbad4b6f1e71",
+                            "sampling": "4d64d9618cfb",
+                            "api_url": "56d7c4d30624",
+                            "allowed_scripts": "f8c1bf331d60",
+                            "content_rules": "48abf9911eda",
+                            "resource_key": "bd2fc3fd841b"
+                        },
+                        "allowed_scripts": [
+                            "cyrillic",
+                            "latin"
+                        ],
+                        "prefix": " \t",
+                        "core": "Гильдия <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"DONE\"], \"temperature\": 0.2, \"top_k\": 40, \"top_p\": 0.9}",
+                    "payload": {
+                        "model": "custom-verification",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Custom verification system\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Edit speaker_m.line\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\nText:\nГильдия [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.2,
+                            "top_p": 0.9,
+                            "top_k": 40,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "DONE"
+                            ]
+                        },
+                        "keep_alive": "0"
+                    }
+                }
+            }
+        },
+        "custom_openai": {
+            "effective": {
+                "translation_api": {
+                    "url": "https://fixture.invalid/v1/chat/completions",
+                    "api_type": "openai",
+                    "timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-openai",
+                    "system_prompt": "",
+                    "api_key": "fixture-environment-not-a-secret",
+                    "key_env": "LLMC_MIGRATION_FIXTURE_KEY",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_completion_tokens"
+                },
+                "verification_api": {
+                    "url": "https://fixture.invalid/v1/verify",
+                    "api_type": "openai",
+                    "timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-openai-verify",
+                    "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                    "api_key": "fixture-fallback-not-a-secret",
+                    "key_env": "LLMC_MIGRATION_EMPTY_KEY",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "translation_strict": {
+                    "prompt": "Custom strict\nText:\n",
+                    "temp": 0.3,
+                    "num_predict": 123,
+                    "num_ctx": 2048,
+                    "top_p": 0.15,
+                    "top_k": 5,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.3,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "UNSENT"
+                    ],
+                    "omit_parameters": [
+                        "temperature",
+                        "stop"
+                    ]
+                },
+                "translation_style": {
+                    "prompt": "Custom style\nText:\n",
+                    "temp": 0.8,
+                    "num_predict": 321,
+                    "num_ctx": 3072,
+                    "top_p": 0.95,
+                    "top_k": 60,
+                    "repeat_penalty": 1.25,
+                    "frequency_penalty": 0.3,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "UNSENT"
+                    ],
+                    "omit_parameters": [
+                        "temperature",
+                        "stop"
+                    ]
+                },
+                "verification": {
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "num_predict",
+                        "presence_penalty"
+                    ]
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval": 0,
+                    "interval_sec": 17
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": []
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "requests": {
+                "style": {
+                    "runtime": {
+                        "api_url": "https://fixture.invalid/v1/chat/completions",
+                        "api_type": "openai",
+                        "api_key": "fixture-environment-not-a-secret",
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-openai",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_completion_tokens",
+                        "prompt": "Custom style\nText:\n",
+                        "temp": 0.8,
+                        "num_predict": 321,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "UNSENT"
+                        ],
+                        "omit_parameters": [
+                            "temperature",
+                            "stop"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "Custom style\nText:\n\n\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "ed27eaf6490c7bb8d1aeb1f0db0909e0",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "199847f8841e",
+                            "system_prompt": "d41d8cd98f00",
+                            "prompt_template": "a1b695b5af34",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "a1b01e734b57",
+                            "sampling": "cf8b9afa8d44",
+                            "api_url": "8bcab3138b96",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"parameters\": {\"frequency_penalty\": 0.3, \"max_completion_tokens\": 321, \"presence_penalty\": 0.0, \"top_p\": 0.95}, \"transport\": \"openai-sampling-v1\"}",
+                    "payload": {
+                        "model": "custom-openai",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": "Custom style\nText:\n\n\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "max_completion_tokens": 321,
+                        "top_p": 0.95,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0
+                    }
+                },
+                "strict": {
+                    "runtime": {
+                        "api_url": "https://fixture.invalid/v1/chat/completions",
+                        "api_type": "openai",
+                        "api_key": "fixture-environment-not-a-secret",
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-openai",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_completion_tokens",
+                        "prompt": "Custom strict\nText:\n",
+                        "temp": 0.3,
+                        "num_predict": 123,
+                        "num_ctx": 2048,
+                        "top_p": 0.15,
+                        "top_k": 5,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "UNSENT"
+                        ],
+                        "omit_parameters": [
+                            "temperature",
+                            "stop"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "Custom strict\nText:\n\n\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to translate:\n",
+                        "masked_text": "Guild [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "c08a71cebe33645da96f590b0d249180",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "199847f8841e",
+                            "system_prompt": "d41d8cd98f00",
+                            "prompt_template": "3fa24817ebd4",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "2133fd717402",
+                            "sampling": "1ccb08e8a775",
+                            "api_url": "8bcab3138b96",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Guild <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"parameters\": {\"frequency_penalty\": 0.3, \"max_completion_tokens\": 123, \"presence_penalty\": 0.0, \"top_p\": 0.15}, \"transport\": \"openai-sampling-v1\"}",
+                    "payload": {
+                        "model": "custom-openai",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": "Custom strict\nText:\n\n\n\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to translate:\nGuild [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "max_completion_tokens": 123,
+                        "top_p": 0.15,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0
+                    }
+                },
+                "verification": {
+                    "runtime": {
+                        "api_url": "https://fixture.invalid/v1/verify",
+                        "api_type": "openai",
+                        "api_key": "fixture-fallback-not-a-secret",
+                        "api_timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-openai-verify",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "num_predict",
+                            "presence_penalty"
+                        ]
+                    },
+                    "request": {
+                        "glossary_string": "\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n",
+                        "hints": [
+                            {
+                                "hint_type": "gender",
+                                "instruction": "Use masculine forms.",
+                                "confidence": 1.0,
+                                "priority": 10,
+                                "slot": "gender",
+                                "origin": "rule",
+                                "rule_name": "speaker",
+                                "parent_path": ""
+                            }
+                        ],
+                        "request_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\n",
+                        "masked_text": "Гильдия [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "f412e6a3f2657a2f3be3b03727c45fa2",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "fbad4b6f1e71",
+                            "model": "a00c04c6a74b",
+                            "system_prompt": "20494f8e7b79",
+                            "prompt_template": "f3d955261eb2",
+                            "hints": "ebc2c169bd9f",
+                            "glossary": "acb83ece309f",
+                            "mode": "fbad4b6f1e71",
+                            "sampling": "76c060ee2671",
+                            "api_url": "56fcf85bc1d0",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " \t",
+                        "core": "Гильдия <b>{0}</b>",
+                        "suffix": "\n"
+                    },
+                    "sampling_identity": "{\"parameters\": {\"frequency_penalty\": 0.0, \"temperature\": 0.2, \"top_p\": 0.9}, \"transport\": \"openai-sampling-v1\"}",
+                    "payload": {
+                        "model": "custom-openai-verify",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n"
+                            },
+                            {
+                                "role": "user",
+                                "content": "[TASK: PROOFREAD TRANSLATED TEXT]\n[LINGUISTIC CONTEXT]: Use masculine forms..\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\n\n[ORIGINAL]:  \tGuild [T0][T1][T2]\n\n(reference only - marker numbers may not align with the text below)\n\nText to proofread:\nГильдия [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "temperature": 0.2,
+                        "top_p": 0.9,
+                        "frequency_penalty": 0.0
+                    }
+                }
+            }
+        }
+    },
+    "manifests": {
+        "omitted": {
+            "path": "$WORK/run.toml",
+            "result2target": false,
+            "cache2target": false,
+            "verb": null,
+            "targets": [
+                {
+                    "index": 1,
+                    "original": "$WORK/one.json",
+                    "relative_path": "one.json",
+                    "draft": null,
+                    "stage": "all",
+                    "strict": false,
+                    "llm_config": "$APP/llm.toml",
+                    "glossary": null,
+                    "context": null
+                }
+            ]
+        },
+        "mixed": {
+            "path": "$WORK/run.toml",
+            "result2target": true,
+            "cache2target": true,
+            "verb": "VERBOSE",
+            "targets": [
+                {
+                    "index": 1,
+                    "original": "$WORK/one.json",
+                    "relative_path": "one.json",
+                    "draft": null,
+                    "stage": "translate",
+                    "strict": true,
+                    "llm_config": "$WORK/profiles/base.toml",
+                    "glossary": null,
+                    "context": null
+                },
+                {
+                    "index": 2,
+                    "original": "$WORK/two.json",
+                    "relative_path": "two.json",
+                    "draft": null,
+                    "stage": "translate",
+                    "strict": false,
+                    "llm_config": "$WORK/profiles/alternate.toml",
+                    "glossary": "$WORK/terms/custom.json",
+                    "context": "$WORK/context/custom.toml"
+                },
+                {
+                    "index": 3,
+                    "original": "$WORK/three.json",
+                    "relative_path": "three.json",
+                    "draft": "$WORK/drafts/three.json",
+                    "stage": "verify",
+                    "strict": true,
+                    "llm_config": "$WORK/profiles/base.toml",
+                    "glossary": null,
+                    "context": null
+                }
+            ]
+        },
+        "target_strict": {
+            "path": "$WORK/run.toml",
+            "result2target": false,
+            "cache2target": false,
+            "verb": null,
+            "targets": [
+                {
+                    "index": 1,
+                    "original": "$WORK/one.json",
+                    "relative_path": "one.json",
+                    "draft": null,
+                    "stage": "all",
+                    "strict": true,
+                    "llm_config": "$APP/llm.toml",
+                    "glossary": null,
+                    "context": null
+                },
+                {
+                    "index": 2,
+                    "original": "$WORK/two.json",
+                    "relative_path": "two.json",
+                    "draft": null,
+                    "stage": "all",
+                    "strict": false,
+                    "llm_config": "$APP/llm.toml",
+                    "glossary": null,
+                    "context": null
+                }
+            ]
+        }
+    },
+    "invalid_configs": {
+        "unknown_key": "Invalid llm.toml:\n  - unknown key 'user' in [translation.prompts]",
+        "wrong_type": "Invalid conductor.toml:\n  - 'interval_sec' in [heartbeat]: expected integer, got bool True",
+        "negative_seconds": "heartbeat.interval_sec must be non-negative, got -1",
+        "invalid_sampling": "temp must be between 0.0 and 2.0, got 99.0",
+        "unknown_omission": "omit_parameters has unknown sampling names: model. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty",
+        "bad_regex": "Invalid [processing].mask_pattern: unterminated character set at position 1"
+    },
+    "invalid_manifests": {
+        "empty": "Target $WORK/run.toml is not a run manifest (non-empty [[targets]] required)",
+        "unknown_key": "Run manifest $WORK/run.toml is invalid:\n  unknown key 'future'",
+        "wrong_strict": "Run manifest $WORK/run.toml is invalid:\n  target 1: 'strict' must be a boolean",
+        "draft_and_stage": "Run manifest $WORK/run.toml is invalid:\n  target 1: draft implies verify; omit stage on this target",
+        "duplicate": "Run manifest $WORK/run.toml is invalid:\n  target 2: duplicate original of target 1\n  target 2: result path collides with target 1 (one.json)",
+        "escape": "Run manifest $WORK/run.toml is invalid:\n  target 1: outside the manifest directory $WORK"
+    },
+    "manifest_keys": {
+        "run": [
+            "cache2target",
+            "context",
+            "glossary",
+            "llm_config",
+            "result2target",
+            "stage",
+            "strict",
+            "targets",
+            "verb"
+        ],
+        "target": [
+            "context",
+            "draft",
+            "glossary",
+            "llm_config",
+            "original",
+            "stage",
+            "strict"
+        ]
+    },
+    "allowed_values": {
+        "VALID_API_TYPES": [
+            "openai",
+            "ollama"
+        ],
+        "VALID_MAX_TOKENS_PARAMS": [
+            "max_tokens",
+            "max_completion_tokens"
+        ],
+        "VALID_LOG_LEVELS": [
+            "DEBUG",
+            "VERBOSE",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL"
+        ],
+        "VALID_LATIN_POLICIES": [
+            "warn",
+            "reject"
+        ],
+        "VALID_ALLOWED_SCRIPTS": [
+            "latin",
+            "cyrillic",
+            "greek",
+            "arabic",
+            "hebrew",
+            "cjk",
+            "thai"
+        ],
+        "VALID_RUN_STAGES": [
+            "all",
+            "translate",
+            "verify"
+        ],
+        "SAMPLING_OMITTABLE_PARAMETERS": [
+            "temperature",
+            "top_p",
+            "num_predict",
+            "stop",
+            "top_k",
+            "repeat_penalty",
+            "num_ctx",
+            "frequency_penalty",
+            "presence_penalty"
+        ],
+        "MIN_TEMPERATURE": 0.0,
+        "MAX_TEMPERATURE": 2.0,
+        "MIN_TOP_P": 0.0,
+        "MAX_TOP_P": 1.0,
+        "MAX_OPENAI_STOP_SEQUENCES": 4
+    }
+}

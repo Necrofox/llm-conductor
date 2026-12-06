@@ -36,7 +36,6 @@ from llm_conductor.core.locking import FileLock
 from tests.support import read_heartbeat_text, write_configs
 from tests.system.harness import (
     SAMPLE,
-    STRICT_PROMPT,
     TRANSLATE_PROMPT,
     VERIFY_PROMPT,
     base_docs,
@@ -399,13 +398,10 @@ def test_verify_rejects_unusable_translated_result(
     assert model.requests == []
 
 
-@pytest.mark.parametrize("flag, prompt", [("--strict", STRICT_PROMPT), (None, TRANSLATE_PROMPT)])
-def test_translation_mode_selects_prompt(workspace, model, run_main, flag, prompt):
-    run_main(*[a for a in (*RUN, "--stage", "translate", flag) if a])
-
-    translation_calls = [p for p in model.model_calls if VERIFY_PROMPT not in p["messages"][-1]["content"]]
-    assert translation_calls
-    assert all(prompt in p["messages"][-1]["content"] for p in translation_calls)
+def test_translation_uses_the_single_profile_prompt(workspace, model, run_main):
+    assert run_main(*RUN, "--stage", "translate") == EXIT_SUCCESS
+    assert model.model_calls
+    assert all(TRANSLATE_PROMPT in body["messages"][-1]["content"] for body in model.model_calls)
 
 
 def test_stage_translate_reports_tokens(workspace, model, run_main, capsys):
@@ -1701,7 +1697,7 @@ def test_interruption_with_preview_exception_stops_heartbeat(workspace, model, r
 @pytest.mark.parametrize('omitted_stage', ['translation', 'verification'])
 def test_preflight_preserves_independent_omissions_for_the_same_endpoint(
         workspace, model, run_main, omitted_stage):
-    workspace.write_configs(**{f'{omitted_stage}__sampling__omit_parameters': ['num_predict']})
+    workspace.write_configs(**{f'{omitted_stage}__sampling__ollama__omit_parameters': ['num_predict']})
     assert run_main(*RUN) == EXIT_SUCCESS
     probes = [body for body in model.requests if body['messages'][-1]['content'] == 'test']
     assert len(probes) == 2

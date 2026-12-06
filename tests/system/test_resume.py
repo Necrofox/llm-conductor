@@ -221,7 +221,7 @@ def test_continue_fingerprint_mismatch_refuses_stale_index(workspace, model, run
     _reset_shutdown()
     # Prompt change → run_fingerprint mismatch.
     workspace.write_configs(
-        translation__prompts__style=TRANSLATE_PROMPT + " (revised)",
+        translation__prompts__user=TRANSLATE_PROMPT + " (revised)",
     )
 
     code = run_main(*TRANSLATE_NO_CACHE, "--continue")
@@ -345,7 +345,7 @@ def test_periodic_write_failure_preserves_accepted_answer(workspace, model, run_
 
 @pytest.mark.parametrize(('field', 'changed'), [
     ('translation__api__model', 'other-model'),
-    ('translation__sampling__style__temperature', 0.321),
+    ('translation__sampling__ollama__temperature', 0.321),
     ('processing__required_content_pattern', r'\p{L}{2}'),
     ('source', {'new': 'Changed input'}),
 ])

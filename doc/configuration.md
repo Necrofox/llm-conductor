@@ -108,7 +108,7 @@ flags to override model URL or name — use another `--llm-config`. Run flags
 that affect `conductor.toml` (`--verb`, `--no-cache`, `--cache2target`) apply
 via immutable `RunOverrides` on a copy of the loaded data.
 
-**Run manifest `.toml`:** job fields (`stage`, `strict`, `llm_config`,
+**Run manifest `.toml`:** job fields (`stage`, `llm_config`,
 `glossary`, `context`, `result2target`, `cache2target`) come only from the manifest;
 passed job CLI flags → exit 2. Session flags `--verb` / `--no-cache` /
 `--dry-run` / `--preview-prompts` / `--preview-path` / `--preview-limit` /
@@ -117,47 +117,59 @@ fields win over run-level defaults (`target ?? run ?? default`).
 Each entry's effective `llm_config` supplies its allowed writing systems for
 both translation and verification.
 
-## Sampling parameters
+## Stage profiles and sampling
 
-`[translation.sampling].omit_parameters` and
-`[verification.sampling].omit_parameters` are independent lists of logical
-sampling names. Allowed names: `temperature`, `top_p`, `num_predict`,
-`stop`, `top_k`, `repeat_penalty`, `num_ctx`, `frequency_penalty`,
-`presence_penalty`. An unknown name, including `model`, `keep_alive`, or
-`max_tokens_param`, fails `check` and load before any request.
+Translation and verification have the same layout: `[<stage>.api]`,
+`[<stage>.prompts]` with `system` and `user`, and independent
+`[<stage>.sampling.openai]` / `[<stage>.sampling.ollama]` tables.
+`api.type` selects one sampling table. A missing setting takes that table's
+schema default; values are never inherited from the other transport or stage.
+The profile has one translation behavior, with no style/strict selector.
+An OpenAI-compatible endpoint can be local or remote; its location does not
+select or change sampling.
 
-A listed name is range-checked with the rest of the profile, then left out
-of the preview, the HTTP body, and the cache identity. The configured value
-stays in the file. `num_predict` also drops the OpenAI reply-length field
-(`max_tokens` or `max_completion_tokens`). An empty list, and a profile
-that does not have the key, retains the transport's normal parameter selection.
+Both stages default to temperature `0.1`, reply limit `1024`, and `stop=[]`.
+Ollama additionally sends `top_p=0.9`, `top_k=40`, `repeat_penalty=1.05` and
+`num_ctx=4096`. OpenAI defaults omit `top_p`, `frequency_penalty` and
+`presence_penalty`; Ollama defaults omit the latter two penalties.
+Every existing logical sampling control remains available in both tables.
+The stored defaults of excluded controls remain editable: `top_p=0.9`,
+`top_k=40`, `repeat_penalty=1.05`, `num_ctx=4096`, and frequency/presence
+penalties `0.0`. OpenAI always filters Ollama-only fields before serialization.
 
-OpenAI cache identity uses the actual sent sampling fields: switching
-`max_tokens_param` misses the cache when the reply limit is sent; editing
-`top_k`, `repeat_penalty`, or `num_ctx` does not. When `num_predict` is
-omitted, changing the selector or its stored limit also keeps the cache hit.
-Older OpenAI entries are rebuilt on demand because their logical-field
-identity did not distinguish reply-limit field names. Ollama cache keys
-remain compatible; no global cache version bump or manual cleanup is needed.
-
-The preflight availability probe respects the same stage's exclusions:
-omitting `num_predict` also removes the probe's reply-length field. Stages
-with different effective probe settings are checked independently, even
-when they use the same endpoint and model.
-
-An endpoint that accepts `temperature` and rejects `top_p` needs no
-adapter:
+Each table's `omit_parameters` accepts `temperature`, `top_p`, `num_predict`,
+`stop`, `top_k`, `repeat_penalty`, `num_ctx`, `frequency_penalty`, and
+`presence_penalty`. Listed values remain type/range checked but are absent
+from the HTTP payload, prompt preview and effective sampling identity.
+An empty list enables the transport's normal selection. Unknown names fail
+configuration loading. This is a per-table choice, not a removal of a parameter.
 
 ```toml
-[translation.sampling]
-omit_parameters = ["top_p"]
+[translation.sampling.openai]
+temperature = 0.1
+num_predict = 1024
+omit_parameters = ["top_p", "frequency_penalty", "presence_penalty"]
+
+[translation.sampling.ollama]
+temperature = 0.1
+num_predict = 1024
+top_p = 0.9
+top_k = 40
+repeat_penalty = 1.05
+num_ctx = 4096
+omit_parameters = ["frequency_penalty", "presence_penalty"]
 ```
 
-`temperature` in `[translation.sampling.strict]` or
-`[translation.sampling.style]` is still sent. Verification uses its own
-list under `[verification.sampling]` and does not inherit the translation
-list. One info line per stage names each omitted parameter and the value
-that will not be sent.
+The logical reply-limit name is `num_predict` for both tables. OpenAI sends
+it as `max_tokens` or `max_completion_tokens`, selected by
+`[<stage>.api].max_tokens_param`. Ollama sends it in `options.num_predict`.
+OpenAI drops `top_k`, `repeat_penalty` and `num_ctx`; editing these stored
+values does not change its request identity. Changing the inactive table
+also leaves request identity unchanged. Actual transmitted values decide hits.
+
+The preflight probe respects exclusions from the active table of each selected
+stage. Different effective probe settings are checked independently, even
+when endpoint and model are equal.
 
 ## Resume
 
@@ -264,3 +276,34 @@ speaker hints instead; role labels are authored text, not inferred semantics.
 The final context texts affect cache/dedup identity; exact map paths do not.
 A resource path joins that identity only when `{RESOURCE_KEY}` substitutes it
 into the user prompt.
+
+## Upgrading from 1.1.4
+
+This format change is the target contract for the coordinated 1.1.5 upgrade.
+Configuration/manifest migration and accepted progress/cache migration must ship
+before releasing this format. This change alone does not provide the `migrate`
+command. Do not manually clear caches or replace accepted progress to upgrade.
+`init` creates missing current templates; it does not convert existing files.
+
+The explicit migrator must preserve each legacy branch as a separate profile:
+`translation.prompts.style` or `.strict` becomes `translation.prompts.user`;
+`verification.prompts.edit` becomes `verification.prompts.user`. Combine the
+old branch sampling with its shared values into both transport tables, resolving
+missing settings against released 1.1.4 defaults. Preserve old `stop` and
+`omit_parameters`, including an absent old exclusion list resolving to `[]`.
+Never apply the new-init sampling, language markers or empty writing-system
+example to migrated profiles. Resolve manifest `strict` per target (including
+explicit `false`) before removing the field and rewriting `llm_config`.
+
+Request-key version 6 removes mode from leaf and file identities for both
+stages. Compatible state requires explicit mapping using full old and new
+request contexts, with collision/conflict checks; equal input strings or short
+fingerprints do not prove compatibility. SQLite remains authoritative and old
+copies must be retained for recovery. No automatic old-key fallback is provided.
+
+Review-package version 2 uses the new identities. Old packages are not migrated:
+import pending edits with the old release before upgrading, or re-export and
+transfer edits afterward. Accepted corrections must be carried by state migration;
+old last-import undo is reset with a warning and a recoverable original snapshot.
+Pending cache cleanup obligations must not be discarded with undo history.
+See [release coordination](https://github.com/Necrofox/llm-conductor/issues/41).

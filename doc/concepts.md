@@ -12,7 +12,7 @@ quality is entirely a function of the model and the prompts in your profile.
 ## Two stages
 
 1. **Translation** — each string leaf is sent to the translation endpoint
-   (`strict` or `style` mode).
+   using the one user prompt of the selected profile.
 2. **Verification** — the translated leaf is proofread by a (possibly
    different) endpoint. Stages can run together (`run`) or separately
    (`--stage translate` / `--stage verify`).
@@ -33,7 +33,7 @@ cache key (see [pipeline.md](pipeline.md)).
 
 The engine does **not** know a source or target language. There is no
 `target_lang` (or similar) in the schema. Name the languages in the system
-and mode prompts inside `llm.toml`. Changing the pair means editing the
+and user prompts inside `llm.toml`. Changing the pair means editing the
 profile or passing another `--llm-config`.
 
 Linguistic hints derived from key names describe grammatical properties

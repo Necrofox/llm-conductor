@@ -77,6 +77,8 @@ def test_init_creates_a_missing_context_file_only(tmp_path):
 
 def test_check_rejects_an_unknown_context_key(tmp_path):
     _run(tmp_path, "init")
+    profile = tmp_path / "llm.toml"
+    profile.write_text(profile.read_text(encoding="utf-8").replace("<SOURCE_LANGUAGE>", "English").replace("<TARGET_LANGUAGE>", "Russian"), encoding="utf-8")
     catalog = tmp_path / "context.toml"
     catalog.write_text(catalog.read_text(encoding="utf-8") + "\nnope = true\n", encoding="utf-8")
 
@@ -87,14 +89,17 @@ def test_check_rejects_an_unknown_context_key(tmp_path):
     assert "Traceback" not in result.stderr
 
 
-def test_check_accepts_fresh_templates(tmp_path):
+def test_check_accepts_configured_templates(tmp_path):
     _run(tmp_path, "init")
+    profile = tmp_path / "llm.toml"
+    profile.write_text(profile.read_text(encoding="utf-8").replace("<SOURCE_LANGUAGE>", "English").replace("<TARGET_LANGUAGE>", "Russian"), encoding="utf-8")
 
     result = _run(tmp_path, "check")
 
     assert result.returncode == 0, result.stderr
     assert "OK:" in result.stdout
     assert "SQLite" in result.stdout
+    assert "--strict" not in _run(tmp_path, "run", "--help").stdout
 
 
 def test_check_reports_a_misspelled_key(tmp_path):
@@ -138,7 +143,7 @@ def test_help_lists_subcommands_and_run_flags(tmp_path):
     assert top.returncode == run.returncode == 0
     for command in ("run", "init", "check", "export", "import"):
         assert command in top.stdout
-    for flag in ("--target", "--stage", "--strict", "--no-cache", "--dry-run", "--preview-prompts",
+    for flag in ("--target", "--stage", "--no-cache", "--dry-run", "--preview-prompts",
                  "--preview-path", "--preview-limit", "--preview-output",
                  "--llm-config", "--context", "--glossary", "--verb", "--result2target",
                  "--cache2target"):
@@ -172,6 +177,8 @@ def test_version_flag_prints_package_version(tmp_path):
 def test_target_locked_by_another_process_exits_with_the_locked_code(tmp_path):
     """The lock is held by the pytest process; the run is a separate process."""
     _run(tmp_path, "init")
+    profile = tmp_path / "llm.toml"
+    profile.write_text(profile.read_text(encoding="utf-8").replace("<SOURCE_LANGUAGE>", "English").replace("<TARGET_LANGUAGE>", "Russian"), encoding="utf-8")
     target = tmp_path / "strings.json"
     target.write_text('{"a": "Hello"}', encoding="utf-8")
 

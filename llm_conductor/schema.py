@@ -47,36 +47,31 @@ from llm_conductor.constants import (
     DEFAULT_MAX_FAILURE_RATIO,
     DEFAULT_MAX_RECURSION_DEPTH,
     DEFAULT_MAX_TOKENS_PARAM,
+    DEFAULT_OLLAMA_OMIT_PARAMETERS,
+    DEFAULT_OPENAI_OMIT_PARAMETERS,
     DEFAULT_PREFLIGHT_CHECK_AVAILABILITY,
     DEFAULT_PREFLIGHT_TIMEOUT,
     DEFAULT_PROFILE_DESCRIPTION,
     DEFAULT_PROFILE_NAME,
     DEFAULT_REQUIRED_CONTENT_PATTERN,
     DEFAULT_RESUME_SAVE_INTERVAL,
+    DEFAULT_SAMPLING_FREQUENCY_PENALTY,
+    DEFAULT_SAMPLING_NUM_CTX,
+    DEFAULT_SAMPLING_NUM_PREDICT,
+    DEFAULT_SAMPLING_PRESENCE_PENALTY,
+    DEFAULT_SAMPLING_REPEAT_PENALTY,
+    DEFAULT_SAMPLING_TEMPERATURE,
+    DEFAULT_SAMPLING_TOP_K,
+    DEFAULT_SAMPLING_TOP_P,
     DEFAULT_STOP_SEQUENCES,
     DEFAULT_TRANSLATION_API_TIMEOUT,
     DEFAULT_TRANSLATION_API_TYPE,
     DEFAULT_TRANSLATION_API_URL,
-    DEFAULT_TRANSLATION_FREQUENCY_PENALTY,
     DEFAULT_TRANSLATION_MAX_RETRIES,
     DEFAULT_TRANSLATION_MODEL,
-    DEFAULT_TRANSLATION_PRESENCE_PENALTY,
     DEFAULT_TRANSLATION_RETRY_BACKOFF_FACTOR,
-    DEFAULT_TRANSLATION_STRICT_NUM_CTX,
-    DEFAULT_TRANSLATION_STRICT_NUM_PREDICT,
-    DEFAULT_TRANSLATION_STRICT_PROMPT,
-    DEFAULT_TRANSLATION_STRICT_REPEAT_PENALTY,
-    DEFAULT_TRANSLATION_STRICT_TEMPERATURE,
-    DEFAULT_TRANSLATION_STRICT_TOP_K,
-    DEFAULT_TRANSLATION_STRICT_TOP_P,
-    DEFAULT_TRANSLATION_STYLE_NUM_CTX,
-    DEFAULT_TRANSLATION_STYLE_NUM_PREDICT,
-    DEFAULT_TRANSLATION_STYLE_PROMPT,
-    DEFAULT_TRANSLATION_STYLE_REPEAT_PENALTY,
-    DEFAULT_TRANSLATION_STYLE_TEMPERATURE,
-    DEFAULT_TRANSLATION_STYLE_TOP_K,
-    DEFAULT_TRANSLATION_STYLE_TOP_P,
     DEFAULT_TRANSLATION_SYSTEM_PROMPT,
+    DEFAULT_TRANSLATION_USER_PROMPT,
     DEFAULT_VALIDATION_ALLOWED_SCRIPTS,
     DEFAULT_VALIDATION_ENABLED,
     DEFAULT_VALIDATION_LATIN_POLICY,
@@ -86,20 +81,11 @@ from llm_conductor.constants import (
     DEFAULT_VERIFICATION_API_TIMEOUT,
     DEFAULT_VERIFICATION_API_TYPE,
     DEFAULT_VERIFICATION_API_URL,
-    DEFAULT_VERIFICATION_EDIT_PROMPT,
-    DEFAULT_VERIFICATION_FREQUENCY_PENALTY,
     DEFAULT_VERIFICATION_MAX_RETRIES,
     DEFAULT_VERIFICATION_MODEL,
-    DEFAULT_VERIFICATION_NUM_CTX,
-    DEFAULT_VERIFICATION_NUM_PREDICT,
-    DEFAULT_VERIFICATION_PRESENCE_PENALTY,
-    DEFAULT_VERIFICATION_REPEAT_PENALTY,
     DEFAULT_VERIFICATION_RETRY_BACKOFF_FACTOR,
     DEFAULT_VERIFICATION_SYSTEM_PROMPT,
-    DEFAULT_VERIFICATION_TEMPERATURE,
-    DEFAULT_VERIFICATION_TOP_K,
-    DEFAULT_VERIFICATION_TOP_P,
-    EXAMPLE_EN_RU_ALLOWED_SCRIPTS,
+    DEFAULT_VERIFICATION_USER_PROMPT,
     LLM_CONFIG_FILENAME,
     MAX_OPENAI_STOP_SEQUENCES,
     MAX_TEMPERATURE,
@@ -205,7 +191,7 @@ class Section:
     A TOML table with its settings.
 
     Attributes:
-        path: Table path, e.g. ("translation", "sampling", "strict").
+        path: Table path, e.g. ("translation", "sampling", "ollama").
         description: One line rendered above the table header.
         settings: Keys of the table, in template order.
     """
@@ -568,9 +554,9 @@ def _api_section(stage: str, url: str, api_type: str, model: str, timeout: int,
     ))
 
 
-def _mode_sampling_settings(temperature: float, top_p: float, top_k: int, repeat_penalty: float,
+def _sampling_settings(temperature: float, top_p: float, top_k: int, repeat_penalty: float,
                             num_predict: int, num_ctx: int) -> Tuple[Setting, ...]:
-    """Sampling keys that each translation mode and the verification stage set independently."""
+    """Sampling values shared structurally by both transports and stages."""
     return (
         Setting("temperature", ValueKind.FLOAT, temperature,
                 f"Randomness, {MIN_TEMPERATURE}..{MAX_TEMPERATURE}."),
@@ -586,7 +572,7 @@ def _mode_sampling_settings(temperature: float, top_p: float, top_k: int, repeat
 
 
 def _shared_sampling_settings(frequency_penalty: float, presence_penalty: float) -> Tuple[Setting, ...]:
-    """Sampling keys shared by both translation modes; verification sets them in its own table."""
+    """Optional sampling controls available independently to each stage and transport."""
     return (
         Setting("frequency_penalty", ValueKind.FLOAT, frequency_penalty,
                 "Penalty by token frequency (OpenAI-compatible only)."),
@@ -600,6 +586,30 @@ def _shared_sampling_settings(frequency_penalty: float, presence_penalty: float)
                 "Allowed: " + ", ".join(SAMPLING_OMITTABLE_PARAMETERS) + ". "
                 "Empty keeps normal transport selection; an omission wins over the value and the default."),
     )
+
+
+def _stage_sections(stage: str, system: str, user: str) -> Tuple[Section, ...]:
+    """Build identical prompt and transport-sampling layouts for each stage."""
+    sampling = (
+        _sampling_settings(DEFAULT_SAMPLING_TEMPERATURE, DEFAULT_SAMPLING_TOP_P,
+                                DEFAULT_SAMPLING_TOP_K, DEFAULT_SAMPLING_REPEAT_PENALTY,
+                                DEFAULT_SAMPLING_NUM_PREDICT, DEFAULT_SAMPLING_NUM_CTX)
+        + _shared_sampling_settings(DEFAULT_SAMPLING_FREQUENCY_PENALTY, DEFAULT_SAMPLING_PRESENCE_PENALTY)
+    )
+    tables = []
+    for transport, omitted in (("openai", DEFAULT_OPENAI_OMIT_PARAMETERS), ("ollama", DEFAULT_OLLAMA_OMIT_PARAMETERS)):
+        settings = tuple(
+            Setting(item.key, item.kind, omitted, item.description) if item.key == "omit_parameters" else item
+            for item in sampling
+        )
+        tables.append(Section((stage, "sampling", transport),
+                              f"Sampling selected only when [{stage}.api].type = '{transport}'.", settings))
+    return (Section((stage, "prompts"), "Configure both language markers before use; leaf text follows user directly.", (
+        Setting("system", ValueKind.STRING, system, "System instructions of this stage.", multiline=True),
+        Setting("user", ValueKind.STRING, user,
+                "User prompt with {LINGUISTIC_CONTEXT}/{GLOSSARY}; verification also uses {ORIGINAL_TEXT}. "
+                "End with a label and newline.", multiline=True),
+    )), *tables)
 
 
 LLM_SCHEMA = FileSchema(
@@ -626,46 +636,11 @@ LLM_SCHEMA = FileSchema(
         _api_section("translation", DEFAULT_TRANSLATION_API_URL, DEFAULT_TRANSLATION_API_TYPE,
                      DEFAULT_TRANSLATION_MODEL, DEFAULT_TRANSLATION_API_TIMEOUT,
                      DEFAULT_TRANSLATION_MAX_RETRIES, DEFAULT_TRANSLATION_RETRY_BACKOFF_FACTOR),
-        Section(("translation", "prompts"),
-                "Prompts. The leaf text is appended right after the user prompt, so end it with a label "
-                "and a newline.", (
-                    Setting("system", ValueKind.STRING, DEFAULT_TRANSLATION_SYSTEM_PROMPT,
-                            "System prompt of both translation modes.", multiline=True),
-                    Setting("strict", ValueKind.STRING, DEFAULT_TRANSLATION_STRICT_PROMPT,
-                            "User prompt of --strict; {LINGUISTIC_CONTEXT} and {GLOSSARY} mark where "
-                            "hints and glossary go.", multiline=True),
-                    Setting("style", ValueKind.STRING, DEFAULT_TRANSLATION_STYLE_PROMPT,
-                            "User prompt of the default (style) mode.", multiline=True),
-                )),
-        Section(("translation", "sampling"), "Sampling shared by both translation modes.",
-                _shared_sampling_settings(DEFAULT_TRANSLATION_FREQUENCY_PENALTY,
-                                          DEFAULT_TRANSLATION_PRESENCE_PENALTY)),
-        Section(("translation", "sampling", "strict"), "Sampling of --strict (precise UI text).",
-                _mode_sampling_settings(DEFAULT_TRANSLATION_STRICT_TEMPERATURE, DEFAULT_TRANSLATION_STRICT_TOP_P,
-                                        DEFAULT_TRANSLATION_STRICT_TOP_K, DEFAULT_TRANSLATION_STRICT_REPEAT_PENALTY,
-                                        DEFAULT_TRANSLATION_STRICT_NUM_PREDICT, DEFAULT_TRANSLATION_STRICT_NUM_CTX)),
-        Section(("translation", "sampling", "style"), "Sampling of the style mode (dialogue, narrative).",
-                _mode_sampling_settings(DEFAULT_TRANSLATION_STYLE_TEMPERATURE, DEFAULT_TRANSLATION_STYLE_TOP_P,
-                                        DEFAULT_TRANSLATION_STYLE_TOP_K, DEFAULT_TRANSLATION_STYLE_REPEAT_PENALTY,
-                                        DEFAULT_TRANSLATION_STYLE_NUM_PREDICT, DEFAULT_TRANSLATION_STYLE_NUM_CTX)),
+        *_stage_sections("translation", DEFAULT_TRANSLATION_SYSTEM_PROMPT, DEFAULT_TRANSLATION_USER_PROMPT),
         _api_section("verification", DEFAULT_VERIFICATION_API_URL, DEFAULT_VERIFICATION_API_TYPE,
                      DEFAULT_VERIFICATION_MODEL, DEFAULT_VERIFICATION_API_TIMEOUT,
                      DEFAULT_VERIFICATION_MAX_RETRIES, DEFAULT_VERIFICATION_RETRY_BACKOFF_FACTOR),
-        Section(("verification", "prompts"),
-                "Prompts of the proofreading stage.", (
-                    Setting("system", ValueKind.STRING, DEFAULT_VERIFICATION_SYSTEM_PROMPT,
-                            "System prompt of the verification stage.", multiline=True),
-                    Setting("edit", ValueKind.STRING, DEFAULT_VERIFICATION_EDIT_PROMPT,
-                            "User prompt; {LINGUISTIC_CONTEXT} and {GLOSSARY} as in the translation prompts, "
-                            "plus {ORIGINAL_TEXT} for the masked English source (alignment reference only).",
-                            multiline=True),
-                )),
-        Section(("verification", "sampling"), "Sampling of the verification stage (a single mode).",
-                _mode_sampling_settings(DEFAULT_VERIFICATION_TEMPERATURE, DEFAULT_VERIFICATION_TOP_P,
-                                        DEFAULT_VERIFICATION_TOP_K, DEFAULT_VERIFICATION_REPEAT_PENALTY,
-                                        DEFAULT_VERIFICATION_NUM_PREDICT, DEFAULT_VERIFICATION_NUM_CTX)
-                + _shared_sampling_settings(DEFAULT_VERIFICATION_FREQUENCY_PENALTY,
-                                            DEFAULT_VERIFICATION_PRESENCE_PENALTY)),
+        *_stage_sections("verification", DEFAULT_VERIFICATION_SYSTEM_PROMPT, DEFAULT_VERIFICATION_USER_PROMPT),
         # Language-dependent half of reply validation: travels with --llm-config.
         # Thresholds/policy (enabled, length, latin_text_policy) stay in conductor.toml.
         Section(("validation",),
@@ -676,9 +651,7 @@ LLM_SCHEMA = FileSchema(
                         "Writing systems always allowed in model replies (besides characters "
                         "already in the source or glossary). Empty = none. Known names: "
                         + ", ".join(VALID_ALLOWED_SCRIPTS)
-                        + ". Absent key resolves empty; the EN→RU example profile sets "
-                        "[\"cyrillic\"].",
-                        template_default=EXAMPLE_EN_RU_ALLOWED_SCRIPTS,
+                        + ". Configure this for the target language; init and absent keys resolve empty.",
                     ),
                 )),
     ),

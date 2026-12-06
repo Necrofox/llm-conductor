@@ -2,7 +2,7 @@
 """
 Unit tests of the configuration layer without files: the schema
 (llm_conductor/schema.py), ConfigData.from_toml / validate, APIConfig,
-TranslationConfig, RuntimeConfigFactory, the DI factories of Config,
+SamplingConfig, RuntimeConfigFactory, the DI factories of Config,
 ConfigLocations, RunOverrides and the log file name.
 
 Loading from disk and the 'init' templates are tested in the integration tier.
@@ -21,7 +21,7 @@ from llm_conductor.config import (
     ConfigLogger,
     RunOverrides,
     RuntimeConfigFactory,
-    TranslationConfig,
+    SamplingConfig,
 )
 from llm_conductor.constants import (
     CONFIG_PATH_ENV_VAR,
@@ -30,21 +30,26 @@ from llm_conductor.constants import (
     DEFAULT_LOG_LEVEL,
     DEFAULT_TRANSLATION_API_TIMEOUT,
     DEFAULT_TRANSLATION_API_TYPE,
-    DEFAULT_TRANSLATION_STRICT_TOP_P,
-    DEFAULT_TRANSLATION_STYLE_TOP_P,
     DEFAULT_VERIFICATION_API_TIMEOUT,
+    LLM_CONFIG_FILENAME,
     MAX_OPENAI_STOP_SEQUENCES,
-    MODE_STRICT,
-    MODE_STYLE,
     TRACE_LOG_FILE_PREFIX,
 )
 from llm_conductor.exceptions import ConfigValidationError
-from llm_conductor.schema import CONDUCTOR_SCHEMA, LLM_SCHEMA
+from llm_conductor.schema import (
+    CONDUCTOR_SCHEMA,
+    LLM_SCHEMA,
+    FileSchema,
+    Section,
+    Setting,
+    ValueKind,
+)
 from tests.support import RecordingLogger, split_overrides
 
 
 def _data(environ=None, **overrides) -> ConfigData:
     """ConfigData from empty documents plus double-underscore overrides."""
+    overrides = {"translation__prompts__system": "", "verification__prompts__system": "", **overrides}
     llm, conductor = split_overrides(**overrides)
     return ConfigData.from_toml(llm, conductor, environ=environ if environ is not None else {})
 
@@ -52,6 +57,17 @@ def _data(environ=None, **overrides) -> ConfigData:
 # ============================================================================
 # Schema - strict validation
 # ============================================================================
+
+def test_file_schema_uses_declared_fields_even_when_named_llm_toml():
+    schema = FileSchema(LLM_CONFIG_FILENAME, '', sections=(
+        Section(('translation', 'prompts'), '', (Setting('strict', ValueKind.STRING, '', ''),)),
+        Section(('translation', 'sampling'), '', (Setting('temperature', ValueKind.FLOAT, 0.1, ''),)),
+    ))
+    resolved = schema.resolve({'translation': {'prompts': {'strict': 'custom'}, 'sampling': {'temperature': 0.4}}})
+
+    assert dict(resolved['translation.prompts']) == {'strict': 'custom'}
+    assert dict(resolved['translation.sampling']) == {'temperature': 0.4}
+
 
 def test_empty_documents_fall_back_to_defaults_and_validate():
     """Absent keys take DEFAULT_* values (checklist §11: an older file still loads)."""
@@ -74,7 +90,7 @@ def test_default_translation_endpoint_matches_default_api_type():
 
 
 @pytest.mark.parametrize("llm_doc, fragment", [
-    ({"translation": {"sampling": {"strict": {"tempreature": 0.1}}}}, "did you mean 'temperature'"),
+    ({'translation': {'sampling': {'openai': {'tempreature': 0.1}, 'ollama': {'tempreature': 0.1}}}}, "did you mean 'temperature'"),
     ({"translaton": {}}, "did you mean 'translation'"),
     ({"translation": {"api": {"zzz": 1}}}, "unknown key 'zzz' in [translation.api]"),
     ({"translation": {"api": "x"}}, "must be a table"),
@@ -130,16 +146,15 @@ def test_from_toml_lowercases_api_type_and_uppercases_log_level():
     assert data.log_level == "DEBUG"
 
 
-def test_strict_and_style_sampling_are_independent():
-    """Each translation mode has its own top_p/top_k/repeat_penalty; stop is shared."""
-    data = _data(translation__sampling__strict__temperature=0.1,
-                 translation__sampling__style__temperature=0.9,
-                 translation__sampling__stop=["<|im_end|>"])
+def test_transport_sampling_is_independent():
+    data = _data(translation__sampling__openai__temperature=0.1,
+                 translation__sampling__ollama__temperature=0.9,
+                 translation__sampling__openai__stop=["cloud"])
+    assert (data.translation.openai.temp, data.translation.ollama.temp) == (0.1, 0.9)
+    assert data.translation.openai.stop == ("cloud",)
+    assert data.translation.ollama.stop == ()
 
-    assert (data.translation_strict.temp, data.translation_style.temp) == (0.1, 0.9)
-    assert (data.translation_strict.top_p, data.translation_style.top_p) == (
-        DEFAULT_TRANSLATION_STRICT_TOP_P, DEFAULT_TRANSLATION_STYLE_TOP_P)
-    assert data.translation_strict.stop == data.translation_style.stop == ("<|im_end|>",)
+
 
 
 @pytest.mark.parametrize("level, debug", [("DEBUG", True), ("VERBOSE", True), ("INFO", False)])
@@ -243,7 +258,7 @@ def test_key_env_has_priority_over_literal_key(environ, expected):
 
 
 # ============================================================================
-# TranslationConfig
+# SamplingConfig
 # ============================================================================
 
 @pytest.mark.parametrize("overrides, message", [
@@ -254,32 +269,32 @@ def test_key_env_has_priority_over_literal_key(environ, expected):
     ({"num_ctx": 0}, "num_ctx"),
 ])
 def test_translation_config_validate_rejects(overrides, message):
-    params = {"prompt": "p", "temp": 0.3, "num_predict": 100, "num_ctx": 2048, "top_p": 0.9,
+    params = {"temp": 0.3, "num_predict": 100, "num_ctx": 2048, "top_p": 0.9,
               "top_k": 40, "repeat_penalty": 1.1, "frequency_penalty": 0.0, "presence_penalty": 0.0}
     params.update(overrides)
 
     with pytest.raises(ConfigValidationError, match=message):
-        TranslationConfig(**params).validate()
+        SamplingConfig(**params).validate()
 
 
 def test_unknown_omit_parameters_are_rejected_before_any_request():
     with pytest.raises(ConfigValidationError, match="omit_parameters"):
-        _data(translation__sampling__omit_parameters=["keep_alive", "model"])
+        _data(translation__sampling__ollama__omit_parameters=["keep_alive", "model"])
 
 
 def test_omitted_parameter_is_still_range_checked():
     with pytest.raises(ConfigValidationError, match="temp"):
         _data(
-            translation__sampling__style__temperature=2.5,
-            translation__sampling__omit_parameters=["temperature"],
+            translation__sampling__ollama__temperature=2.5,
+            translation__sampling__ollama__omit_parameters=["temperature"],
         )
 
 
 def test_verification_omit_list_is_independent_of_translation():
-    data = _data(verification__sampling__omit_parameters=["top_p"])
+    data = _data(verification__sampling__ollama__omit_parameters=["top_p"])
 
-    assert data.verification.omit_parameters == ("top_p",)
-    assert data.translation_style.omit_parameters == ()
+    assert data.verification.ollama.omit_parameters == ("top_p",)
+    assert data.translation.ollama.omit_parameters == ("frequency_penalty", "presence_penalty")
 
 
 # ============================================================================
@@ -298,12 +313,11 @@ _RUNTIME_KEYS = {
 def factory():
     return RuntimeConfigFactory(_data(
         translation__api__model="trans-model",
-        translation__prompts__strict="STRICT",
-        translation__prompts__style="STYLE",
-        translation__sampling__strict__temperature=0.1,
-        translation__sampling__style__temperature=0.9,
+        translation__prompts__user="TRANSLATE",
+        translation__sampling__openai__temperature=0.1,
+        translation__sampling__ollama__temperature=0.9,
         verification__api__model="verify-model",
-        verification__prompts__edit="VERIFY",
+        verification__prompts__user="VERIFY",
         verification__api__url="http://verify/api/chat",
         validation__allowed_scripts=["cjk"],
         processing__required_content_pattern='',
@@ -313,8 +327,8 @@ def factory():
 
 def test_runtime_config_contains_full_stage_contract(factory):
     for runtime in (
-        factory.get_translation_config_for_mode(MODE_STRICT),
-        factory.get_verification_config(),
+        factory.get_stage_config("translation"),
+        factory.get_stage_config("verification"),
     ):
         assert set(runtime) == _RUNTIME_KEYS
         assert runtime['allowed_scripts'] == ("cjk",)
@@ -322,25 +336,23 @@ def test_runtime_config_contains_full_stage_contract(factory):
         assert runtime['processing'].identity == ('', '')
 
 
-@pytest.mark.parametrize("mode, prompt, temp", [
-    (MODE_STRICT, "STRICT", 0.1),
-    (MODE_STYLE, "STYLE", 0.9),
-])
-def test_translation_runtime_config_picks_mode(factory, mode, prompt, temp):
-    runtime = factory.get_translation_config_for_mode(mode)
-
-    assert (runtime['prompt'], runtime['temp'], runtime['model']) == (prompt, temp, "trans-model")
+def test_runtime_factory_uses_only_selected_transport(factory):
+    runtime = factory.get_stage_config("translation")
+    assert (runtime['prompt'], runtime['temp'], runtime['model']) == ("TRANSLATE", 0.9, "trans-model")
+    assert "mode" not in runtime
 
 
-@pytest.mark.characterization(reason="an unknown mode silently means style, without an error or a warning")
-def test_unknown_mode_silently_falls_back_to_style(factory):
-    runtime = factory.get_translation_config_for_mode("unknown-mode")
 
-    assert runtime['prompt'] == "STYLE"
+
+def test_unknown_operation_is_rejected(factory):
+    with pytest.raises(ConfigValidationError, match="Unknown pipeline operation"):
+        factory.get_stage_config("unknown")
+
+
 
 
 def test_verification_runtime_config_uses_verification_endpoint(factory):
-    runtime = factory.get_verification_config()
+    runtime = factory.get_stage_config("verification")
 
     assert (runtime['prompt'], runtime['model'], runtime['api_url']) == (
         "VERIFY", "verify-model", "http://verify/api/chat")
@@ -348,54 +360,52 @@ def test_verification_runtime_config_uses_verification_endpoint(factory):
 
 def test_runtime_config_default_keep_alive_is_empty(factory):
     """Empty keep_alive means Ollama's server default; the field is omitted later."""
-    assert factory.get_translation_config_for_mode(MODE_STRICT)['keep_alive'] == ''
-    assert factory.get_verification_config()['keep_alive'] == ''
+    assert factory.get_stage_config("translation")['keep_alive'] == ''
+    assert factory.get_stage_config("verification")['keep_alive'] == ''
 
 
 def test_runtime_config_passes_keep_alive_from_api_section():
     factory = RuntimeConfigFactory(_data(
         translation__api__model="trans-model",
         translation__api__keep_alive="5m",
-        translation__prompts__strict="STRICT",
-        translation__prompts__style="STYLE",
+        translation__prompts__user="TRANSLATE",
         verification__api__model="verify-model",
         verification__api__keep_alive="0",
-        verification__prompts__edit="VERIFY",
+        verification__prompts__user="VERIFY",
     ))
 
-    assert factory.get_translation_config_for_mode(MODE_STRICT)['keep_alive'] == "5m"
-    assert factory.get_verification_config()['keep_alive'] == "0"
+    assert factory.get_stage_config("translation")['keep_alive'] == "5m"
+    assert factory.get_stage_config("verification")['keep_alive'] == "0"
 
 
 def test_runtime_config_default_max_tokens_param_is_max_tokens(factory):
-    assert factory.get_translation_config_for_mode(MODE_STRICT)['max_tokens_param'] == 'max_tokens'
-    assert factory.get_verification_config()['max_tokens_param'] == 'max_tokens'
+    assert factory.get_stage_config("translation")['max_tokens_param'] == 'max_tokens'
+    assert factory.get_stage_config("verification")['max_tokens_param'] == 'max_tokens'
 
 
 def test_runtime_config_passes_max_tokens_param_from_api_section():
     factory = RuntimeConfigFactory(_data(
         translation__api__model="trans-model",
         translation__api__max_tokens_param="max_completion_tokens",
-        translation__prompts__strict="STRICT",
-        translation__prompts__style="STYLE",
+        translation__prompts__user="TRANSLATE",
         verification__api__model="verify-model",
         verification__api__max_tokens_param="max_tokens",
-        verification__prompts__edit="VERIFY",
+        verification__prompts__user="VERIFY",
     ))
 
-    assert (factory.get_translation_config_for_mode(MODE_STRICT)['max_tokens_param']
+    assert (factory.get_stage_config("translation")['max_tokens_param']
             == "max_completion_tokens")
-    assert factory.get_verification_config()['max_tokens_param'] == "max_tokens"
+    assert factory.get_stage_config("verification")['max_tokens_param'] == "max_tokens"
 
 
 def test_runtime_config_is_a_fresh_copy_each_time(factory):
-    """Callers add 'mode' and may touch 'stop' - the shared configuration must not change."""
-    first = factory.get_verification_config()
+    """Callers may extend dictionaries and mutate 'stop' - the shared configuration must not change."""
+    first = factory.get_stage_config("verification")
     first['stop'].append("mutated")
-    first['mode'] = "x"
+    first['custom'] = "x"
 
-    second = factory.get_verification_config()
-    assert "mutated" not in second['stop'] and 'mode' not in second
+    second = factory.get_stage_config("verification")
+    assert "mutated" not in second['stop'] and 'custom' not in second
 
 
 # ============================================================================
@@ -457,18 +467,21 @@ def test_openai_limit_is_four_stop_sequences():
     assert MAX_OPENAI_STOP_SEQUENCES == 4
 
 
-@pytest.mark.parametrize("key", ["translation__sampling__stop", "verification__sampling__stop"])
+@pytest.mark.parametrize("key", ["translation__sampling__openai__stop", "verification__sampling__openai__stop"])
 def test_openai_rejects_more_stop_sequences_than_the_provider_allows(key):
     with pytest.raises(ConfigValidationError, match="stop"):
         _for("openai", **{key: _FIVE_STOPS})
 
 
-def test_openai_accepts_exactly_the_maximum_number_of_stop_sequences():
-    _for("openai", translation__sampling__stop=_FIVE_STOPS[:MAX_OPENAI_STOP_SEQUENCES])
+@pytest.mark.parametrize("stage", ["translation", "verification"])
+def test_openai_accepts_exactly_the_maximum_number_of_stop_sequences(stage):
+    data = _for("openai", **{f"{stage}__sampling__openai__stop": _FIVE_STOPS[:MAX_OPENAI_STOP_SEQUENCES]})
+
+    assert getattr(data, stage).sampling.stop == tuple(_FIVE_STOPS[:MAX_OPENAI_STOP_SEQUENCES])
 
 
 def test_ollama_has_no_stop_sequence_cap():
-    _for("ollama", translation__sampling__stop=_FIVE_STOPS, verification__sampling__stop=_FIVE_STOPS)
+    _for("ollama", translation__sampling__ollama__stop=_FIVE_STOPS, verification__sampling__ollama__stop=_FIVE_STOPS)
 
 
 # ============================================================================

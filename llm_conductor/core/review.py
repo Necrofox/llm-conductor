@@ -269,7 +269,8 @@ def parse_review_package(data: Any) -> ReviewPackage:
         )
     if type(data.get('schema_version')) is not int or data['schema_version'] != REVIEW_SCHEMA_VERSION:
         raise ReviewError(
-            f"review package schema_version must be {REVIEW_SCHEMA_VERSION}"
+            f"review package schema_version must be {REVIEW_SCHEMA_VERSION}; old packages cannot be migrated. "
+            "Import pending edits with the old release before upgrading, or re-export and transfer edits afterward."
         )
     if data.get('kind') != REVIEW_KIND:
         raise ReviewError(f"review package kind must be {REVIEW_KIND!r}")

@@ -20,7 +20,7 @@ from llm_conductor.constants import (
     CACHE_KEY_VERSION,
     DEFAULT_CONTENT_IDENTITY,
     INPUT_UNKNOWN,
-    MODE_STYLE,
+    PROFILE_MIGRATION_HINT,
     PROGRESS_ORIGIN_MODEL,
 )
 from llm_conductor.core.cache import build_sampling_identity
@@ -46,7 +46,6 @@ def build_run_fingerprint(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -65,7 +64,6 @@ def build_run_fingerprint(
         model,
         system_prompt,
         prompt_template,
-        mode,
         sampling_identity,
         api_url,
         sorted(set(allowed_scripts)),
@@ -82,7 +80,6 @@ def run_component_fingerprints(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -102,7 +99,6 @@ def run_component_fingerprints(
         'model': model,
         'system_prompt': system_prompt,
         'prompt_template': prompt_template,
-        'mode': mode,
         'sampling': sampling_identity,
         'api_url': api_url,
         'allowed_scripts': json.dumps(sorted(set(allowed_scripts)), ensure_ascii=False),
@@ -122,7 +118,6 @@ _COMPONENT_GROUPS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ('model-endpoint', ('model', 'api_url')),
     ('sampling', ('sampling',)),
     ('content', ('content_rules', 'allowed_scripts')),
-    ('mode', ('mode',)),
     ('operation', ('operation',)),
     ('cache_key_version', ('cache_key_version',)),
 )
@@ -157,7 +152,6 @@ def stage_resume_identity(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -172,7 +166,6 @@ def stage_resume_identity(
             model=model,
             system_prompt=system_prompt,
             prompt_template=prompt_template,
-            mode=mode,
             sampling_identity=sampling_identity,
             api_url=api_url,
             allowed_scripts=allowed_scripts,
@@ -184,7 +177,6 @@ def stage_resume_identity(
             model=model,
             system_prompt=system_prompt,
             prompt_template=prompt_template,
-            mode=mode,
             sampling_identity=sampling_identity,
             api_url=api_url,
             allowed_scripts=allowed_scripts,
@@ -194,16 +186,10 @@ def stage_resume_identity(
     )
 
 
-def stage_mode(runtime_config: Mapping[str, Any]) -> str:
-    """Mode string stored on the stage fingerprint and on each leaf key."""
-    return str(runtime_config.get('mode', MODE_STYLE))
-
-
 def stage_resume_identity_for_config(
     *,
     operation: str,
     runtime_config: Mapping[str, Any],
-    mode: str,
     input_data: Any,
     original_data: Any,
     default_processing: Any,
@@ -212,7 +198,7 @@ def stage_resume_identity_for_config(
     """
     Identity of one file and stage from the same fields ``--continue`` stores.
 
-    ``original_data`` wins when it is present so a changed English source
+    ``original_data`` wins when it is present so a changed source
     invalidates continue. Verification and translation both use that rule.
     """
     rules = runtime_config.get('processing', default_processing)
@@ -224,7 +210,6 @@ def stage_resume_identity_for_config(
         model=str(runtime_config['model']),
         system_prompt=str(runtime_config['system_prompt']),
         prompt_template=str(runtime_config['prompt']),
-        mode=mode,
         sampling_identity=build_sampling_identity(runtime_config),
         api_url=str(runtime_config.get('api_url', '')),
         allowed_scripts=allowed_scripts,
@@ -422,6 +407,9 @@ class StageResumeSession:
                 f"current operation is {self.operation!r}"
             )
         if header.run_fingerprint != self.run_fingerprint:
+            diff = changed_resume_components(header.components_json, _parse_component_json(self._header.components_json) or {})
+            if 'cache_key_version' in diff.names:
+                raise FileOperationError(PROFILE_MIGRATION_HINT)
             raise FileOperationError(
                 f"--continue: progress database fingerprint does not match the current "
                 f"profile/source for {self.relative_path} (prompt, model, sampling, "

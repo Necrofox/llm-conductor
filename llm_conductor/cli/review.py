@@ -23,7 +23,6 @@ from llm_conductor.cli.validators import validate_runtime_config
 from llm_conductor.cli.work_inputs import WorkInputs, stored_segments
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
-    MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROGRESS_DB_FILENAME,
@@ -114,17 +113,14 @@ def _export_records(inputs: WorkInputs, leaves: Sequence[WorkLeaf]) -> List[Revi
 
 def _runtime_for_edit(context: ReviewValidationContext, entry: TargetEntry,
                       stage: str) -> Tuple[Dict[str, Any], str]:
-    options = RunOptions.for_entry(entry) if context.is_manifest else context.default_options
     profile_path = entry.llm_config_path or context.bootstrap_llm
     factory = context.factories[profile_path]
     if stage == STAGE_TRANSLATED:
         operation = OPERATION_TRANSLATION
-        runtime = dict(factory.get_translation_config_for_mode(options.translation_mode))
-        runtime['mode'] = options.translation_mode
+        runtime = dict(factory.get_stage_config(OPERATION_TRANSLATION))
     else:
         operation = OPERATION_VERIFICATION
-        runtime = dict(factory.get_verification_config())
-        runtime['mode'] = MODE_VERIFICATION
+        runtime = dict(factory.get_stage_config(OPERATION_VERIFICATION))
     return validate_runtime_config(runtime, context.config, operation), operation
 
 
@@ -198,7 +194,6 @@ class ReviewValidator:
                 model=runtime['model'],
                 system_prompt=runtime['system_prompt'],
                 prompt_template=runtime['prompt'],
-                mode=runtime['mode'],
                 sampling_identity=build_sampling_identity(runtime),
                 api_url=runtime.get('api_url', ''),
                 allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
@@ -242,7 +237,6 @@ class ReviewValidator:
             original_data=original,
             glossary=glossary.terms,
             runtime_config=runtime,
-            mode=runtime['mode'],
             rules=runtime['processing'],
             context_analyzer=self._analyzer_for(entry),
             cache_manager=config.cache_manager,

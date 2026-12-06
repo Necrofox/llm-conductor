@@ -20,7 +20,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ENTRY_POINT = REPO_ROOT / "llm-conductor.py"
 
 TRANSLATE_PROMPT = "Translate the text: "
-STRICT_PROMPT = "Translate strictly the text: "
 VERIFY_PROMPT = "Verify the text: "
 PROMPT_TAIL = "the text: "
 
@@ -49,15 +48,22 @@ def base_docs(**overrides) -> Tuple[dict, dict]:
         overrides: Double-underscore TOML keys, see tests.support.split_overrides.
     """
     llm = {
+        "validation": {"allowed_scripts": ["cyrillic"]},
         "translation": {
             "api": {"url": OLLAMA_URL, "type": "ollama", "model": "test-model", "max_retries": 2},
-            "prompts": {"system": "", "strict": STRICT_PROMPT, "style": TRANSLATE_PROMPT},
-            "sampling": {"stop": []},
+            "prompts": {"system": "", "user": TRANSLATE_PROMPT},
+            "sampling": {
+                "openai": {"stop": [], "omit_parameters": []},
+                "ollama": {"stop": [], "omit_parameters": []},
+            },
         },
         "verification": {
             "api": {"url": OLLAMA_URL, "type": "ollama", "model": "test-model", "max_retries": 2},
-            "prompts": {"system": "", "edit": VERIFY_PROMPT},
-            "sampling": {"stop": []},
+            "prompts": {"system": "", "user": VERIFY_PROMPT},
+            "sampling": {
+                "openai": {"stop": [], "omit_parameters": []},
+                "ollama": {"stop": [], "omit_parameters": []},
+            },
         },
     }
     conductor = {"logging": {"level": "INFO", "dir": "./logs"}, "cache": {"dir": "./cache"}}

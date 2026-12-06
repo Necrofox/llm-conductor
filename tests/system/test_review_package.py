@@ -485,7 +485,9 @@ def test_canonical_import_survives_file_order_and_new_leaves(workspace, run_main
         workspace.write_json(f"{name}.json", {"t": "Hello"})
     header = 'stage = "translate"\n'
     entries = {name: f'[[targets]]\noriginal = "{name}.json"\n' for name in ("a", "b", "c", "d")}
-    entries["c"] += 'strict = true\n'
+    profile = (workspace.root / "llm.toml").read_text(encoding="utf-8")
+    workspace.write_text("alternate.toml", profile.replace("Translate the text: ", "Alternate translation of the text: "))
+    entries["c"] += 'llm_config = "alternate.toml"\n'
     workspace.write_text("job.toml", header + entries["a"] + entries["b"] + entries["c"])
     assert run_main("run", "--target", "job.toml", "--no-cache") == EXIT_SUCCESS
     connection = sqlite3.connect(_db(workspace, "job.toml"))

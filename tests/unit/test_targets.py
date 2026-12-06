@@ -337,6 +337,6 @@ def test_stage_selects_operations(stage, operations):
     assert RunOptions(stage=stage).operations == operations
 
 
-def test_strict_selects_the_translation_mode():
-    assert RunOptions(strict=True).translation_mode == "strict"
-    assert RunOptions().translation_mode == "style"
+def test_run_options_contain_only_stage_selection():
+    assert not hasattr(RunOptions(), "translation_mode")
+    assert not hasattr(RunOptions(), "strict")

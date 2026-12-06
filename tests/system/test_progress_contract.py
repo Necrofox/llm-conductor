@@ -75,7 +75,7 @@ def test_schema_error_has_usage_exit(workspace, model, run_main):
 def test_export_after_new_translation(workspace, model, run_main):
     workspace.write_json('pair.json', {'a': 'Hello'})
     assert run_main('run', '--target', 'pair.json', '--no-cache') == EXIT_SUCCESS
-    workspace.write_configs(translation__prompts__style='Translate in a new style the text: ')
+    workspace.write_configs(translation__prompts__user='Translate in a new style the text: ')
     with responses.RequestsMock(assert_all_requests_are_fired=False) as http:
         http.add(responses.POST, OLLAMA_URL, json=ollama_reply('Changed'))
         assert run_main('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache') == EXIT_SUCCESS

@@ -1,0 +1,79 @@
+{
+  "configs": {
+    "omitted": {"llm": {}, "conductor": {}, "environ": {}},
+    "init": {"use_init_templates": true, "environ": {}},
+    "custom_ollama": {
+      "llm": {
+        "meta": {"name": "custom profile", "description": "Preserve both branches."},
+        "processing": {"required_content_pattern": "[A-Za-z]", "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"},
+        "translation": {
+          "api": {"url": "http://fixture.invalid/api/chat", "model": "custom-translation", "timeout": 123, "max_retries": 7, "retry_backoff_factor": 1.5, "keep_alive": " 10m "},
+          "prompts": {"system": "Custom translation system\n", "style": "Style {RESOURCE_KEY}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n", "strict": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} {RESOURCE_KEY}\nText:\n"},
+          "sampling": {
+            "frequency_penalty": 0.4, "presence_penalty": -0.2, "stop": ["END", "STOP"], "omit_parameters": ["top_k", "temperature"],
+            "style": {"temperature": 1.1, "top_p": 0.87, "top_k": 31, "repeat_penalty": 1.2, "num_predict": 777, "num_ctx": 4096},
+            "strict": {"temperature": 0.1, "top_p": 0.63, "top_k": 13, "repeat_penalty": 1.01, "num_predict": 333, "num_ctx": 2048}
+          }
+        },
+        "verification": {
+          "api": {"url": "http://fixture.invalid/verify", "model": "custom-verification", "keep_alive": "0"},
+          "prompts": {"system": "Custom verification system\n", "edit": "Edit {RESOURCE_KEY}{ORIGINAL_TEXT}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n"},
+          "sampling": {"temperature": 0.2, "stop": ["DONE"], "omit_parameters": ["num_predict"]}
+        },
+        "validation": {"allowed_scripts": ["cyrillic", "latin"]},
+        "preflight": {"check_availability": false, "timeout": 9}
+      },
+      "conductor": {
+        "heartbeat": {"interval": 1, "interval_sec": 0},
+        "logging": {"level": "verbose", "dir": "custom-logs", "retention_days": 11, "extended_diagnostic": true},
+        "cache": {"enabled": false, "dir": "custom-cache", "max_size": 123, "expiry_days": 9, "auto_save_interval": 0, "glossary_patterns_max_size": 47},
+        "resume": {"save_interval": 3}, "dedup": {"enabled": false},
+        "limits": {"max_recursion_depth": 12, "large_file_threshold_mb": 13, "file_operation_timeout": 14, "max_error_display": 15, "dedup_log_interval": 16},
+        "resilience": {"max_consecutive_failures": 4, "max_failure_ratio": 0.4, "fail_on_any_error": true},
+        "validation": {"enabled": false, "max_length_ratio": 3.2, "max_length_slack": 19, "latin_text_policy": "warn", "save_rejected_replies": true}
+      },
+      "environ": {}
+    },
+    "custom_openai": {
+      "llm": {
+        "translation": {
+          "api": {"type": "openai", "url": "https://fixture.invalid/v1/chat/completions", "model": "custom-openai", "key": "fixture-literal-not-a-secret", "key_env": "LLMC_MIGRATION_FIXTURE_KEY", "max_tokens_param": "max_completion_tokens"},
+          "prompts": {"system": "", "style": "Custom style\nText:\n", "strict": "Custom strict\nText:\n"},
+          "sampling": {"omit_parameters": ["temperature", "stop"], "stop": ["UNSENT"], "frequency_penalty": 0.3, "style": {"num_predict": 321}, "strict": {"num_predict": 123}}
+        },
+        "verification": {
+          "api": {"type": "openai", "url": "https://fixture.invalid/v1/verify", "model": "custom-openai-verify", "key": "fixture-fallback-not-a-secret", "key_env": "LLMC_MIGRATION_EMPTY_KEY"},
+          "sampling": {"omit_parameters": ["num_predict", "presence_penalty"], "stop": []}
+        }
+      },
+      "conductor": {"heartbeat": {"interval": 0, "interval_sec": 17}},
+      "environ": {"LLMC_MIGRATION_FIXTURE_KEY": "fixture-environment-not-a-secret", "LLMC_MIGRATION_EMPTY_KEY": "   "}
+    }
+  },
+  "leaf": {
+    "original": " \tGuild <b>{0}</b>\n", "draft": " \tГильдия <b>{0}</b>\n",
+    "path": ["speaker_m", "line"], "glossary": {"Guild": "Гильдия"},
+    "context": {"rules": [{"name": "speaker", "match": "path", "pattern": "speaker_m", "slot": "gender", "priority": 10, "text": "Use masculine forms."}]}
+  },
+  "manifests": {
+    "omitted": "[[targets]]\noriginal = 'one.json'\n",
+    "mixed": "strict = true\nstage = 'translate'\nllm_config = 'profiles/base.toml'\nverb = 'verbose'\nresult2target = true\ncache2target = true\n[[targets]]\noriginal = 'one.json'\n[[targets]]\noriginal = 'two.json'\nstrict = false\nllm_config = 'profiles/alternate.toml'\ncontext = 'context/custom.toml'\nglossary = 'terms/custom.json'\n[[targets]]\noriginal = 'three.json'\ndraft = 'drafts/three.json'\n",
+    "target_strict": "[[targets]]\noriginal = 'one.json'\nstrict = true\n[[targets]]\noriginal = 'two.json'\n"
+  },
+  "invalid_configs": {
+    "unknown_key": {"llm": {"translation": {"prompts": {"user": "future input"}}}},
+    "wrong_type": {"conductor": {"heartbeat": {"interval_sec": true}}},
+    "negative_seconds": {"conductor": {"heartbeat": {"interval_sec": -1}}},
+    "invalid_sampling": {"llm": {"translation": {"sampling": {"strict": {"temperature": 99}}}}},
+    "unknown_omission": {"llm": {"translation": {"sampling": {"omit_parameters": ["model"]}}}},
+    "bad_regex": {"llm": {"processing": {"mask_pattern": "["}}}
+  },
+  "invalid_manifests": {
+    "empty": "targets = []\n",
+    "unknown_key": "future = true\n[[targets]]\noriginal = 'one.json'\n",
+    "wrong_strict": "[[targets]]\noriginal = 'one.json'\nstrict = 'false'\n",
+    "draft_and_stage": "[[targets]]\noriginal = 'one.json'\ndraft = 'draft.json'\nstage = 'verify'\n",
+    "duplicate": "[[targets]]\noriginal = 'one.json'\n[[targets]]\noriginal = 'one.json'\n",
+    "escape": "[[targets]]\noriginal = '../one.json'\n"
+  }
+}

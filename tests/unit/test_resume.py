@@ -10,7 +10,6 @@ from llm_conductor.core.resume import (
     overlay_resume_values,
     resolve_resume_value,
     source_fingerprint,
-    stage_mode,
 )
 
 
@@ -57,7 +56,7 @@ def test_source_fingerprint_changes_with_leaf_text():
 @pytest.mark.parametrize(('field', 'changed'), [
     ('operation_type', 'verification'), ('model', 'other'),
     ('system_prompt', 'new system'), ('prompt_template', 'new prompt'),
-    ('mode', 'strict'), ('sampling_identity', '{"temperature": 1}'),
+    ('sampling_identity', '{"temperature": 1}'),
     ('api_url', 'http://other'), ('allowed_scripts', ('cyrillic',)),
     ('content_identity', ('changed', 'b')), ('source_digest', 'changed'),
 ])
@@ -67,7 +66,6 @@ def test_run_fingerprint_changes_with_generation_or_source_identity(field, chang
         "model": "m",
         "system_prompt": "",
         "prompt_template": "Translate: ",
-        "mode": "style",
         "sampling_identity": "{}",
         "api_url": "http://x",
         "allowed_scripts": (),
@@ -79,9 +77,11 @@ def test_run_fingerprint_changes_with_generation_or_source_identity(field, chang
     assert one != two
 
 
-def test_stage_mode_uses_style_when_the_config_omits_mode():
-    assert stage_mode({}) == "style"
-    assert stage_mode({"mode": "strict"}) == "strict"
+def test_run_fingerprint_rejects_removed_mode():
+    with pytest.raises(TypeError):
+        build_run_fingerprint(mode="style")
+
+
 
 
 @pytest.mark.parametrize(("label", "key"), [
@@ -106,12 +106,12 @@ def test_fingerprint_mismatch_names_a_changed_prompt_component():
     )
 
 
-def test_fingerprint_mismatch_names_mode_when_only_mode_changed():
-    current = {'mode': 'strict', 'operation': 'translation'}
-    stored = {'mode': 'style', 'operation': 'translation'}
-    assert describe_resume_fingerprint_mismatch(json.dumps(stored), current) == (
-        'changed: mode (mode)'
-    )
+def test_fingerprint_mismatch_names_operation():
+    assert describe_resume_fingerprint_mismatch(
+        '{"operation": "translation"}', {'operation': 'verification'}
+    ) == 'changed: operation (operation)'
+
+
 
 
 @pytest.mark.parametrize('stored', [None, '', '{}', '{"mode": "same"}'])

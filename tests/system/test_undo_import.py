@@ -126,7 +126,7 @@ def test_noop_and_failed_import_retain_previous_undo(workspace, model, run_main)
     assert apply(run_main) == 0
     operation = snapshot(root).journal.operation_id
     assert apply(run_main) == EXIT_USAGE_ERROR
-    workspace.write_json('review.json', {'schema_version': 1, 'kind': 'llm-conductor.review', 'records': []})
+    workspace.write_json('review.json', {'schema_version': 2, 'kind': 'llm-conductor.review', 'records': []})
     assert apply(run_main) == 0
     assert snapshot(root).journal.operation_id == operation
 

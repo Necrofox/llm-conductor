@@ -54,11 +54,17 @@ def _fail(message: str) -> int:
 
 def _review_smoke(exe: Path, directory: Path) -> int:
     """Exercise v1 preview, migration, import, and undo against a local stub."""
+    requests = []
+
     class ModelStub(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers['Content-Length']))
-            payload = json.dumps({'message': {'content': 'OLD'}, 'done': True,
-                                  'prompt_eval_count': 1, 'eval_count': 1}).encode()
+            requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            response = (
+                {'choices': [{'message': {'content': 'OLD'}, 'finish_reason': 'stop'}]}
+                if self.path.startswith('/v1/') else
+                {'message': {'content': 'OLD'}, 'done': True, 'prompt_eval_count': 1, 'eval_count': 1}
+            )
+            payload = json.dumps(response).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
@@ -73,7 +79,8 @@ def _review_smoke(exe: Path, directory: Path) -> int:
     (directory / CONDUCTOR_TOML).write_text('[cache]\nenabled=false\n', encoding='utf-8')
     (directory / LLM_TOML).write_text(
         f'[translation.api]\nurl="http://127.0.0.1:{server.server_port}/api/chat"\n'
-        'model="smoke"\n[preflight]\ncheck_availability=false\n', encoding='utf-8')
+        'model="smoke"\n[preflight]\ncheck_availability=false\n'
+        '[translation.prompts]\nsystem="Translate English to Russian"\nuser="Translate: "\n', encoding='utf-8')
     target = directory / 'input.json'
     target.write_text('{"a":"Hello"}', encoding='utf-8')
     package = directory / 'review.json'
@@ -119,6 +126,41 @@ def _review_smoke(exe: Path, directory: Path) -> int:
                 raise RuntimeError('undo did not restore the accepted answer')
             if connection.execute('SELECT COUNT(*) FROM review_journal').fetchone()[0]:
                 raise RuntimeError('undo journal was not consumed')
+
+        # A mixed manifest resolves each profile's two stages and active transports.
+        def mixed_profile(translation_type: str, verification_type: str) -> str:
+            sections = ['[preflight]\ncheck_availability=false\n']
+            for stage, transport in (('translation', translation_type), ('verification', verification_type)):
+                route = '/api/chat' if transport == 'ollama' else '/v1/chat/completions'
+                sections.append(
+                    f'[{stage}.api]\ntype="{transport}"\n'
+                    f'url="http://127.0.0.1:{server.server_port}{route}"\nmodel="smoke"\nkey="stub"\n'
+                    f'[{stage}.prompts]\nsystem="Local smoke fixture"\nuser="Process: "\n'
+                )
+            return '\n'.join(sections)
+
+        (directory / 'first-profile.toml').write_text(mixed_profile('ollama', 'openai'), encoding='utf-8')
+        (directory / 'second-profile.toml').write_text(mixed_profile('openai', 'ollama'), encoding='utf-8')
+        (directory / 'first.json').write_text('{"a":"Hello"}', encoding='utf-8')
+        (directory / 'second.json').write_text('{"a":"Goodbye"}', encoding='utf-8')
+        manifest = directory / 'mixed.toml'
+        manifest.write_text('llm_config="first-profile.toml"\n[[targets]]\noriginal="first.json"\n'
+                            '[[targets]]\noriginal="second.json"\nllm_config="second-profile.toml"\n', encoding='utf-8')
+        request_start = len(requests)
+        command('run', '--target', str(manifest), '--no-cache')
+        actual = requests[request_start:]
+        if len(actual) != 4:
+            raise RuntimeError(f'mixed manifest made {len(actual)} requests instead of four')
+        for body in actual:
+            if 'options' in body:
+                if body['options'].get('num_predict') != 1024 or body['options'].get('top_p') != 0.9:
+                    raise RuntimeError('frozen Ollama defaults do not match the profile contract')
+            elif body.get('max_tokens') != 1024 or 'top_p' in body or 'frequency_penalty' in body:
+                raise RuntimeError('frozen OpenAI defaults do not match the profile contract')
+        before_continue = len(requests)
+        command('run', '--target', str(manifest), '--continue', '--no-cache')
+        if len(requests) != before_continue:
+            raise RuntimeError('compatible frozen resume unexpectedly called a model')
         return 0
     except (OSError, sqlite3.Error, RuntimeError) as exc:
         return _fail(f'review/migration: {exc}')
@@ -172,6 +214,16 @@ def smoke(exe: Path, expected_version: str) -> int:
                 f"init did not write both configs next to the exe "
                 f"(have conductor={conductor_path.is_file()}, llm={llm_path.is_file()})"
             )
+
+        # A neutral template is deliberately not ready until languages are configured.
+        neutral = _run([str(smoke_exe), "check"], cwd=smoke_dir)
+        if neutral.returncode != 3 or "<SOURCE_LANGUAGE>" not in neutral.stderr:
+            return _fail(f"unconfigured template was not diagnosed: {neutral.stderr!r}")
+        profile = llm_path.read_text(encoding="utf-8")
+        llm_path.write_text(profile.replace("<SOURCE_LANGUAGE>", "English").replace("<TARGET_LANGUAGE>", "Russian"), encoding="utf-8")
+        legacy = _run([str(smoke_exe), "run", "--target", "missing.json", "--strict"], cwd=smoke_dir)
+        if legacy.returncode != 2 or "migration" not in legacy.stderr:
+            return _fail("removed --strict did not produce migration diagnostics")
 
         # 3) check from a foreign cwd — must still resolve configs via sys.executable
         foreign_cwd = smoke_dir / "foreign_cwd"
