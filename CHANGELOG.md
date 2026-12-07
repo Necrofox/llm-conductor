@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Explicit `migrate` for released 1.1.4 configurations, manifests and compatible
+  accepted work. Preserve style and strict as separate profiles, effective
+  manifest selections, custom values and source-version defaults. Carry accepted
+  answers, progress and compatible response-cache entries; retain current files'
+  bytes on repeat migration. Prepare the selected set before per-file atomic
+  publication, with original backups, guards and interrupted-upgrade recovery.
+- Write-free `migrate --dry-run` with profile and assembled-request equivalence
+  reports and planned file actions. Report accepted and selected request coverage
+  separately, including unavailable future verification inputs. Migration does
+  not call models or print credential values. Write mode reports replacements,
+  restoration attempts and backup/journal paths.
+
 ### Changed
 
 - Publish heartbeat snapshots through one background writer with coalesced
@@ -21,9 +35,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generate language-neutral templates with checked language setup markers,
   updated transport sampling defaults and empty stop lists. Existing sampling
   controls remain available; default exclusions are configurable.
-- Use request-key version 6 without mode and review-package version 2. Shipping
-  this format requires the coordinated configuration and accepted-state
-  migration described in [the upgrade contract](doc/configuration.md#upgrading-from-114).
+- Use request-key version 6 without mode and review-package version 2. Migrate
+  compatible 1.1.4 work explicitly; old review packages require re-export.
+  Converting legacy accepted state resets last-import undo with a warning and
+  a recoverable original snapshot. See
+  [the upgrade contract](doc/configuration.md#upgrading-from-114).
+
+### Fixed
+
+- Resolve migration heartbeat defaults for the entire selected set and refuse
+  ambiguous mixed current/legacy defaults. Preserve explicit seconds and current
+  conductor bytes, and report removal of an active source-default leaf trigger
+  even when the conductor does not need rewriting.
+- Keep migration previews free of cache-directory creation and preserve released
+  provider-name normalization and credential fallback. Resolve both sides against
+  one environment snapshot, retaining case-insensitive Windows variable lookup.
 
 ## [1.1.4] - 2026-12-03
 

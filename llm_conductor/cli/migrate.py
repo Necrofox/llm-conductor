@@ -4,10 +4,11 @@ from __future__ import annotations
 import copy
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping
 
 from llm_conductor.cli.context_file import ContextResolver
+from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.glossary import GlossaryResolver
 from llm_conductor.cli.init import format_toml_value
 from llm_conductor.cli.run_manifest import RunManifestParser
@@ -32,16 +33,19 @@ from llm_conductor.constants import (
     OPERATION_VERIFICATION,
     PROGRESS_DB_FILENAME,
     RESULT_OWNER_FILENAME,
+    RUN_STAGE_VERIFY,
     TARGET_CACHE_DIR_NAME,
 )
+from llm_conductor.core.environment import EnvironmentSnapshot
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.migration import plan_state_migration
 from llm_conductor.core.migration_guard import require_no_migration
-from llm_conductor.core.migration_transaction import fingerprint
+from llm_conductor.core.migration_transaction import assert_inputs, fingerprint
 from llm_conductor.core.migration_types import (
     MigrationFile,
     MigrationProfile,
     MigrationWork,
+    ProfileProof,
     StateMigrationPlan,
     StateMigrationSelection,
 )
@@ -51,6 +55,7 @@ from llm_conductor.interfaces import (
     Logger,
     MigrationConfigProtocol,
 )
+from llm_conductor.l10n.content import ContentRules
 from llm_conductor.migration_legacy import (
     convert_legacy_conductor,
     convert_legacy_profile,
@@ -92,13 +97,16 @@ class UpgradePlan:
     state: StateMigrationPlan
     texts: tuple[tuple[str, str], ...]
     notices: tuple[str, ...]
+    profile_proofs: tuple[ProfileProof, ...] = ()
+    file_actions: tuple[tuple[str, str], ...] = ()
 
 
 class UpgradePlanner:
     """Resolve selected resources while retaining every read/absence precondition."""
 
     def __init__(self, conductor_path: str, llm_path: str, factory: ConfigFactory,
-                 file_ops: FileOperationsProtocol, logger: Logger, *, source_version: str | None = None) -> None:
+                 file_ops: FileOperationsProtocol, logger: Logger, *, source_version: str | None = None,
+                 environ: Mapping[str, str] | None = None) -> None:
         self.conductor_path = os.path.abspath(conductor_path)
         self.llm_path = os.path.abspath(llm_path)
         self.base = os.path.dirname(self.conductor_path)
@@ -107,11 +115,16 @@ class UpgradePlanner:
         self.texts: dict[str, str] = {}
         self.notices: list[str] = []
         self.profiles: dict[str, tuple[dict[str, str], tuple[MigrationProfile, ...]]] = {}
+        self.documents: dict[str, dict[str, Any]] = {}
+        self.profile_proofs: list[ProfileProof] = []
+        self.profile_issues: list[str] = []
+        self.environ = EnvironmentSnapshot(environ)
         self.conductor = self._toml(self.conductor_path)
         self.expanded_conductor = convert_legacy_conductor(self.conductor)
         self.source_heartbeat = expand_legacy(self.conductor, 'conductor.toml')['heartbeat']
         self.legacy_heartbeat = 'interval' in self.conductor.get('heartbeat', {})
-        self.legacy = False
+        self.convert_conductor = False
+        self.runtime_conductor = self.conductor
         self.source_version = source_version
         self.protected: set[str] = set()
         self.branches: dict[tuple[str, str], str] = {}
@@ -132,10 +145,77 @@ class UpgradePlanner:
         return value
 
     def _toml(self, path: str) -> dict[str, Any]:
+        path = os.path.abspath(path)
+        if path in self.documents:
+            return self.documents[path]
         try:
-            return tomllib.loads(self._read(path))
+            document = tomllib.loads(self._read(path))
         except tomllib.TOMLDecodeError as exc:
             raise ProgressError(f'Invalid TOML migration input: {path}') from exc
+        self.documents[path] = document
+        return document
+
+    @staticmethod
+    def _manifest_source(document: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        """Validate legacy selector containers before invoking the current parser."""
+        stripped = copy.deepcopy(document)
+        top_strict = stripped.pop(MIGRATION_STRICT_BRANCH, False)
+        if type(top_strict) is not bool:
+            raise ProgressError('Invalid legacy manifest strict selector')
+        branches = []
+        rows = stripped.get('targets', [])
+        if not isinstance(rows, list):
+            raise ProgressError('Invalid manifest targets array')
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ProgressError('Invalid manifest target table')
+            strict = row.pop(MIGRATION_STRICT_BRANCH, top_strict)
+            if type(strict) is not bool:
+                raise ProgressError('Invalid legacy target strict selector')
+            branches.append(MIGRATION_STRICT_BRANCH if strict else MIGRATION_STYLE_BRANCH)
+        return stripped, branches
+
+    def _select_conductor(self, targets: tuple[str, ...]) -> None:
+        """Resolve heartbeat defaults for the entire set before constructing runtimes."""
+        formats = set()
+        paths: list[str] = []
+        for selected in targets:
+            path = os.path.abspath(selected)
+            if is_manifest_path(path):
+                stripped, _ = self._manifest_source(self._toml(path))
+                settings = RunManifestParser(path, self.base, self.file_ops, self.logger).parse_text(
+                    render_document(stripped))
+                paths.extend(entry.llm_config for entry in settings.targets)
+            else:
+                paths.append(self.llm_path)
+        for path in sorted(set(paths or [self.llm_path])):
+            document = self._toml(path)
+            if is_current_profile(document):
+                formats.add(MIGRATION_CURRENT_PROFILE)
+            else:
+                if not is_legacy_profile(document) and self.source_version != MIGRATION_SOURCE_VERSION:
+                    raise ProgressError('unavailable: ambiguous unversioned profile; specify --source-version '
+                                        '1.1.4 only when this is a released 1.1.4 input')
+                formats.add(MIGRATION_SOURCE_VERSION)
+        heartbeat = self.conductor.get('heartbeat', {})
+        declared = self.source_version == MIGRATION_SOURCE_VERSION
+        if 'interval_sec' not in heartbeat and not self.legacy_heartbeat:
+            if len(formats) > 1 and not declared:
+                raise ProgressError('unavailable: ambiguous heartbeat defaults in mixed profiles; '
+                                    'declare --source-version 1.1.4 or set heartbeat.interval_sec explicitly')
+            self.convert_conductor = declared or formats == {MIGRATION_SOURCE_VERSION}
+        else:
+            self.convert_conductor = self.legacy_heartbeat
+        if self.convert_conductor:
+            self.runtime_conductor = tomllib.loads(render_document(self.expanded_conductor))
+        if self.convert_conductor or declared or formats == {MIGRATION_SOURCE_VERSION}:
+            seconds = self.expanded_conductor['heartbeat']['interval_sec']
+            self.notices.append(f'Heartbeat: interval_sec={seconds}; '
+                                + ('urgent events only' if seconds == 0 else 'timer and urgent events'))
+            # The pinned source default matters even when the key was omitted.
+            if self.source_heartbeat['interval'] > 0:
+                self.notices.append('Heartbeat: removed active leaf publication trigger; '
+                                    'leaf updates now coalesce in memory')
 
     def _add_text(self, path: str, text: str, *, new: bool = False) -> None:
         path = os.path.abspath(path)
@@ -155,29 +235,33 @@ class UpgradePlanner:
         document = self._toml(path)
         result: tuple[dict[str, str], tuple[MigrationProfile, ...]]
         if is_current_profile(document):
-            conductor = self.expanded_conductor if self.legacy_heartbeat else self.conductor
-            config = self.factory(document, conductor, self.base)
+            config = self.factory(document, self.runtime_conductor, self.base)
             runtimes = {op: config.get_stage_config(op) for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
             result = ({MIGRATION_CURRENT_PROFILE: path}, (MigrationProfile(MIGRATION_CURRENT_PROFILE, runtimes, runtimes, config),))
+            self.profile_proofs.extend(ProfileProof(path, MIGRATION_CURRENT_PROFILE, op) for op in runtimes)
         else:
-            if not is_legacy_profile(document) and self.source_version != MIGRATION_SOURCE_VERSION:
-                raise ProgressError('unavailable: ambiguous unversioned profile; specify --source-version '
-                                    '1.1.4 only when this is a released 1.1.4 input')
-            self.legacy = True
             converted = convert_legacy_profile(document)
+            source_rules = ContentRules(**expand_legacy(document, 'llm.toml')['processing'])
             strict_path = os.path.splitext(path)[0] + MIGRATION_STRICT_PROFILE_SUFFIX
             paths = {MIGRATION_STYLE_BRANCH: path, MIGRATION_STRICT_BRANCH: strict_path}
             bindings = []
             for branch in MIGRATION_BRANCHES:
-                config = self.factory(converted[branch], self.expanded_conductor, self.base)
-                old = {op: legacy_runtime(document, op, branch, config.processing)
+                text = render_document(converted[branch])
+                parsed = tomllib.loads(text)
+                if parsed != converted[branch]:
+                    raise ProgressError('incompatible: profile TOML round trip changed values')
+                config = self.factory(parsed, self.runtime_conductor, self.base)
+                old = {op: legacy_runtime(document, op, branch, source_rules, self.environ)
                        for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
                 new_runtime = {op: config.get_stage_config(op) for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
                 binding = MigrationProfile(branch, old, new_runtime, config)
+                for op, old_runtime in old.items():
+                    differences = tuple(sorted(key for key, value in old_runtime.items() if value != new_runtime[op].get(key)))
+                    self.profile_proofs.append(ProfileProof(paths[branch], branch, op, differences))
                 if binding.old != binding.new:
-                    raise ProgressError('incompatible: converted effective profile settings changed')
+                    self.profile_issues.append(f'incompatible: converted effective profile settings changed: {paths[branch]}')
                 bindings.append(binding)
-                self._add_text(paths[branch], render_document(converted[branch]), new=branch == MIGRATION_STRICT_BRANCH)
+                self._add_text(paths[branch], text, new=branch == MIGRATION_STRICT_BRANCH)
             self.notices.append(f'Profiles: style={path}; strict={strict_path}')
             result = paths, tuple(bindings)
         self.profiles[path] = result
@@ -194,18 +278,7 @@ class UpgradePlanner:
 
     def _manifest(self, path: str) -> tuple[RunTarget, dict[str, tuple[MigrationProfile, ...]]]:
         document = self._toml(path)
-        stripped = copy.deepcopy(document)
-        top_strict = stripped.pop(MIGRATION_STRICT_BRANCH, False)
-        if type(top_strict) is not bool:
-            raise ProgressError('Invalid legacy manifest strict selector')
-        branches = []
-        for row in stripped.get('targets', []):
-            if not isinstance(row, dict):
-                raise ProgressError('Invalid manifest target table')
-            strict = row.pop(MIGRATION_STRICT_BRANCH, top_strict)
-            if type(strict) is not bool:
-                raise ProgressError('Invalid legacy target strict selector')
-            branches.append(MIGRATION_STRICT_BRANCH if strict else MIGRATION_STYLE_BRANCH)
+        stripped, branches = self._manifest_source(document)
         parser = RunManifestParser(path, self.base, self.file_ops, self.logger)
         settings = parser.parse_text(render_document(stripped))
         bindings = {}
@@ -250,6 +323,7 @@ class UpgradePlanner:
             FileOperationError: A required input cannot be read.
             OSError: An input cannot be inspected or fingerprinted.
         """
+        self._select_conductor(targets)
         works = []
         for selected in targets:
             path = os.path.abspath(selected)
@@ -271,13 +345,19 @@ class UpgradePlanner:
             files = []
             for entry in target.entries:
                 original = self._read(entry.source_path, text=False)
+                if original is None:
+                    raise ProgressError('Invalid migration source: root null is unsupported')
                 self.protected.add(entry.source_path)
                 draft = self._read(entry.draft_path, text=False) if entry.draft_path else None
                 if entry.draft_path:
+                    if draft is None or compare_json_structure(original, draft):
+                        raise ProgressError('incompatible: draft structure differs from original')
                     self.protected.add(entry.draft_path)
                 translated_path = layout.stage_path('translated', entry)
                 self._track(translated_path)
                 translated = self._read(translated_path, text=False) if os.path.isfile(translated_path) else None
+                if entry.stage == RUN_STAGE_VERIFY and translated is not None and compare_json_structure(original, translated):
+                    raise ProgressError('incompatible: translated structure differs from original')
                 glossary_resolver = GlossaryResolver(self.file_ops, self.logger)
                 glossary_path = entry.glossary_path or glossary
                 for candidate in (glossary_path, os.path.join(target.directory, GLOSSARY_FILENAME)):
@@ -295,7 +375,7 @@ class UpgradePlanner:
                 self.protected.update(path for path in (terms.path, hints.path, translated_path) if path)
                 files.append(MigrationFile(entry.relative_path, original, bindings[entry.relative_path],
                                            terms.terms, hints.rules, draft, translated,
-                                           self.branches.get((target.path, entry.relative_path))))
+                                           self.branches.get((target.path, entry.relative_path)), entry.stage))
             cache = self.expanded_conductor['cache']
             per_target = target.settings.cache2target if target.settings else cache2target
             cache_dir = (os.path.join(target.directory, TARGET_CACHE_DIR_NAME) if per_target else
@@ -310,18 +390,11 @@ class UpgradePlanner:
         if not targets:
             self._profile(self.llm_path)
             self.notices.append('Leaf requests and accumulated work not checked: configuration-only selection')
-        if self.legacy or self.legacy_heartbeat:
+        if self.convert_conductor:
             self._add_text(self.conductor_path, render_document(self.expanded_conductor))
-            seconds = self.expanded_conductor['heartbeat']['interval_sec']
-            self.notices.append(f'Heartbeat: interval_sec={seconds}; '
-                                + ('urgent events only' if seconds == 0 else 'timer and urgent events'))
-            # The pinned source default matters even when the key was omitted.
-            source_interval = self.source_heartbeat['interval']
-            if source_interval > 0:
-                self.notices.append('Heartbeat: removed active leaf publication trigger; '
-                                    'leaf updates now coalesce in memory')
         selection = StateMigrationSelection(tuple(works), tuple(self.inputs.items()))
         state = plan_state_migration(selection, self.file_ops, self.logger)
+        state = replace(state, issues=(*self.profile_issues, *state.issues))
         outputs = list(self.texts) + [cache.path for cache in state.caches if cache.changed]
         outputs += [os.path.join(db.root, PROGRESS_DB_FILENAME) for db in state.databases]
         for index, output in enumerate(outputs):
@@ -331,4 +404,9 @@ class UpgradePlanner:
                     aliases = os.path.samefile(output, other)
                 if aliases:
                     raise ProgressError(f'conflict: migration output aliases another owned input/output: {output}')
-        return UpgradePlan(state, tuple(self.texts.items()), tuple(self.notices))
+        actions = {path: ('create' if self.inputs[path] is None else 'replace') for path in outputs}
+        for path in (self.conductor_path, *self.documents):
+            actions.setdefault(path, 'unchanged')
+        assert_inputs(tuple(self.inputs.items()), self.file_ops)
+        return UpgradePlan(state, tuple(self.texts.items()), tuple(self.notices),
+                           tuple(self.profile_proofs), tuple(sorted(actions.items())))

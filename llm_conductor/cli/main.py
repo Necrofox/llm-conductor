@@ -17,7 +17,7 @@ import os
 import signal
 import sqlite3
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor import __version__
@@ -76,6 +76,7 @@ from llm_conductor.constants import (
     VALID_LOG_LEVELS,
     VALID_RUN_STAGES,
 )
+from llm_conductor.core.environment import EnvironmentSnapshot
 from llm_conductor.core.io import FileOperations
 from llm_conductor.core.migration_transaction import (
     apply_migration,
@@ -360,7 +361,7 @@ def _build_parser() -> argparse.ArgumentParser:
     migrate.add_argument('--glossary', metavar='PATH')
     migrate.add_argument('--context', metavar='PATH')
     migrate.add_argument('--source-version', choices=(MIGRATION_SOURCE_VERSION,),
-                         help='Declare 1.1.4 for an otherwise ambiguous unversioned source profile')
+                         help='Declare 1.1.4 for ambiguous source profiles or conductor defaults')
     return parser
 
 
@@ -385,8 +386,14 @@ def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
         if signals:
             raise RunInterrupted(first_signal)
 
+    migration_environ = EnvironmentSnapshot()
+
     def factory(llm_doc, conductor_doc, base_dir):
-        return Config(ConfigData.from_toml(llm_doc, conductor_doc, base_dir=base_dir), logger)
+        data = ConfigData.from_toml(llm_doc, conductor_doc, base_dir=base_dir,
+                                    environ=migration_environ)
+        # Identity services must not create a cache directory. Response-cache
+        # selection and conversion belong to the migration coordinator.
+        return Config(replace(data, cache_enabled=False), logger)
 
     _install_interrupt_signals(interrupt)
     try:
@@ -402,7 +409,7 @@ def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
         if args.llm_config and any(is_run_manifest_path(path) for path in args.target):
             raise ProgressError('Manifest migration takes llm_config from the manifest')
         planner = UpgradePlanner(locations.conductor_path, locations.llm_path, factory, file_ops, logger,
-                                 source_version=args.source_version)
+                                 source_version=args.source_version, environ=migration_environ)
         plan = planner.plan(tuple(args.target), result2target=args.result2target,
                             cache2target=args.cache2target, no_cache=args.no_cache,
                             glossary=args.glossary, context=args.context)
@@ -411,6 +418,18 @@ def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
             logger.warning(notice)
         for issue in plan.state.issues:
             logger.error(issue)
+        for profile_proof in plan.profile_proofs:
+            status = 'different' if profile_proof.differences else 'identical'
+            fields = f'; fields: {", ".join(profile_proof.differences)}' if profile_proof.differences else ''
+            logger.info(f'Profile proof {status}: {profile_proof.path} / {profile_proof.branch} / {profile_proof.operation}{fields}')
+        for proof in plan.state.request_proofs:
+            reasons = f'; reasons: {", ".join(proof.reasons)}' if proof.reasons else ''
+            fields = f'; fields: {", ".join(proof.differences)}' if proof.differences else ''
+            logger.info(f'Request proof ({proof.scope}): {proof.root} / {proof.relative_path} / '
+                        f'{proof.branch} / {proof.operation}: identical={proof.identical}, '
+                        f'different={proof.different}, not checked={proof.not_checked}{reasons}{fields}')
+        for path, action in plan.file_actions:
+            logger.info(f'Migration file {action}: {path}')
         logger.info(f'Migration {"compatible" if plan.state.compatible else "incompatible"}: '
                     f'{len(plan.state.selection.works)} work(s), '
                     f'{sum(len(work.files) for work in plan.state.selection.works)} file(s), '

@@ -72,3 +72,19 @@ Reproduce into a new directory:
 The generator archives the pinned release and executes it in a subprocess with
 HTTP intercepted by `responses`; `.invalid` endpoints never receive traffic.
 Neither the installed CLI nor migration depends on Git or this test fixture.
+
+## Additional normalization evidence
+
+`normalization-inputs.json` and `normalization-expected.json` supplement the
+original unchanged capture with uppercase provider names and whitespace-bearing
+synthetic environment/literal credentials. The expected runtimes and payloads
+were obtained from the same pinned release, not today's adapter. Regenerate a
+full capture into a new local directory with:
+
+```powershell
+.\.venv\Scripts\python.exe tools/freeze_migration_baseline.py --inputs tests/fixtures/migration/v1_1_4/normalization-inputs.json --output history/normalization-check
+```
+
+The committed supplemental document retains the input hash, release commit,
+source hashes for config/provider builders and the `configs` results; the
+unchanged schema/template evidence is already in the original `expected.json`.

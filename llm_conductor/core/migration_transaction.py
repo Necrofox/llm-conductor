@@ -39,7 +39,7 @@ from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
 def fingerprint(path: str, file_ops: FileOperationsProtocol) -> str | None:
     """Fingerprint a present regular file, retaining absence as a precondition."""
-    if not os.path.exists(path):
+    if not os.path.lexists(path):
         return None
     if not os.path.isfile(path) or os.path.islink(path):
         raise ProgressError(f'Unsupported migration artifact: {path}')
@@ -89,6 +89,7 @@ def _finish_guards(journal_path: str, journal: Mapping[str, Any],
 
 def _restore(journal_path: str, journal: dict[str, Any], file_ops: FileOperationsProtocol,
              logger: Logger, checkpoint: Callable[[], None]) -> None:
+    logger.warning(f'Migration recovery journal: {journal_path}')
     journal['state'] = MIGRATION_PHASE_RESTORING
     file_ops.write_json_atomic(journal_path, journal)
     failures = []
@@ -107,9 +108,11 @@ def _restore(journal_path: str, journal: dict[str, Any], file_ops: FileOperation
                 if fingerprint(item['backup'], file_ops) != item['backup_digest']:
                     raise ProgressError('original snapshot is unavailable or changed')
                 file_ops.copy_file(item['backup'], path)
-            logger.info(f'Restored migration artifact: {path}')
+            logger.info(f'Restored migration artifact: {path}; backup: {item["backup"] or "originally absent"}')
         except (OSError, FileOperationError, ProgressError) as exc:
             failures.append(f'{path}: {type(exc).__name__}')
+            logger.warning(f'Migration restoration failed: {path}; backup: '
+                           f'{item["backup"] or "originally absent"}; journal: {journal_path}')
     if failures:
         raise ProgressError(f'Recovery requires intervention; retained journal {journal_path}; '
                             f'failed paths: {", ".join(failures)}')
@@ -212,6 +215,7 @@ def apply_migration(plan: StateMigrationPlan, texts: Mapping[str, str], base_dir
                                    'guards': sorted(guards), 'locks': sorted(lock_paths), 'artifacts': []}
         file_ops.write_json_atomic(journal_path, journal)
         artifacts: list[PreparedArtifact] = []
+        logger.info(f'Migration recovery journal and snapshots: {journal_path}')
 
         try:
             expected = dict(plan.selection.inputs)
@@ -240,6 +244,7 @@ def apply_migration(plan: StateMigrationPlan, texts: Mapping[str, str], base_dir
                 artifact = PreparedArtifact(path, before, backup,
                     fingerprint(backup, file_ops) if backup else None, prepared, file_ops.file_digest(prepared))
                 artifacts.append(artifact)
+                logger.info(f'Prepared migration artifact: {path}; backup: {backup or "originally absent"}')
                 journal['artifacts'].append(asdict(artifact))
                 file_ops.write_json_atomic(journal_path, journal)
             assert_inputs(plan.selection.inputs, file_ops)
@@ -265,7 +270,8 @@ def apply_migration(plan: StateMigrationPlan, texts: Mapping[str, str], base_dir
                 if fingerprint(artifact.path, file_ops) != artifact.after:
                     raise ProgressError(f'Migration publication verification failed: {artifact.path}')
                 remaining_inputs[artifact.path] = artifact.after
-                logger.info(f'Replaced migration artifact: {artifact.path}')
+                logger.info(f'Replaced migration artifact: {artifact.path}; '
+                            f'backup: {artifact.backup or "originally absent"}')
                 journal['installed'] = artifact.path
                 file_ops.write_json_atomic(journal_path, journal)
             checkpoint()

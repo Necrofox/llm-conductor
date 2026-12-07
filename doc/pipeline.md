@@ -489,6 +489,18 @@ active transport table contributes effective sampling. Profile names and paths
 are not request-key ingredients. See [the upgrade contract](configuration.md#upgrading-from-114)
 for explicit migration of compatible accepted work and review-package changes.
 
+Upgrade planning uses the same leaf request assembler and provider payload
+builder as processing. It compares old/new payloads and endpoint, authorization,
+content and boundary/masking semantics without submitting HTTP requests. Profile
+settings and actual leaf coverage are reported separately from accepted-state
+key validation. Coverage aggregates retain no leaf text or payload and are
+bounded by selected work/file/profile/stage groups. Accepted and selected scopes
+are separate, so proving an accepted row and checking its selected source does
+not imply two future calls. Missing future verification input is explicitly
+unchecked; missing evidence for an existing accepted row blocks publication.
+Profile-only selection cannot claim actual leaf-request coverage. See
+[the preview report](cli.md#explicit-upgrade) for statuses and recovery behavior.
+
 The explicit migrator reconstructs v5 requests using the pinned 1.1.4 defaults
 and verifies the stored full leaf keys and file fingerprints before constructing
 v6 identities. Both stages use the same request assembly as normal processing.

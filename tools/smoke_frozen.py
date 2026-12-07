@@ -260,11 +260,15 @@ def _upgrade_smoke(exe: Path, directory: Path) -> int:
         print(f'upgrade smoke {args[0]} exit={result.returncode}')
         if result.returncode != expected:
             raise RuntimeError(result.stdout + result.stderr)
+        return result
 
     target = str(work / 'job.toml')
     try:
         before = (work / 'result/progress.sqlite').read_bytes()
-        command('migrate', '--target', target, '--dry-run')
+        preview = command('migrate', '--target', target, '--dry-run')
+        report = preview.stdout + preview.stderr
+        if not all(label in report for label in ('Profile proof identical:', 'Request proof (selected):', 'Migration file ')):
+            raise RuntimeError('frozen migration preview omitted its proof or file report')
         if (work / 'result/progress.sqlite').read_bytes() != before:
             raise RuntimeError('frozen migration dry-run changed accepted state')
         command('migrate', '--target', target)

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from llm_conductor.constants import MIGRATION_CURRENT_PROFILE
+from llm_conductor.constants import MIGRATION_CURRENT_PROFILE, RUN_STAGE_ALL
 from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
 from llm_conductor.interfaces import ResumeAuditConfigProtocol
 from llm_conductor.l10n.context import ContextRule
@@ -55,6 +55,7 @@ class MigrationFile:
     draft: Any = None
     translated: Any = None
     selected_branch: str | None = None
+    stage: str = RUN_STAGE_ALL
 
     def __post_init__(self) -> None:
         object.__setattr__(self, 'glossary', freeze(self.glossary))
@@ -118,6 +119,36 @@ class CacheMigration:
 
 
 @dataclass(frozen=True)
+class ProfileProof:
+    """Value-free comparison of effective settings for one output profile/stage."""
+
+    path: str
+    branch: str
+    operation: str
+    differences: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RequestProofSummary:
+    """Coverage for one work/file/profile/stage, without texts or payloads.
+
+    Accepted and selected scopes are separate; their counts are not added as
+    a prediction of requests or cache hits in a future run.
+    """
+
+    root: str
+    relative_path: str
+    branch: str
+    operation: str
+    scope: str
+    identical: int = 0
+    different: int = 0
+    not_checked: int = 0
+    reasons: tuple[str, ...] = ()
+    differences: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class StateMigrationPlan:
     """Pure planning result; issues prohibit preparing or publishing any copy."""
 
@@ -126,6 +157,7 @@ class StateMigrationPlan:
     caches: tuple[CacheMigration, ...] = ()
     issues: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    request_proofs: tuple[RequestProofSummary, ...] = ()
 
     @property
     def compatible(self) -> bool:

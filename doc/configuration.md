@@ -341,4 +341,25 @@ the removal of an active leaf publication trigger, including an omitted legacy
 trigger that used its source default. Zero seconds always becomes urgent-event-only
 publication, even for an old leaf-only setup; no period is selected interactively.
 This conversion also applies when the LLM profile has already been upgraded.
+The conductor decision is made for the complete selected set before runtime
+profiles are constructed; target order does not select defaults. An explicit
+legacy `interval` identifies a conductor to convert. Without it, an explicit
+`interval_sec` is preserved, including the conductor's bytes, even while legacy
+LLM profiles are converted. If both keys are absent, all-legacy profiles select
+the source default 30; all-current profiles retain the current default 5 and
+the conductor's bytes. A mixed set with neither key is ambiguous and exits 2
+before writes. Declare `--source-version 1.1.4` only for a legacy conductor, or
+set its intended `interval_sec` explicitly. The source declaration resolves
+omitted legacy seconds to 30 without converting current LLM profiles backward.
+An all-legacy profile selection or explicit source declaration also reports
+the removed source-default leaf trigger when seconds are explicit and the
+conductor's bytes remain unchanged.
+
+Provider type case and credential fallback follow the released loader. An
+environment key containing non-whitespace characters takes precedence; a blank
+environment key falls back to the literal key. Stored values are preserved and
+the OpenAI Authorization value is stripped only when constructing the header,
+as before. One command-local environment snapshot is used for both sides of
+the comparison. No credential values or hashes are included in diagnostics.
+Windows environment-variable lookup remains case insensitive in that snapshot.
 See [release coordination](https://github.com/Necrofox/llm-conductor/issues/41).

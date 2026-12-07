@@ -66,6 +66,45 @@ conflicts, and counts selected works/files, converted stages/leaves, cache
 mappings and unmapped cache entries. Cache mappings do not predict API calls.
 Output contains paths and reasons, not prompts, text or credentials.
 
+The preview reports three independent kinds of evidence. `Profile proof`
+compares effective endpoint, prompts, sampling and validation/content settings
+for each output branch and stage. A `current` branch means the profile already
+uses the current format; it does not reconstruct a missing 1.1.4 profile.
+`Request proof (selected)` compares assembled provider payloads for selected
+file/profile/stage inputs. `Request proof (accepted)` separately checks inputs
+used by existing accepted records. The accepted-state summary and cache mapping
+counts describe conversion, not the number of proved future requests or API calls.
+
+For example, a fresh work can report `identical=1` for translation and
+`not checked=1; reasons: verification_input_unavailable` for verification.
+No translation is generated just to finish this preview. A frozen draft or an
+available verify-only translated view can supply a verification input. Missing
+future inputs permit migration with explicit incomplete coverage; a missing
+required resource, different request, or unprovable accepted record exits 2 and
+blocks the entire set. Config-only selection checks profiles and explicitly
+leaves leaf requests unchecked. Known differences are reported by field name,
+such as `api_timeout` or `provider_payload.messages`, without their values.
+
+`Migration file create`, `replace`, and `unchanged` describe the plan. Write mode
+uses the same checks before publication and reports actual replacements,
+restoration attempts and backup/journal paths, including on failure. A preview
+is not a reusable authorization: write mode replans and rechecks input hashes.
+
+Typical preview scenarios:
+
+- `migrate --target ready-job.toml --dry-run`: with matching accepted inputs or
+  a complete selected draft, the profile/request comparisons are identical and
+  verification coverage has no unavailable inputs. A compatible set exits 0.
+- `migrate --target fresh-job.toml --dry-run --no-cache`: original leaves can be
+  checked before any translation exists. Future verification inputs are reported
+  as not checked; equivalent profiles and no incompatible accepted state still
+  permit exit 0. No preview inference is performed to fill the missing inputs.
+- `migrate --target mixed-job.toml --dry-run`: mixed current/legacy profiles with
+  neither heartbeat key are refused with exit 2. Resolve the conductor's origin
+  or set explicit seconds before retrying. Similarly, changing the legacy model
+  before migrating its accepted work can make stored full keys incompatible;
+  migration refuses the set rather than substituting a request or losing work.
+
 Original snapshots and prepared copies remain in
 `.conductor-migrations/<operation>/` beside `conductor.toml`. Each replacement
 is individually atomic; there is no transaction spanning SQLite, profiles,

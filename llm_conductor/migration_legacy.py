@@ -110,8 +110,9 @@ def legacy_runtime(document: Mapping[str, Any], operation: str, branch: str,
         sampling.update(selected)
     sampling['temp'] = sampling.pop('temperature')
     env = os.environ if environ is None else environ
-    key = env.get(api['key_env'], '').strip() or api['key'].strip() or None
-    return dict(sampling, api_type=api['type'], api_url=api['url'], model=api['model'],
+    env_key = env.get(api['key_env'], '') if api['key_env'] else ''
+    key = (env_key if env_key.strip() else api['key']) or None
+    return dict(sampling, api_type=api['type'].lower(), api_url=api['url'], model=api['model'],
                 api_key=key, api_timeout=api['timeout'], max_retries=api['max_retries'],
                 retry_backoff_factor=api['retry_backoff_factor'], keep_alive=api['keep_alive'],
                 max_tokens_param=api['max_tokens_param'], system_prompt=stage['prompts']['system'],
@@ -119,8 +120,21 @@ def legacy_runtime(document: Mapping[str, Any], operation: str, branch: str,
                 processing=processing, allowed_scripts=tuple(source['validation']['allowed_scripts']))
 
 
+def _validate_profile_tables(document: Mapping[str, Any]) -> None:
+    """Reject malformed containers before inspecting format markers."""
+    for operation in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
+        stage = document.get(operation, {})
+        if not isinstance(stage, Mapping):
+            raise ConfigValidationError(f'Invalid profile: [{operation}] must be a table')
+        for name in ('api', 'prompts', 'sampling'):
+            table = stage.get(name, {})
+            if not isinstance(table, Mapping):
+                raise ConfigValidationError(f'Invalid profile: [{operation}.{name}] must be a table')
+
+
 def is_legacy_profile(document: Mapping[str, Any]) -> bool:
     """Recognize source-only selectors instead of guessing an overlapping shape."""
+    _validate_profile_tables(document)
     return (any(name in document.get(OPERATION_TRANSLATION, {}).get(table, {})
                 for table in ('prompts', 'sampling') for name in MIGRATION_BRANCHES)
             or 'edit' in document.get(OPERATION_VERIFICATION, {}).get('prompts', {}))
@@ -128,6 +142,7 @@ def is_legacy_profile(document: Mapping[str, Any]) -> bool:
 
 def is_current_profile(document: Mapping[str, Any]) -> bool:
     """Recognize an explicit current profile; empty documents remain source inputs."""
+    _validate_profile_tables(document)
     current = any('user' in document.get(stage, {}).get('prompts', {})
                   for stage in (OPERATION_TRANSLATION, OPERATION_VERIFICATION))
     current = current or any(transport in document.get(stage, {}).get('sampling', {})

@@ -575,6 +575,12 @@ MIGRATION_PHASE_APPLYING = 'APPLYING'
 MIGRATION_PHASE_COMMITTED = 'COMMITTED'
 MIGRATION_PHASE_RESTORING = 'RESTORING'
 MIGRATION_PHASE_RESTORED = 'RESTORED'
+MIGRATION_PROOF_IDENTICAL = 'identical'
+MIGRATION_PROOF_DIFFERENT = 'different'
+MIGRATION_PROOF_NOT_CHECKED = 'not_checked'
+MIGRATION_PROOF_SELECTED = 'selected'
+MIGRATION_PROOF_ACCEPTED = 'accepted'
+MIGRATION_FUTURE_INPUT_UNAVAILABLE = 'verification_input_unavailable'
 CACHE_SECONDS_PER_DAY = 86400
 # Separate keyed requests from legacy prompts hashed with the marker removed,
 # including the empty-string resource key. Unkeyed hashes stay compatible.

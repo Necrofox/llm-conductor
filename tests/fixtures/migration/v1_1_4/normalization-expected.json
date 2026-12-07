@@ -1,0 +1,413 @@
+{
+    "baseline_commit": "35626c23a7a058ef97c4509a52548cc8960259c9",
+    "inputs_sha256": "e1896f26b7512c3694b710a76ca03245944a78961c4b6d1e6bd8cb69f73f802e",
+    "configs": {
+        "normalization": {
+            "effective": {
+                "translation_api": {
+                    "url": "https://fixture.invalid/v1/chat/completions",
+                    "api_type": "openai",
+                    "timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "fixture",
+                    "system_prompt": "System",
+                    "api_key": " environment key ",
+                    "key_env": "FIXTURE_ENV_KEY",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "verification_api": {
+                    "url": "http://fixture.invalid/api/chat",
+                    "api_type": "ollama",
+                    "timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "fixture",
+                    "system_prompt": "Edit",
+                    "api_key": " literal fallback ",
+                    "key_env": "FIXTURE_EMPTY_KEY",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens"
+                },
+                "translation_strict": {
+                    "prompt": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} ",
+                    "temp": 0.3,
+                    "num_predict": 150,
+                    "num_ctx": 2048,
+                    "top_p": 0.15,
+                    "top_k": 5,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "translation_style": {
+                    "prompt": "Style {GLOSSARY}{LINGUISTIC_CONTEXT} ",
+                    "temp": 0.8,
+                    "num_predict": 200,
+                    "num_ctx": 3072,
+                    "top_p": 0.95,
+                    "top_k": 60,
+                    "repeat_penalty": 1.25,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "verification": {
+                    "prompt": "Verify {ORIGINAL_TEXT} ",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "\n\n",
+                        "<|im_end|>",
+                        "<|im_start|>"
+                    ],
+                    "omit_parameters": []
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval": 100,
+                    "interval_sec": 30
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": []
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "requests": {
+                "style": {
+                    "runtime": {
+                        "api_url": "https://fixture.invalid/v1/chat/completions",
+                        "api_type": "openai",
+                        "api_key": " environment key ",
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "fixture",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "System",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Style {GLOSSARY}{LINGUISTIC_CONTEXT} ",
+                        "temp": 0.8,
+                        "num_predict": 200,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "",
+                        "hints": [],
+                        "request_prompt": "Style  ",
+                        "masked_text": "Hello [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "b3e5457cdd1e4c028d2f268d7a52a60f",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "4cf9d4f0069f",
+                            "system_prompt": "a45da96d0bf6",
+                            "prompt_template": "1d3bf69f0490",
+                            "hints": "d41d8cd98f00",
+                            "glossary": "d41d8cd98f00",
+                            "mode": "a1b01e734b57",
+                            "sampling": "e35bed3397d3",
+                            "api_url": "8bcab3138b96",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " ",
+                        "core": "Hello <b>{0}</b>",
+                        "suffix": " "
+                    },
+                    "sampling_identity": "{\"parameters\": {\"frequency_penalty\": 0.0, \"max_tokens\": 200, \"presence_penalty\": 0.0, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.8, \"top_p\": 0.95}, \"transport\": \"openai-sampling-v1\"}",
+                    "payload": {
+                        "model": "fixture",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "System"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Style  Hello [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "max_tokens": 200,
+                        "temperature": 0.8,
+                        "top_p": 0.95,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ]
+                    }
+                },
+                "strict": {
+                    "runtime": {
+                        "api_url": "https://fixture.invalid/v1/chat/completions",
+                        "api_type": "openai",
+                        "api_key": " environment key ",
+                        "api_timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "fixture",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "System",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} ",
+                        "temp": 0.3,
+                        "num_predict": 150,
+                        "num_ctx": 2048,
+                        "top_p": 0.15,
+                        "top_k": 5,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "",
+                        "hints": [],
+                        "request_prompt": "Strict  ",
+                        "masked_text": "Hello [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "6e24f4344b8e576109c36cc101b20c33",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "18bba49526b1",
+                            "model": "4cf9d4f0069f",
+                            "system_prompt": "a45da96d0bf6",
+                            "prompt_template": "f3ac3d727528",
+                            "hints": "d41d8cd98f00",
+                            "glossary": "d41d8cd98f00",
+                            "mode": "2133fd717402",
+                            "sampling": "ad2a2a3a2057",
+                            "api_url": "8bcab3138b96",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " ",
+                        "core": "Hello <b>{0}</b>",
+                        "suffix": " "
+                    },
+                    "sampling_identity": "{\"parameters\": {\"frequency_penalty\": 0.0, \"max_tokens\": 150, \"presence_penalty\": 0.0, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.3, \"top_p\": 0.15}, \"transport\": \"openai-sampling-v1\"}",
+                    "payload": {
+                        "model": "fixture",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "System"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Strict  Hello [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "max_tokens": 150,
+                        "temperature": 0.3,
+                        "top_p": 0.15,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ]
+                    }
+                },
+                "verification": {
+                    "runtime": {
+                        "api_url": "http://fixture.invalid/api/chat",
+                        "api_type": "ollama",
+                        "api_key": " literal fallback ",
+                        "api_timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "fixture",
+                        "allowed_scripts": [],
+                        "processing": {
+                            "required_content_pattern": "\\p{L}",
+                            "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                        },
+                        "system_prompt": "Edit",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens",
+                        "prompt": "Verify {ORIGINAL_TEXT} ",
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "\n\n",
+                            "<|im_end|>",
+                            "<|im_start|>"
+                        ],
+                        "omit_parameters": []
+                    },
+                    "request": {
+                        "glossary_string": "",
+                        "hints": [],
+                        "request_prompt": "Verify \n[ORIGINAL]:  Hello [T0][T1][T2] \n(reference only - marker numbers may not align with the text below)\n ",
+                        "masked_text": "Привет [T0][T1][T2]",
+                        "tag_map": {
+                            "[T0]": "<b>",
+                            "[T1]": "{0}",
+                            "[T2]": "</b>"
+                        },
+                        "cache_key": "72dcc3a5078986cdf5ff2cb3fe12b79e",
+                        "fingerprints": {
+                            "cache_key_version": "e4da3b7fbbce",
+                            "operation_type": "fbad4b6f1e71",
+                            "model": "4cf9d4f0069f",
+                            "system_prompt": "7dce12200496",
+                            "prompt_template": "7a39e05c5c65",
+                            "hints": "d41d8cd98f00",
+                            "glossary": "d41d8cd98f00",
+                            "mode": "fbad4b6f1e71",
+                            "sampling": "d3de6b7a867d",
+                            "api_url": "1361219d1471",
+                            "allowed_scripts": "d75171398898",
+                            "content_rules": "0f86d120817b"
+                        },
+                        "allowed_scripts": [],
+                        "prefix": " ",
+                        "core": "Привет <b>{0}</b>",
+                        "suffix": " "
+                    },
+                    "sampling_identity": "{\"frequency_penalty\": 0.0, \"num_ctx\": 2048, \"num_predict\": 200, \"presence_penalty\": 0.0, \"repeat_penalty\": 1.1, \"stop\": [\"\\n\\n\", \"<|im_end|>\", \"<|im_start|>\"], \"temperature\": 0.2, \"top_k\": 40, \"top_p\": 0.9}",
+                    "payload": {
+                        "model": "fixture",
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": "Edit"
+                            },
+                            {
+                                "role": "user",
+                                "content": "Verify \n[ORIGINAL]:  Hello [T0][T1][T2] \n(reference only - marker numbers may not align with the text below)\n Привет [T0][T1][T2]"
+                            }
+                        ],
+                        "stream": false,
+                        "options": {
+                            "temperature": 0.2,
+                            "top_p": 0.9,
+                            "top_k": 40,
+                            "num_predict": 200,
+                            "num_ctx": 2048,
+                            "repeat_penalty": 1.1,
+                            "frequency_penalty": 0.0,
+                            "presence_penalty": 0.0,
+                            "stop": [
+                                "\n\n",
+                                "<|im_end|>",
+                                "<|im_start|>"
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "source_sha256": {
+        "llm_conductor/config.py": "3550714e1fcc67e1b2715cb1632ed0e26d08502e8477b6745dbdd10828f7f4db",
+        "llm_conductor/core/api_client.py": "964c414b8d2c9b48b117c4b13109013723cc32ceaecbd72a61d905a903eb877f"
+    }
+}

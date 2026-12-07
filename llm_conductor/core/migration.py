@@ -17,11 +17,20 @@ from llm_conductor.constants import (
     CACHE_SECONDS_PER_DAY,
     INPUT_FROZEN_DRAFT,
     LEGACY_MIGRATION_KEY_VERSION,
+    MIGRATION_FUTURE_INPUT_UNAVAILABLE,
+    MIGRATION_PROOF_ACCEPTED,
+    MIGRATION_PROOF_DIFFERENT,
+    MIGRATION_PROOF_IDENTICAL,
+    MIGRATION_PROOF_NOT_CHECKED,
+    MIGRATION_PROOF_SELECTED,
     MIGRATION_STRICT_BRANCH,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROGRESS_DB_FILENAME,
     RESOURCE_KEY_CACHE_NAMESPACE,
+    RUN_STAGE_ALL,
+    RUN_STAGE_TRANSLATE,
+    RUN_STAGE_VERIFY,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
@@ -29,12 +38,14 @@ from llm_conductor.core.api_client import build_model_payload
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.migration_guard import require_no_migration
+from llm_conductor.core.migration_proof import RequestProofCounter, RequestProofError
 from llm_conductor.core.migration_types import (
     CacheMigration,
     DatabaseMigration,
     MigratedLeaf,
     MigrationFile,
     MigrationProfile,
+    MigrationWork,
     StateMigrationPlan,
     StateMigrationSelection,
     thaw,
@@ -99,12 +110,42 @@ def _proof(file: MigrationFile, profile: MigrationProfile, operation: str,
     old_wire = build_model_payload(before.masked_text, dict(old, prompt=before.request_prompt))
     new_wire = build_model_payload(after.masked_text, dict(new, prompt=after.request_prompt))
     fields = ('api_url', 'api_type', 'api_key', 'allowed_scripts')
-    if (old_wire != new_wire or any(old.get(key) != new.get(key) for key in fields)
-            or old['processing'].identity != new['processing'].identity
-            or (before.prefix, before.suffix, before.tag_map) != (after.prefix, after.suffix, after.tag_map)):
-        raise ProgressError('incompatible: effective request changed')
+    differences = [key for key in fields if old.get(key) != new.get(key)]
+    if old_wire != new_wire:
+        differences.extend(f'provider_payload.{key}' for key in ('model', 'messages', 'stream')
+                           if old_wire.get(key) != new_wire.get(key))
+        old_sampling = {key: value for key, value in old_wire.items() if key not in ('model', 'messages', 'stream')}
+        new_sampling = {key: value for key, value in new_wire.items() if key not in ('model', 'messages', 'stream')}
+        if old_sampling != new_sampling:
+            differences.append('provider_payload.sampling')
+    if old['processing'].identity != new['processing'].identity:
+        differences.append('processing')
+    if (before.prefix, before.suffix, before.tag_map) != (after.prefix, after.suffix, after.tag_map):
+        differences.append('masking_or_boundary_whitespace')
+    if differences:
+        raise RequestProofError(tuple(differences))
+    if file.is_current:
+        if before.cache_key is None:
+            raise ProgressError('unavailable: current request identity')
+        return before.cache_key, after
     mode = profile.branch if operation == OPERATION_TRANSLATION else OPERATION_VERIFICATION
     return legacy_key(old, before, value, operation, mode, path), after
+
+
+def _checked_proof(counter: RequestProofCounter, root: str, file: MigrationFile,
+                   profile: MigrationProfile, operation: str, value: str, original: str | None,
+                   segments: list[Any], scope: str | None) -> tuple[str, LeafRequest]:
+    """Use the shared proof and optionally record its value-free coverage."""
+    try:
+        result = _proof(file, profile, operation, value, original, segments)
+    except RequestProofError as exc:
+        if scope is not None:
+            counter.record(root, file.relative_path, profile.branch, operation, scope,
+                           MIGRATION_PROOF_DIFFERENT, differences=exc.differences)
+        raise
+    if scope is not None:
+        counter.record(root, file.relative_path, profile.branch, operation, scope, MIGRATION_PROOF_IDENTICAL)
+    return result
 
 
 def _walk(tree: Any, path: tuple[Any, ...] = ()):
@@ -248,7 +289,7 @@ def _validate_current_file(file: MigrationFile, snapshot: ReviewSnapshot, stages
 
 def _migrate_stage(file: MigrationFile, header: FileStageHeader, rows: Sequence[WorkLeaf],
                    accepted: _LeafIndex, imports: Mapping[str, str], collisions: _Collisions,
-                   map_cache: _CacheMapper, warnings: list[str], root: str,
+                   map_cache: _CacheMapper, warnings: list[str], root: str, counter: RequestProofCounter,
                    ) -> tuple[FileStageHeader, tuple[MigratedLeaf, ...]]:
     """Prove and convert one legacy stage while retaining accepted row contents."""
     operation = _stage_operation(header)
@@ -278,8 +319,8 @@ def _migrate_stage(file: MigrationFile, header: FileStageHeader, rows: Sequence[
     changes = []
     for row in rows:
         segments, original, value = _accepted_input(file, row, accepted, imports)
-        old_key, request = _proof(file, profile, operation, value,
-                                  original if operation == OPERATION_VERIFICATION else None, segments)
+        old_key, request = _checked_proof(counter, root, file, profile, operation, value,
+            original if operation == OPERATION_VERIFICATION else None, segments, MIGRATION_PROOF_ACCEPTED)
         if old_key != row.cache_key:
             raise ProgressError('incompatible: stored full leaf key does not match source request')
         new_key = request.cache_key
@@ -293,6 +334,45 @@ def _migrate_stage(file: MigrationFile, header: FileStageHeader, rows: Sequence[
                     fingerprints_json=json.dumps(request.fingerprints, sort_keys=True))))
         map_cache(operation, old_key, request)
     return target_header, tuple(changes)
+
+
+def _scan_requests(work: MigrationWork, file: MigrationFile, accepted: _LeafIndex,
+                   imports: Mapping[str, str], map_cache: _CacheMapper,
+                   counter: RequestProofCounter) -> None:
+    """Prove selected requests and reconstruct cache inputs in the same leaf walk."""
+    source = thaw(file.source)
+    for profile in file.profiles:
+        selected = file.selected_branch is None or file.selected_branch == profile.branch
+        translates = selected and file.stage in (RUN_STAGE_ALL, RUN_STAGE_TRANSLATE)
+        verifies = selected and file.stage in (RUN_STAGE_ALL, RUN_STAGE_VERIFY)
+        rules = profile.old[OPERATION_TRANSLATION]['processing']
+        for segments, original in _walk(source):
+            eligible = rules.accepts(original)
+            old_key = None
+            cached = None
+            if eligible:
+                old_key, request = _checked_proof(counter, work.root, file, profile, OPERATION_TRANSLATION,
+                    original, None, segments, MIGRATION_PROOF_SELECTED if translates else None)
+                if file.is_current:
+                    old_key = request.cache_key
+                else:
+                    cached = map_cache(OPERATION_TRANSLATION, old_key, request)
+            leaf_path = KeyPath(tuple(segments)).report_key()
+            translation = accepted.get((file.relative_path, STAGE_TRANSLATED, leaf_path))
+            value = (_verification_cache_input(file, segments, old_key, translation, imports, cached)
+                     if old_key is not None else _frozen_string_at(file.draft, segments))
+            if value is None and file.stage == RUN_STAGE_VERIFY and file.draft is None:
+                value = _frozen_string_at(file.translated, segments)
+            if value is None:
+                if verifies and eligible:
+                    counter.record(work.root, file.relative_path, profile.branch, OPERATION_VERIFICATION,
+                        MIGRATION_PROOF_SELECTED, MIGRATION_PROOF_NOT_CHECKED, reason=MIGRATION_FUTURE_INPUT_UNAVAILABLE)
+                continue
+            if profile.old[OPERATION_VERIFICATION]['processing'].accepts(value):
+                old_key, request = _checked_proof(counter, work.root, file, profile, OPERATION_VERIFICATION,
+                    value, original, segments, MIGRATION_PROOF_SELECTED if verifies else None)
+                if not file.is_current:
+                    map_cache(OPERATION_VERIFICATION, old_key, request)
 
 
 def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOperationsProtocol,
@@ -312,6 +392,7 @@ def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOpera
     databases = []
     issues: list[str] = []
     warnings: list[str] = []
+    counter = RequestProofCounter()
     cache_documents: dict[str, dict[str, Any]] = {}
     cache_targets: dict[tuple[str, str], tuple[str, str]] = {}
     converted: dict[str, set[str]] = {}
@@ -361,6 +442,9 @@ def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOpera
                 if file.is_current:
                     _validate_current_file(file, snapshot, stages, accepted, imports, collisions)
             legacy_files = tuple(file for file in work.files if not file.is_current)
+            for file in work.files:
+                if file.is_current:
+                    _scan_requests(work, file, accepted, imports, lambda *_: None, counter)
             if not legacy_files:
                 continue
             documents: dict[str, dict[str, Any]] = {}
@@ -429,25 +513,13 @@ def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOpera
                 where = f'{work.root} / {header.relative_path} ({header.stage})'
                 target_header, leaves = _migrate_stage(
                     file, header, stages.get(identity, ()), accepted, imports, collisions,
-                    map_cache, warnings, work.root)
+                    map_cache, warnings, work.root, counter)
                 headers.append(target_header)
                 changes.extend(leaves)
             # Enumerate selected source requests too: cache-only work has no accepted rows.
             for file in legacy_files:
                 where = f'{work.root} / {file.relative_path}'
-                source = thaw(file.source)
-                for profile in file.profiles:
-                    for segments, original in _walk(source):
-                        if not profile.old[OPERATION_TRANSLATION]['processing'].accepts(original):
-                            continue
-                        old_key, request = _proof(file, profile, OPERATION_TRANSLATION, original, None, segments)
-                        cached = map_cache(OPERATION_TRANSLATION, old_key, request)
-                        leaf_path = KeyPath(tuple(segments)).report_key()
-                        translation = accepted.get((file.relative_path, STAGE_TRANSLATED, leaf_path))
-                        value = _verification_cache_input(file, segments, old_key, translation, imports, cached)
-                        if value is not None:
-                            old_key, request = _proof(file, profile, OPERATION_VERIFICATION, value, original, segments)
-                            map_cache(OPERATION_VERIFICATION, old_key, request)
+                _scan_requests(work, file, accepted, imports, map_cache, counter)
             if headers:
                 databases.append(DatabaseMigration(work.root, tuple(headers), tuple(changes),
                                                    snapshot.journal is not None))
@@ -466,4 +538,4 @@ def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOpera
     warnings.extend(f'{cache.path}: {cache.unavailable} cache entry/entries not carried '
                     '(expired, unsupported, or no proved selected request); original entries are retained'
                     for cache in caches if cache.unavailable)
-    return StateMigrationPlan(selection, tuple(databases), caches, tuple(issues), tuple(warnings))
+    return StateMigrationPlan(selection, tuple(databases), caches, tuple(issues), tuple(warnings), counter.summaries())

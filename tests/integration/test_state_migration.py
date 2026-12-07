@@ -119,7 +119,8 @@ def planner(root, files=None):
     files = files or FileOperations()
     return UpgradePlanner(str(root / 'conductor.toml'), str(root / 'llm.toml'),
                           lambda llm, conductor, base: Config(
-                              ConfigData.from_toml(llm, conductor, base_dir=base), logger), files, logger)
+                              replace(ConfigData.from_toml(llm, conductor, base_dir=base),
+                                      cache_enabled=False), logger), files, logger)
 
 
 def contents(root):

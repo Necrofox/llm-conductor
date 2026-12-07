@@ -172,6 +172,8 @@ def main():
     """Export evidence from an isolated archive of the pinned release."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--inputs', type=Path, default=FIXTURES / 'inputs.json',
+                        help='Synthetic fixture inputs; existing frozen evidence is never overwritten')
     args = parser.parse_args()
     sys.path.insert(0, str(REPO))
     from llm_conductor.core.io import FileOperations, safe_read_file, safe_write_file
@@ -180,7 +182,7 @@ def main():
     if destination.exists():
         parser.error('--output must be a new directory; frozen evidence is never overwritten')
     file_ops = FileOperations()
-    input_text = safe_read_file(str(FIXTURES / 'inputs.json'), 'synthetic baseline inputs', file_ops, as_text=True)
+    input_text = safe_read_file(str(args.inputs), 'synthetic baseline inputs', file_ops, as_text=True)
     archive = subprocess.run(
         ['git', 'archive', '--format=zip', BASELINE, 'llm_conductor'],
         cwd=REPO, check=True, capture_output=True, timeout=60,
