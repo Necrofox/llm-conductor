@@ -105,8 +105,15 @@ ordering still records the replacement so an older snapshot cannot overwrite it.
 
 Heartbeat `progress_state.json` keeps atomic replacement but skips storage
 synchronization: losing its latest update after a system crash is acceptable.
-`updated_at` and `elapsed_sec` advance on the time pulse and on leaf, file,
-and stage boundaries. `last_progress_at` and `progress.leaves_done` advance
+One background writer takes a detached snapshot under the state lock and
+serializes and writes it outside that lock. Frequent updates coalesce without
+a queue of snapshots. Leaf processing updates memory without waiting for IO.
+Start, accepted stop, file/run errors and final state request urgent publication;
+ordinary file/stage changes wait for the next snapshot. The timer delay
+(`[heartbeat].interval_sec`, default 5 seconds) starts after an attempt finishes;
+zero keeps urgent events only. Slow IO can delay publication without accumulating
+missed timer ticks. `updated_at` and `elapsed_sec` advance when a snapshot is
+published. `last_progress_at` and `progress.leaves_done` advance
 only when a leaf finishes. `activity` is `waiting_api` during the model call,
 including retry backoff and preflight, and `processing` otherwise. A snapshot
 whose `updated_at` moved while `last_progress_at` and `leaves_done` did not

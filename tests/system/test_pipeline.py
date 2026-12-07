@@ -1573,7 +1573,6 @@ def test_heartbeat_updates_while_the_api_call_is_outstanding(workspace, model, r
     workspace.write_configs(
         preflight__check_availability=False,
         heartbeat__interval_sec=1,
-        heartbeat__interval=0,
     )
     workspace.write_json("one.json", {"title": "Hello"})
     path = _progress(workspace)
@@ -1607,7 +1606,6 @@ def test_heartbeat_updates_during_retry_backoff(workspace, model, run_main):
     workspace.write_configs(
         preflight__check_availability=False,
         heartbeat__interval_sec=1,
-        heartbeat__interval=0,
         translation__api__max_retries=3,
         translation__api__retry_backoff_factor=3,
     )

@@ -534,6 +534,15 @@ Heartbeat JSON: `{cache_dir}/progress_state.json` (written even with
 resume authority. Accepted progress is described under
 [Progress database](pipeline.md#progress-database).
 
+One background writer publishes coalesced snapshots. The timer is
+`[heartbeat].interval_sec` (default 5 seconds; 0 means urgent events only).
+Start, accepted stop, file/run errors and final state wake it immediately;
+ordinary file/stage/leaf updates can wait for the next snapshot. Urgent requests
+may coalesce too. Slow IO can delay publication. Normal finalization waits for
+the terminal attempt, including existing IO retries; a diagnosed write failure
+does not fail translation or prevent shutdown. Leaf processing never waits for
+heartbeat disk IO. There is no leaf-count publication trigger.
+
 Read `last_progress_at`, `progress.leaves_done`, and `activity` for work
 done. `updated_at` and `elapsed_sec` also move on
 `[heartbeat].interval_sec` while a request or retry is waiting

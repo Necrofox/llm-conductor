@@ -34,7 +34,6 @@ from llm_conductor.constants import (
     DEFAULT_FAIL_ON_ANY_ERROR,
     DEFAULT_FILE_OPERATION_TIMEOUT,
     DEFAULT_GLOSSARY_CACHE_MAX_SIZE,
-    DEFAULT_HEARTBEAT_INTERVAL,
     DEFAULT_HEARTBEAT_INTERVAL_SEC,
     DEFAULT_LARGE_FILE_THRESHOLD_MB,
     DEFAULT_LOG_DIR,
@@ -705,14 +704,13 @@ CONDUCTOR_SCHEMA = FileSchema(
             ),
         )),
         Section(("heartbeat",), "Progress snapshot for external monitors (progress_state.json).", (
-            Setting("interval", ValueKind.INTEGER, DEFAULT_HEARTBEAT_INTERVAL,
-                    "Rewrite progress_state.json every N string leaves "
-                    "(>= 0; 0 = only on file/stage/run boundaries)."),
             Setting("interval_sec", ValueKind.INTEGER, DEFAULT_HEARTBEAT_INTERVAL_SEC,
-                    "Also rewrite progress_state.json at least this often, in seconds, "
-                    "while a run is in progress, including while a request is waiting "
-                    "(>= 0; 0 = no time-based updates). Refreshes the snapshot time "
-                    "and elapsed time only; completed-leaf counts stay unchanged."),
+                    "Delay in seconds after a publication attempt before the next timer "
+                    "snapshot, including while an API request waits (>= 0; 0 = urgent "
+                    "events only). Start, accepted stop, errors and final state wake one "
+                    "background writer; frequent changes coalesce. Timer snapshots refresh "
+                    "time without advancing leaf counts or last_progress_at. Independent "
+                    "of resume.save_interval."),
         )),
         Section(("limits",), "Safety limits.", (
             Setting("max_recursion_depth", ValueKind.INTEGER, DEFAULT_MAX_RECURSION_DEPTH,

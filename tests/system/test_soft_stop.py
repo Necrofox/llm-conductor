@@ -8,6 +8,7 @@ retry suppression, stage and file boundaries, and a forced finalization.
 """
 import json
 import signal
+import threading
 import time
 
 import pytest
@@ -127,6 +128,8 @@ def test_signals_during_terminal_writes_do_not_restart_finalization(
 
     calls = []
     fired = []
+    heartbeat_entered = threading.Event()
+    heartbeat_release = threading.Event()
 
     def interrupt(current):
         calls.append(current)
@@ -156,14 +159,28 @@ def test_signals_during_terminal_writes_do_not_restart_finalization(
         return original_preview(self)
 
     def heartbeat_write(path, data, description, *args, **kwargs):
-        if json.loads(data)['status'] != 'running':
-            interrupt('heartbeat')
+        if point == 'heartbeat' and json.loads(data)['status'] != 'running' and not fired:
+            heartbeat_entered.set()
+            assert heartbeat_release.wait(3)
         return original_write(path, data, description, *args, **kwargs)
+
+    original_wait = HeartbeatWriter._wait_for_attempt
+
+    def wait(self, generation):
+        if point == 'heartbeat' and not fired:
+            assert heartbeat_entered.wait(3)
+            try:
+                # Signal delivery belongs to the main thread, while IO is blocked.
+                interrupt('heartbeat')
+            finally:
+                heartbeat_release.set()
+        return original_wait(self, generation)
 
     monkeypatch.setattr(CacheManager, 'save', save)
     monkeypatch.setattr(runner_module, 'safe_write_file', write)
     monkeypatch.setattr(TargetRunner, '_write_preview', preview)
     monkeypatch.setattr(heartbeat_module, 'safe_write_file', heartbeat_write)
+    monkeypatch.setattr(HeartbeatWriter, '_wait_for_attempt', wait)
     assert run_main(*RUN, '--preview-output', 'preview.jsonl') == EXIT_INTERRUPTED
     assert fired == [True]
     for single_write in ('translation', 'verification', 'run report', 'usage report', 'preview'):

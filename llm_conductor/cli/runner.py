@@ -435,6 +435,13 @@ class TargetRunner:
         self._forced_interruption = False
         self._report_ready = False
         self._outcomes: List[FileOutcome] = []
+        self._heartbeat: Optional[HeartbeatWriter] = None
+
+    def _record_problem(self, status: ExitStatus, code: int, reason: str) -> None:
+        """Record a run error before requesting its heartbeat publication."""
+        status.record(code, reason)
+        if self._heartbeat is not None and not is_forced_stop():
+            self._heartbeat.set_problems(status.records)
 
     def _write_preview(self) -> bool:
         """Write the preview JSONL when one was requested."""
@@ -692,7 +699,7 @@ class TargetRunner:
             message = (f"{operation_type}: failure ratio {ratio:.1%} exceeds the "
                        f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
             config.logger.error(message)
-            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+            self._record_problem(status, EXIT_FAILURE_RATIO_EXCEEDED, message)
             self._warn_residual_cache_miss_ratio(operation_type, ratio)
 
         failed = [o.entry.relative_path for o in outcomes if o.status is FileStatus.FAILED]
@@ -703,7 +710,7 @@ class TargetRunner:
                 message = (f"file failure ratio {ratio:.1%} exceeds the "
                            f"[resilience].max_failure_ratio threshold of {threshold:.1%}")
                 config.logger.error(message)
-                status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+                self._record_problem(status, EXIT_FAILURE_RATIO_EXCEEDED, message)
 
         if config.resilience.fail_on_any_error and config.leaf_outcomes.has_untreated_error():
             message = (
@@ -711,7 +718,7 @@ class TargetRunner:
                 "([resilience].fail_on_any_error is enabled)"
             )
             config.logger.error(message)
-            status.record(EXIT_FAILURE_RATIO_EXCEEDED, message)
+            self._record_problem(status, EXIT_FAILURE_RATIO_EXCEEDED, message)
 
     def _process_file_entries(self, status: ExitStatus, heartbeat: HeartbeatWriter,
                               pipeline: FilePipeline, entries: Sequence,
@@ -748,9 +755,9 @@ class TargetRunner:
             heartbeat.on_file_done(entry.relative_path, outcome.status.value)
 
             if outcome.status is FileStatus.CRASHED:
-                status.record(EXIT_INTERNAL_ERROR, f"internal error while processing {entry.relative_path}")
+                self._record_problem(status, EXIT_INTERNAL_ERROR, f"internal error while processing {entry.relative_path}")
             if outcome.status is FileStatus.ABORTED:
-                status.record(EXIT_CONSECUTIVE_FAILURES,
+                self._record_problem(status, EXIT_CONSECUTIVE_FAILURES,
                               f"{outcome.tripped_operation} stopped by the circuit breaker")
                 skipped = len(entries) - index
                 if skipped:
@@ -869,7 +876,7 @@ class TargetRunner:
             if checking:
                 heartbeat.set_activity(HEARTBEAT_ACTIVITY_PROCESSING)
         if not available:
-            status.record(EXIT_API_UNAVAILABLE, "an API endpoint is not available")
+            self._record_problem(status, EXIT_API_UNAVAILABLE, "an API endpoint is not available")
             return
 
         progress = ProgressStore.open(
@@ -982,7 +989,7 @@ class TargetRunner:
                     self._report(self._outcomes, status)
                 self._write_run_artifacts()
             if not self._write_preview():
-                status.record(EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
+                self._record_problem(status, EXIT_INTERNAL_ERROR, "failed to write the preview JSONL")
         except Exception as exc:
             if not is_shutdown_requested():
                 raise
@@ -1005,7 +1012,6 @@ class TargetRunner:
         )
         heartbeat = HeartbeatWriter(
             cache_dir=self._config.cache_dir,
-            interval=self._config.heartbeat_interval,
             interval_sec=self._config.heartbeat_interval_sec,
             file_ops=self._config.file_ops,
             logger=self._config.logger,
@@ -1014,6 +1020,7 @@ class TargetRunner:
             stages=union_ops,
             glossary=first_glossary,
         )
+        self._heartbeat = heartbeat
         terminal_status = HEARTBEAT_STATUS_COMPLETED
         set_stop_observer(heartbeat.note_stop)
         try:
@@ -1036,10 +1043,10 @@ class TargetRunner:
                                 self._progress_for_cache = None
             except LockUnavailableError as e:
                 self._config.logger.error(f"{e}; exiting - a later command will pick the work up.")
-                status.record(EXIT_TARGET_LOCKED, str(e))
+                self._record_problem(status, EXIT_TARGET_LOCKED, str(e))
             except ConfigValidationError as e:
                 self._config.logger.error(f"Runtime configuration is invalid: {e}")
-                status.record(EXIT_CONFIG_ERROR, str(e))
+                self._record_problem(status, EXIT_CONFIG_ERROR, str(e))
             except (ProgressError, ReviewError) as e:
                 if self._progress_kept:
                     self._config.logger.error(
@@ -1047,20 +1054,20 @@ class TargetRunner:
                     )
                 else:
                     self._config.logger.error(f"{e}. Nothing was processed.")
-                status.record(EXIT_USAGE_ERROR, str(e))
+                self._record_problem(status, EXIT_USAGE_ERROR, str(e))
 
         except RunInterrupted:
             terminal_status = HEARTBEAT_STATUS_INTERRUPTED
-            status.record(EXIT_INTERRUPTED, "run interrupted")
+            self._record_problem(status, EXIT_INTERRUPTED, "run interrupted")
             raise
         except Exception:
-            status.record(EXIT_INTERNAL_ERROR, "unexpected run failure")
+            self._record_problem(status, EXIT_INTERNAL_ERROR, "unexpected run failure")
             raise
         finally:
             try:
                 if is_shutdown_requested():
                     terminal_status = HEARTBEAT_STATUS_INTERRUPTED
-                    status.record(EXIT_INTERRUPTED, "run interrupted")
+                    self._record_problem(status, EXIT_INTERRUPTED, "run interrupted")
                     if not is_forced_stop():
                         publish_observed_stop()
                 if is_forced_stop():
@@ -1073,7 +1080,7 @@ class TargetRunner:
                         stop_signal=lambda: current_signal_name() if is_shutdown_requested() else None,
                     )
                 if is_shutdown_requested():
-                    status.record(EXIT_INTERRUPTED, "run interrupted")
+                    self._record_problem(status, EXIT_INTERRUPTED, "run interrupted")
             finally:
                 set_stop_observer(None)
                 if is_forced_stop() and not heartbeat.finalized:

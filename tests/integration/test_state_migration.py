@@ -25,10 +25,15 @@ from llm_conductor.core.locking import FileLock
 from llm_conductor.core.migration import _proof, legacy_key, plan_state_migration
 from llm_conductor.core.migration_transaction import apply_migration, recover_migrations
 from llm_conductor.core.progress import ProgressStore, load_review_snapshot
-from llm_conductor.exceptions import ProgressError, RunInterrupted
+from llm_conductor.exceptions import (
+    ConfigValidationError,
+    ProgressError,
+    RunInterrupted,
+)
 from llm_conductor.l10n.context import KeyPath, LinguisticContext
 from llm_conductor.l10n.request import assemble_leaf_request
 from llm_conductor.migration_legacy import (
+    convert_legacy_conductor,
     convert_legacy_profile,
     expand_legacy,
     legacy_runtime,
@@ -37,6 +42,61 @@ from tests.support import RecordingLogger
 
 BASELINE = Path(__file__).resolve().parents[1] / 'fixtures' / 'migration' / 'v1_1_4'
 EVIDENCE = json.loads((BASELINE / 'accepted' / 'state.json').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize('heartbeat,seconds,active', [
+    ({}, 30, True),
+    ({'interval': 0}, 30, False),
+    ({'interval': 1}, 30, True),
+    ({'interval': 1, 'interval_sec': 0}, 0, True),
+    ({'interval': 0, 'interval_sec': 0}, 0, False),
+    ({'interval': 1, 'interval_sec': 17}, 17, True),
+])
+@pytest.mark.parametrize('current_profile', [False, True])
+def test_heartbeat_upgrade_uses_source_defaults_and_reports_removal(
+        tmp_path, monkeypatch, caplog, heartbeat, seconds, active, current_profile):
+    # An explicit old selector identifies the source profile when heartbeat is omitted.
+    legacy = {'translation': {'prompts': {'strict': 'Strict: ', 'style': 'Style: '}}}
+    profile = convert_legacy_profile(legacy)['style'] if current_profile else legacy
+    # With a current profile, absence of the removed key identifies an already-current file.
+    if current_profile and 'interval' not in heartbeat:
+        heartbeat = dict(heartbeat, interval=100)
+    (tmp_path / 'llm.toml').write_text(render_document(profile), encoding='utf-8')
+    (tmp_path / 'conductor.toml').write_text(render_document({'heartbeat': heartbeat}), encoding='utf-8')
+    monkeypatch.setenv('LLMC_CONFIG', str(tmp_path / 'conductor.toml'))
+    before = contents(tmp_path)
+    plan = planner(tmp_path).plan(())
+    assert contents(tmp_path) == before
+    assert f'interval_sec={seconds}' in '\n'.join(plan.notices)
+    assert ('removed active leaf' in '\n'.join(plan.notices)) is active
+    assert _dispatch(['migrate', '--dry-run']) == 0
+    assert contents(tmp_path) == before
+    assert 'Heartbeat:' in caplog.text
+    assert _dispatch(['migrate']) == 0
+    converted = tomllib.loads((tmp_path / 'conductor.toml').read_text(encoding='utf-8'))
+    assert converted['heartbeat'] == {'interval_sec': seconds}
+    assert ConfigData.from_toml(convert_legacy_profile(legacy)['style'], converted).heartbeat.interval_sec == seconds
+    after = contents(tmp_path)
+    assert _dispatch(['migrate']) == 0
+    assert contents(tmp_path) == after
+
+
+@pytest.mark.parametrize('heartbeat', [{'interval': -1}, {'interval_sec': -1}, {'interval': True}, {'interval_sec': '5'}])
+def test_invalid_legacy_heartbeat_is_rejected_before_removal(heartbeat):
+    with pytest.raises(ConfigValidationError):
+        convert_legacy_conductor({'heartbeat': heartbeat})
+
+
+def test_current_heartbeat_default_and_bytes_are_preserved_on_migration(tmp_path, monkeypatch):
+    current = convert_legacy_profile({})['style']
+    conductor = '# Current configuration with deliberately omitted defaults.\n'
+    (tmp_path / 'llm.toml').write_text(render_document(current), encoding='utf-8')
+    (tmp_path / 'conductor.toml').write_text(conductor, encoding='utf-8')
+    monkeypatch.setenv('LLMC_CONFIG', str(tmp_path / 'conductor.toml'))
+    before = contents(tmp_path)
+    assert _dispatch(['migrate']) == 0
+    assert contents(tmp_path) == before
+    assert ConfigData.from_toml(current, {}).heartbeat.interval_sec == 5
 
 
 def restore(root, scenario='style'):

@@ -59,6 +59,27 @@ def convert_legacy_profile(document: Mapping[str, Any]) -> dict[str, dict[str, A
     return profiles
 
 
+def convert_legacy_conductor(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Resolve released defaults before removing the leaf publication trigger.
+
+    Args:
+        document: Parsed source conductor.toml.
+
+    Returns:
+        Current settings with the effective released timer made explicit.
+
+    Raises:
+        ConfigValidationError: Source settings have invalid types or intervals.
+    """
+    target = expand_legacy(document, 'conductor.toml')
+    heartbeat = target['heartbeat']
+    for key in ('interval', 'interval_sec'):
+        if heartbeat[key] < 0:
+            raise ConfigValidationError(f'heartbeat.{key} must be non-negative, got {heartbeat[key]}')
+    del heartbeat['interval']
+    return target
+
+
 def legacy_runtime(document: Mapping[str, Any], operation: str, branch: str,
                    processing: ContentRulesProtocol, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Assemble effective flat request settings using pinned 1.1.4 defaults.

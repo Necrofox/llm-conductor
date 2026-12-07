@@ -562,18 +562,13 @@ class ResumeConfig:
 class HeartbeatConfig:
     """Progress-state rewrite cadence ([heartbeat] of conductor.toml)."""
 
-    interval: int
     interval_sec: int
 
     def validate(self) -> None:
         """
         Raises:
-            ConfigValidationError: If either interval is negative.
+            ConfigValidationError: If the timer interval is negative.
         """
-        if self.interval < 0:
-            raise ConfigValidationError(
-                f"heartbeat.interval must be non-negative, got {self.interval}"
-            )
         if self.interval_sec < 0:
             raise ConfigValidationError(
                 f"heartbeat.interval_sec must be non-negative, got {self.interval_sec}"
@@ -1329,11 +1324,6 @@ class Config:
     def preflight(self) -> PreflightConfig:
         """Delegates to ConfigData."""
         return self.data.preflight
-
-    @property
-    def heartbeat_interval(self) -> int:
-        """Delegates to ConfigData.heartbeat."""
-        return self.data.heartbeat.interval
 
     @property
     def heartbeat_interval_sec(self) -> int:

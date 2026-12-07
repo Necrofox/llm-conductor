@@ -185,10 +185,19 @@ again. Failed writes invalidate any fixed bound on unsaved progress. See
 
 ## Heartbeat
 
-`[heartbeat].interval` is how many completed string leaves pass between
-rewrites of `{cache_dir}/progress_state.json` (`0` rewrites only on file,
-stage, and run boundaries). `[heartbeat].interval_sec` is a separate timer
-in seconds (default `30`, `0` disables it). The timer refreshes
+`[heartbeat].interval_sec` controls background publication of
+`{cache_dir}/progress_state.json` (default `5` seconds). Zero disables the
+timer, retaining urgent events only. Start, accepted stop, file/run errors
+and final state wake the single writer. Ordinary leaf, file, stage and
+activity updates stay in memory and coalesce into the next snapshot.
+Urgent requests can also coalesce; this file is a snapshot, not an event log.
+There is no leaf-count publication setting.
+
+The timer delay starts after the previous publication attempt finishes.
+Slow IO and retries can delay publication; missed periods do not accumulate.
+Heartbeat IO runs outside the state lock and leaf processing does not wait
+for it. `[resume].save_interval` independently controls accepted-progress
+checkpoints. The timer refreshes
 `updated_at` and `elapsed_sec` while a request is outstanding, including
 retry backoff and the preflight probe. It does not move `leaves_done` or
 `last_progress_at`.
@@ -196,13 +205,16 @@ retry backoff and the preflight probe. It does not move `leaves_done` or
 `last_progress_at` is the UTC time of the last completed leaf, or `null`
 before the first one. `activity` is `processing` or `waiting_api`.
 `schema_version` stays `1`. A `conductor.toml` without `interval_sec`
-loads the default of 30 seconds.
+loads the current default of 5 seconds. Migration of released 1.1.4 inputs
+resolves omitted seconds against the source default of 30 instead.
 
 A newer `updated_at` means the process wrote a snapshot. Progress is
 `last_progress_at`, `progress.leaves_done`, and `activity`. After the run
 finishes or is interrupted the file stops changing. A failed run still
 ends as `completed` with a non-zero `exit_code`. A write error is a
-warning; the run continues.
+warning; the run continues. Normal completion waits for the final publication
+attempt, including the existing IO retries, then stops the writer even if the
+write failed. Forced repeated stop can skip remaining publication and waiting.
 
 ## Related
 
@@ -323,8 +335,10 @@ backups. Enabled-cache conversion retains their original entries too; a later
 ordinary cache load/save may discard old-version entries under normal cache
 policy. Disabling the cache skips its files entirely.
 
-Source heartbeat defaults are preserved explicitly (omitted seconds resolve to
-30). The current heartbeat schema still supports its leaf trigger; removal of
-that setting belongs to the coordinated timer/writer change, not request-key
-conversion.
+Source heartbeat seconds are preserved explicitly (omitted seconds resolve to
+30, not the new default 5). Migration removes `heartbeat.interval` and reports
+the removal of an active leaf publication trigger, including an omitted legacy
+trigger that used its source default. Zero seconds always becomes urgent-event-only
+publication, even for an old leaf-only setup; no period is selected interactively.
+This conversion also applies when the LLM profile has already been upgraded.
 See [release coordination](https://github.com/Necrofox/llm-conductor/issues/41).

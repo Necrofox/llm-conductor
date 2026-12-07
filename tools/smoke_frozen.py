@@ -21,11 +21,13 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tomllib
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -53,6 +55,166 @@ def _run(argv: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> su
 def _fail(message: str) -> int:
     print(f"SMOKE FAIL: {message}", file=sys.stderr)
     return 1
+
+
+def _console_interrupt(process: subprocess.Popen) -> None:
+    """Deliver a console Ctrl+C on Windows, or SIGINT on POSIX."""
+    if sys.platform != 'win32':
+        process.send_signal(signal.SIGINT)
+        return
+    # A helper attaches only to the hidden smoke console. It ignores its own
+    # event and never changes the console or handlers of the invoking shell.
+    helper = '''import ctypes
+import sys
+import time
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.FreeConsole()
+for operation, arguments in (
+    (k.AttachConsole, (int(sys.argv[1]),)),
+    (k.SetConsoleCtrlHandler, (None, True)),
+    (k.GenerateConsoleCtrlEvent, (0, 0)),
+):
+    if not operation(*arguments):
+        raise ctypes.WinError(ctypes.get_last_error())
+time.sleep(0.1)
+k.FreeConsole()
+'''
+    subprocess.run([sys.executable, '-c', helper, str(process.pid)], check=True, timeout=5)
+
+
+def _heartbeat_smoke(exe: Path, directory: Path) -> int:
+    """Check real frozen threads and console stops against a delayed local stub."""
+    from llm_conductor.core.io import FileOperations, safe_read_file, safe_write_file
+    from llm_conductor.exceptions import FileOperationError
+
+    files = FileOperations()
+    root = directory / 'heartbeat'
+    files.create_directory(str(root))
+    entered, release = threading.Event(), threading.Event()
+
+    class DelayedModel(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers['Content-Length']))
+            entered.set()
+            if not release.wait(20):
+                return
+            data = json.dumps({'message': {'content': 'Перевод'}, 'done': True}).encode()
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(('127.0.0.1', 0), DelayedModel)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    safe_write_file(str(root / LLM_TOML),
+                    f'[translation.api]\nurl="http://127.0.0.1:{server.server_port}/api/chat"\n'
+                    'model="heartbeat-smoke"\n[preflight]\ncheck_availability=false\n'
+                    '[translation.prompts]\nsystem="Translate English to Russian"\nuser="Translate: "\n'
+                    '[validation]\nallowed_scripts=["latin", "cyrillic"]\n', 'smoke profile', files)
+    safe_write_file(str(root / 'input.json'), {'a': 'Hello'}, 'smoke input', files)
+    state_path = str(root / 'cache/progress_state.json')
+
+    def snapshot_when(process, predicate):
+        deadline = time.monotonic() + 10
+        snapshot = None
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f'frozen run exited before expected heartbeat: {process.returncode}')
+            try:
+                snapshot = safe_read_file(state_path, 'smoke heartbeat', files)
+                if predicate(snapshot):
+                    return snapshot
+            except FileOperationError:
+                pass
+            time.sleep(0.05)
+        raise RuntimeError(f'timed out waiting for frozen heartbeat; last snapshot: {snapshot}')
+
+    try:
+        for seconds, stop in [(0, None), (1, None), (0, 'soft'), (1, 'repeated')]:
+            entered.clear()
+            release.clear()
+            if os.path.exists(state_path):
+                files.remove_path(state_path)
+            safe_write_file(str(root / CONDUCTOR_TOML),
+                            f'[cache]\nenabled=false\n[heartbeat]\ninterval_sec={seconds}\n',
+                            'smoke conductor', files)
+            env = dict(os.environ, LLMC_CONFIG=str(root / CONDUCTOR_TOML))
+            options = {}
+            command = [str(exe), 'run', '--target', str(root / 'input.json'), '--stage', 'translate', '--no-cache']
+            if sys.platform == 'win32':
+                startup = subprocess.STARTUPINFO()
+                startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                startup.wShowWindow = subprocess.SW_HIDE
+                options = {'creationflags': subprocess.CREATE_NEW_CONSOLE, 'startupinfo': startup}
+                # The automation host may ignore Ctrl+C. Reset that inherited
+                # attribute before spawning the executable in our own console.
+                launcher = (
+                    'import ctypes,subprocess,sys; k=ctypes.WinDLL("kernel32"); '
+                    'k.SetConsoleCtrlHandler(None,False); '
+                    'p=subprocess.Popen(sys.argv[1:]); '
+                    'k.SetConsoleCtrlHandler(None,True); sys.exit(p.wait())'
+                )
+                command = [sys.executable, '-c', launcher, *command]
+            process = subprocess.Popen(
+                command,
+                cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding='utf-8', errors='replace', **options,
+            )
+            try:
+                if not entered.wait(10):
+                    raise RuntimeError('frozen run did not reach delayed HTTP request')
+                first = snapshot_when(process, lambda snap: snap['status'] == 'running')
+                if seconds:
+                    later = snapshot_when(process, lambda snap, initial=first: snap['updated_at'] != initial['updated_at'])
+                    if (later['activity'] != 'waiting_api' or later['progress']['leaves_done'] != 0
+                            or later['last_progress_at'] is not None):
+                        raise RuntimeError('timer snapshot changed progress or lost waiting activity')
+                elif stop is None:
+                    time.sleep(1.1)
+                    if safe_read_file(state_path, 'event-only heartbeat', files) != first:
+                        raise RuntimeError('event-only heartbeat published an ordinary update')
+                if stop:
+                    _console_interrupt(process)
+                    snapshot_when(process, lambda snap: snap['stop'] is not None
+                                  and snap['stop']['wait'] == 'current_response')
+                    if stop == 'repeated':
+                        _console_interrupt(process)
+                if stop != 'repeated':
+                    release.set()
+                stdout, stderr = process.communicate(timeout=15)
+                expected = 130 if stop else 0
+                if process.returncode != expected:
+                    raise RuntimeError(f'heartbeat run exited {process.returncode}, expected {expected}: {stdout}\n{stderr}')
+                final = safe_read_file(state_path, 'terminal heartbeat', files)
+                if final['status'] != ('interrupted' if stop else 'completed') or final['exit_code'] != expected:
+                    raise RuntimeError(f'bad frozen terminal heartbeat: {final}')
+                if stop == 'soft':
+                    translated = safe_read_file(str(root / 'result/input.json/translated/input.json'),
+                                                'stopped accepted translation', files)
+                    if translated != {'a': 'Перевод'}:
+                        raise RuntimeError('soft stop did not preserve the accepted response')
+                print(f'heartbeat smoke seconds={seconds} stop={stop} exit={process.returncode}')
+            finally:
+                release.set()
+                if process.poll() is None:
+                    process.kill()
+                process.communicate(timeout=5)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        return _fail(f'heartbeat: {exc}')
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=5)
+    return 0
 
 
 def _upgrade_smoke(exe: Path, directory: Path) -> int:
@@ -286,6 +448,8 @@ def smoke(exe: Path, expected_version: str) -> int:
     Returns:
         Process exit code (0 on success).
     """
+    from llm_conductor.core.io import FileOperations, safe_read_file
+
     if not exe.is_file():
         return _fail(f"exe not found: {exe}")
 
@@ -318,6 +482,9 @@ def smoke(exe: Path, expected_version: str) -> int:
                 f"init did not write both configs next to the exe "
                 f"(have conductor={conductor_path.is_file()}, llm={llm_path.is_file()})"
             )
+        template = safe_read_file(str(conductor_path), 'frozen init template', FileOperations(), as_text=True)
+        if tomllib.loads(template)['heartbeat'] != {'interval_sec': 5}:
+            return _fail('init did not generate timer-only heartbeat with default 5 seconds')
 
         # A neutral template is deliberately not ready until languages are configured.
         neutral = _run([str(smoke_exe), "check"], cwd=smoke_dir)
@@ -343,6 +510,8 @@ def smoke(exe: Path, expected_version: str) -> int:
         if _review_smoke(smoke_exe, smoke_dir):
             return 1
         if _upgrade_smoke(smoke_exe, smoke_dir):
+            return 1
+        if _heartbeat_smoke(smoke_exe, smoke_dir):
             return 1
 
     print(f"SMOKE OK: {exe.name} version={expected_version}")

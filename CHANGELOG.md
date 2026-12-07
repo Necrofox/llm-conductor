@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Publish heartbeat snapshots through one background writer with coalesced
+  updates, a timer (new default 5 seconds), and urgent start/stop/error/final
+  events. Remove the leaf-count publication trigger. Migration preserves the
+  effective 1.1.4 timer, including its omitted 30-second default; zero seconds
+  keeps urgent events only. Checkpoint intervals remain independent.
 - Replace built-in style/strict translation branches with one translation
   behavior per model profile. Both stages use `prompts.system` / `prompts.user`
   and independent `sampling.openai` / `sampling.ollama` tables. Legacy selectors

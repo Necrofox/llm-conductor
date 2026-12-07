@@ -52,6 +52,7 @@ from llm_conductor.interfaces import (
     MigrationConfigProtocol,
 )
 from llm_conductor.migration_legacy import (
+    convert_legacy_conductor,
     convert_legacy_profile,
     expand_legacy,
     is_current_profile,
@@ -107,7 +108,9 @@ class UpgradePlanner:
         self.notices: list[str] = []
         self.profiles: dict[str, tuple[dict[str, str], tuple[MigrationProfile, ...]]] = {}
         self.conductor = self._toml(self.conductor_path)
-        self.expanded_conductor = expand_legacy(self.conductor, 'conductor.toml')
+        self.expanded_conductor = convert_legacy_conductor(self.conductor)
+        self.source_heartbeat = expand_legacy(self.conductor, 'conductor.toml')['heartbeat']
+        self.legacy_heartbeat = 'interval' in self.conductor.get('heartbeat', {})
         self.legacy = False
         self.source_version = source_version
         self.protected: set[str] = set()
@@ -152,7 +155,8 @@ class UpgradePlanner:
         document = self._toml(path)
         result: tuple[dict[str, str], tuple[MigrationProfile, ...]]
         if is_current_profile(document):
-            config = self.factory(document, self.conductor, self.base)
+            conductor = self.expanded_conductor if self.legacy_heartbeat else self.conductor
+            config = self.factory(document, conductor, self.base)
             runtimes = {op: config.get_stage_config(op) for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
             result = ({MIGRATION_CURRENT_PROFILE: path}, (MigrationProfile(MIGRATION_CURRENT_PROFILE, runtimes, runtimes, config),))
         else:
@@ -306,8 +310,16 @@ class UpgradePlanner:
         if not targets:
             self._profile(self.llm_path)
             self.notices.append('Leaf requests and accumulated work not checked: configuration-only selection')
-        if self.legacy:
+        if self.legacy or self.legacy_heartbeat:
             self._add_text(self.conductor_path, render_document(self.expanded_conductor))
+            seconds = self.expanded_conductor['heartbeat']['interval_sec']
+            self.notices.append(f'Heartbeat: interval_sec={seconds}; '
+                                + ('urgent events only' if seconds == 0 else 'timer and urgent events'))
+            # The pinned source default matters even when the key was omitted.
+            source_interval = self.source_heartbeat['interval']
+            if source_interval > 0:
+                self.notices.append('Heartbeat: removed active leaf publication trigger; '
+                                    'leaf updates now coalesce in memory')
         selection = StateMigrationSelection(tuple(works), tuple(self.inputs.items()))
         state = plan_state_migration(selection, self.file_ops, self.logger)
         outputs = list(self.texts) + [cache.path for cache in state.caches if cache.changed]

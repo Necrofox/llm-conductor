@@ -33,6 +33,14 @@ from tests.support import base_llm_doc, deep_merge, split_overrides, write_confi
 SCHEMAS = [LLM_SCHEMA, CONDUCTOR_SCHEMA]
 
 
+def test_heartbeat_template_is_timer_only_with_five_second_default():
+    template = tomllib.loads(TomlTemplateRenderer(CONDUCTOR_SCHEMA).render())
+    assert template['heartbeat'] == {'interval_sec': 5}
+    assert CONDUCTOR_SCHEMA.resolve({})['heartbeat'] == {'interval_sec': 5}
+    with pytest.raises(ConfigValidationError, match="unknown key 'interval'"):
+        CONDUCTOR_SCHEMA.resolve({'heartbeat': {'interval': 1}})
+
+
 def _document_from_init_values(schema):
     """Nested TOML-shaped dict using each setting's init_value (for template checks)."""
     document = {}
@@ -379,7 +387,6 @@ def test_misspelled_key_is_rejected_with_a_suggestion(tmp_path):
     ({"logging__retention_days": 0}, "log_retention_days"),
     ({"resilience__max_consecutive_failures": -1}, "max_consecutive_failures"),
     ({"resilience__max_failure_ratio": 1.5}, "max_failure_ratio"),
-    ({"heartbeat__interval": -1}, "heartbeat.interval"),
     ({"heartbeat__interval_sec": -1}, "heartbeat.interval_sec"),
     ({"validation__max_length_ratio": -1.0}, "max_length_ratio"),
     ({"validation__max_length_slack": -1}, "max_length_slack"),
