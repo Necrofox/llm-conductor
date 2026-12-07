@@ -481,3 +481,25 @@ component. The operation still separates translation and verification. Only the
 active transport table contributes effective sampling. Profile names and paths
 are not request-key ingredients. See [the upgrade contract](configuration.md#upgrading-from-114)
 for explicit migration of compatible accepted work and review-package changes.
+
+The explicit migrator reconstructs v5 requests using the pinned 1.1.4 defaults
+and verifies the stored full leaf keys and file fingerprints before constructing
+v6 identities. Both stages use the same request assembly as normal processing.
+Every accepted file in a selected work must have a recoverable source/profile
+binding. Equal strings and diagnostic component hashes are insufficient.
+
+SQL conversion runs on a private copy of a consistent SQLite backup. It retains
+accepted values, provenance, input dependencies, revision high-water marks and
+stale-view bookkeeping. Changed keys raise revisions through existing triggers;
+changed stage identities raise generations. The old last-import journal resets,
+but persistent cache obligations remain independent of it. Backups are retained
+outside the ordinary progress-snapshot rotation. Output views are published by
+the next normal continue, without inference for compatible accepted leaves.
+
+Distinct legacy keys may collapse after removal of mode. Equal effective
+requests and compatible answers permit a shared new key while preserving
+separate leaf rows. Conflicting accepted/cached values reject the selected
+operation. Existing different model answers within a single old key group stay
+separate; imported canonical-answer precedence remains unchanged. Frozen-draft
+verification retains its external dependency, and invalidated verification
+rows are never reconstructed from historical undo or cache state.

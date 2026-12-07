@@ -12,6 +12,7 @@ from llm_conductor.constants import (
 )
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.locking import FileLock
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.progress_types import CacheWriteObligation
 from llm_conductor.exceptions import (
     FileOperationError,
@@ -56,6 +57,8 @@ def reconcile_caches(store: CacheCleanupStoreProtocol, file_ops: FileOperationsP
             by_operation: dict[str, list[CacheWriteObligation]] = defaultdict(list)
             for row in rows:
                 by_operation[row.operation].append(row)
+            for operation in by_operation:
+                require_no_migration(os.path.join(directory, CACHE_FILENAME_TEMPLATE.format(operation=operation)))
             for operation, obligations in by_operation.items():
                 path = os.path.join(directory, CACHE_FILENAME_TEMPLATE.format(operation=operation))
                 data = safe_read_file(path, 'cache reconciliation', file_ops, logger,

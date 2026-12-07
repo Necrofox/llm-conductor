@@ -53,6 +53,7 @@ from llm_conductor.core.circuit_breaker import ConsecutiveFailureTracker
 from llm_conductor.core.io import FileOperations, safe_read_file
 from llm_conductor.core.leaf_report import LeafOutcomeRecorder
 from llm_conductor.core.metrics import MetricsCollector
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.usage import UsageLedger
 from llm_conductor.exceptions import ConfigValidationError
 from llm_conductor.interfaces import (
@@ -1023,6 +1024,7 @@ class ConfigFileLoader:
             ConfigValidationError: If the file is not valid TOML.
         """
         # critical=True: safe_read_file either returns the text or raises.
+        require_no_migration(path)
         text = cast(str, safe_read_file(path, description, self._file_ops, self._logger,
                                         critical=True, as_text=True))
         try:

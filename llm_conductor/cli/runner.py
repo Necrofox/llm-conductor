@@ -61,6 +61,7 @@ from llm_conductor.constants import (
     INPUT_UNKNOWN,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    PROGRESS_DB_FILENAME,
     RUN_REPORT_FILENAME,
     STAGE_FINAL,
     STAGE_REDACTED,
@@ -71,6 +72,7 @@ from llm_conductor.core.api_client import translate_key, verify_key
 from llm_conductor.core.cache import format_sampling_omission
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.locking import FileLock
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.progress import ProgressStore, open_resume_audit_source
 from llm_conductor.core.progress_types import ResumeAuditStage, WorkLeaf
 from llm_conductor.core.review import (
@@ -1018,6 +1020,7 @@ class TargetRunner:
             try:
                 with ExitStack() as locks:
                     self._acquire_locks(locks)
+                    require_no_migration(os.path.join(self._layout.root, PROGRESS_DB_FILENAME))
                     try:
                         self._execute(status, heartbeat)
                     except RunInterrupted as exc:

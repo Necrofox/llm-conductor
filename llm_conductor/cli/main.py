@@ -15,6 +15,7 @@ import argparse
 import atexit
 import os
 import signal
+import sqlite3
 import sys
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
@@ -29,6 +30,7 @@ from llm_conductor.cli.dry_run import run_dry_run
 from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
+from llm_conductor.cli.migrate import UpgradePlanner
 from llm_conductor.cli.paths import validate_package_path, validate_preview_output
 from llm_conductor.cli.preflight import validate_target_inputs
 from llm_conductor.cli.review import export_work, import_work, undo_work
@@ -65,6 +67,7 @@ from llm_conductor.constants import (
     GLOSSARY_FILENAME,
     LEGACY_LIST_EXTENSION,
     MANIFEST_EXTENSION,
+    MIGRATION_SOURCE_VERSION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROFILE_MIGRATION_HINT,
@@ -74,6 +77,11 @@ from llm_conductor.constants import (
     VALID_RUN_STAGES,
 )
 from llm_conductor.core.io import FileOperations
+from llm_conductor.core.migration_transaction import (
+    apply_migration,
+    pending_migration,
+    recover_migrations,
+)
 from llm_conductor.core.progress import probe_progress, sqlite_runtime_version
 from llm_conductor.core.shutdown import (
     _shutdown_manager,
@@ -229,7 +237,7 @@ def _build_parser() -> argparse.ArgumentParser:
         version=f'%(prog)s {__version__}',
     )
     subcommands = parser.add_subparsers(
-        dest='command', metavar='{run,init,check,export,import,undo-import}',
+        dest='command', metavar='{run,init,check,export,import,undo-import,migrate}',
     )
 
     llm_config_help = 'Model profile to use instead of llm.toml next to conductor.toml'
@@ -341,7 +349,93 @@ def _build_parser() -> argparse.ArgumentParser:
     undo.add_argument('--no-cache', action='store_true', help='Leave cache cleanup pending without accessing caches')
     undo.add_argument('--result2target', action='store_true', help='Use result/ next to a JSON target')
     undo.add_argument('--verb', type=str.upper, choices=VALID_LOG_LEVELS)
+    migrate = subcommands.add_parser('migrate', help='Explicitly upgrade 1.1.4 profiles and compatible work')
+    migrate.add_argument('--target', action='append', default=[], metavar='PATH',
+                         help='JSON work or manifest; repeat for a complete conversion set')
+    migrate.add_argument('--dry-run', action='store_true', help='Prove compatibility without writes or model calls')
+    migrate.add_argument('--llm-config', metavar='PATH', help=llm_config_help)
+    migrate.add_argument('--result2target', action='store_true')
+    migrate.add_argument('--cache2target', action='store_true')
+    migrate.add_argument('--no-cache', action='store_true')
+    migrate.add_argument('--glossary', metavar='PATH')
+    migrate.add_argument('--context', metavar='PATH')
+    migrate.add_argument('--source-version', choices=(MIGRATION_SOURCE_VERSION,),
+                         help='Declare 1.1.4 for an otherwise ambiguous unversioned source profile')
     return parser
+
+
+def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
+    """Plan and apply one coordinated configuration and accepted-state upgrade."""
+    locations = ConfigLocations.resolve(app_dir, args.llm_config)
+    base = os.path.dirname(locations.conductor_path)
+    logger = ConfigLogger.create(log_to_file=False)
+    file_ops = FileOperations(logger)
+    signals = 0
+    first_signal = 'SIGINT'
+
+    def interrupt(signum, _frame) -> None:
+        nonlocal signals, first_signal
+        signals += 1
+        first_signal = signal.Signals(signum).name
+        if signals > 1:
+            raise RunInterrupted(signal.Signals(signum).name, forced=True)
+        print('Migration stop accepted; restoring originals at the next safe boundary.', file=sys.stderr)
+
+    def checkpoint() -> None:
+        if signals:
+            raise RunInterrupted(first_signal)
+
+    def factory(llm_doc, conductor_doc, base_dir):
+        return Config(ConfigData.from_toml(llm_doc, conductor_doc, base_dir=base_dir), logger)
+
+    _install_interrupt_signals(interrupt)
+    try:
+        if args.dry_run:
+            pending = pending_migration(base, file_ops, logger)
+            if pending is not None:
+                raise ProgressError(f'Recovery required before planning: {pending}')
+        if not args.dry_run:
+            recovered = recover_migrations(base, file_ops, logger)
+            checkpoint()
+            if recovered:
+                return EXIT_USAGE_ERROR
+        if args.llm_config and any(is_run_manifest_path(path) for path in args.target):
+            raise ProgressError('Manifest migration takes llm_config from the manifest')
+        planner = UpgradePlanner(locations.conductor_path, locations.llm_path, factory, file_ops, logger,
+                                 source_version=args.source_version)
+        plan = planner.plan(tuple(args.target), result2target=args.result2target,
+                            cache2target=args.cache2target, no_cache=args.no_cache,
+                            glossary=args.glossary, context=args.context)
+        checkpoint()
+        for notice in (*plan.notices, *plan.state.warnings):
+            logger.warning(notice)
+        for issue in plan.state.issues:
+            logger.error(issue)
+        logger.info(f'Migration {"compatible" if plan.state.compatible else "incompatible"}: '
+                    f'{len(plan.state.selection.works)} work(s), '
+                    f'{sum(len(work.files) for work in plan.state.selection.works)} file(s), '
+                    f'{sum(len(db.headers) for db in plan.state.databases)} stage(s), '
+                    f'{sum(len(db.leaves) for db in plan.state.databases)} accepted leaf/leaves, '
+                    f'{sum(cache.converted for cache in plan.state.caches)} cache mapping(s), '
+                    f'{sum(cache.unavailable for cache in plan.state.caches)} unavailable cache entries')
+        if not plan.state.compatible:
+            return EXIT_USAGE_ERROR
+        if args.dry_run:
+            return EXIT_SUCCESS
+        apply_migration(plan.state, dict(plan.texts), base, file_ops, logger, checkpoint)
+        return EXIT_SUCCESS
+    except RunInterrupted:
+        return EXIT_INTERRUPTED
+    except LockUnavailableError as exc:
+        logger.error(str(exc))
+        return EXIT_TARGET_LOCKED
+    except ProgressError as exc:
+        logger.error(str(exc))
+        return EXIT_USAGE_ERROR
+    except (OSError, sqlite3.Error, FileOperationError, ConfigValidationError, TargetError):
+        logger.error('Migration refused or failed; originals and any recovery journal are retained. '
+                     'Check selected inputs, profile collisions, ownership, and pending recovery.')
+        return EXIT_USAGE_ERROR
 
 
 def _command_init(locations: ConfigLocations) -> int:
@@ -918,6 +1012,9 @@ def _dispatch(argv=None) -> int:
         return EXIT_USAGE_ERROR
 
     app_dir = resolve_app_dir(__file__)
+
+    if args.command == 'migrate':
+        return _command_migrate(args, app_dir)
 
     if args.command == 'init':
         locations = ConfigLocations.resolve(app_dir, None)

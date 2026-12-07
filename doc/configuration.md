@@ -279,13 +279,13 @@ into the user prompt.
 
 ## Upgrading from 1.1.4
 
-This format change is the target contract for the coordinated 1.1.5 upgrade.
-Configuration/manifest migration and accepted progress/cache migration must ship
-before releasing this format. This change alone does not provide the `migrate`
-command. Do not manually clear caches or replace accepted progress to upgrade.
+Use `migrate --target PATH --dry-run` to check the selected upgrade, then repeat
+without `--dry-run`. The command converts configurations/manifests together with
+compatible accepted progress and reconstructible cache entries. Do not manually
+clear caches or replace accepted progress to upgrade.
 `init` creates missing current templates; it does not convert existing files.
 
-The explicit migrator must preserve each legacy branch as a separate profile:
+The explicit migrator preserves each legacy branch as a separate profile:
 `translation.prompts.style` or `.strict` becomes `translation.prompts.user`;
 `verification.prompts.edit` becomes `verification.prompts.user`. Combine the
 old branch sampling with its shared values into both transport tables, resolving
@@ -304,6 +304,27 @@ copies must be retained for recovery. No automatic old-key fallback is provided.
 Review-package version 2 uses the new identities. Old packages are not migrated:
 import pending edits with the old release before upgrading, or re-export and
 transfer edits afterward. Accepted corrections must be carried by state migration;
-old last-import undo is reset with a warning and a recoverable original snapshot.
-Pending cache cleanup obligations must not be discarded with undo history.
+last-import undo is reset with a warning and a recoverable original snapshot when
+legacy accepted state is converted. A mixed current/legacy manifest that only
+converts configuration retains the current database and its existing undo.
+Pending cache cleanup obligations survive the undo reset. The selected cache
+documents are checked for revoked writes before conversion; obligations for
+other or unavailable directories retain their original identities for later
+reconciliation. See [selection, profiles and recovery](cli.md#explicit-upgrade).
+
+Supported accumulated work is the SQLite v2 format used by released 1.1.4,
+including rows previously imported from pilot indexes. Prepare older SQLite
+schemas and standalone pilot indexes with the old release first. Unchanged
+source inputs and recoverable effective requests are required; missing optional
+component digests do not prevent migration when full keys can still be proved.
+Unprovable accepted work blocks the entire selected set. Cache-only entries
+without matching selected request inputs are reported and retained in original
+backups. Enabled-cache conversion retains their original entries too; a later
+ordinary cache load/save may discard old-version entries under normal cache
+policy. Disabling the cache skips its files entirely.
+
+Source heartbeat defaults are preserved explicitly (omitted seconds resolve to
+30). The current heartbeat schema still supports its leaf trigger; removal of
+that setting belongs to the coordinated timer/writer change, not request-key
+conversion.
 See [release coordination](https://github.com/Necrofox/llm-conductor/issues/41).

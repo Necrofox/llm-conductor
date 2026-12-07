@@ -47,6 +47,65 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ("upgrade_cleanup_guard_ignored", "llm_conductor/cli/cache_reconcile.py",
+     "                require_no_migration(os.path.join(directory, CACHE_FILENAME_TEMPLATE.format(operation=operation)))",
+     "                pass", "historical cleanup changes a cache protected by an interrupted upgrade"),
+    ("upgrade_branch_input_unchecked", "llm_conductor/core/migration.py",
+     "    if translation is not None and translation.cache_key == old_key:",
+     "    if translation is not None:", "another branch's accepted answer hides a compatible verification cache"),
+    ("upgrade_current_file_misclassified", "llm_conductor/core/migration_types.py",
+     "        return bool(self.profiles) and all(profile.branch == MIGRATION_CURRENT_PROFILE for profile in self.profiles)",
+     "        return False", "mixed works validate current rows as legacy state"),
+    ("upgrade_current_collision_ignored", "llm_conductor/core/migration.py",
+     "            _record_answer(collisions, row.cache_key, row.cache_key, imports.get(row.cache_key, row.value))",
+     "            pass", "a legacy conversion silently collides with accepted current answers"),
+    ("upgrade_noop_database_rewritten", "llm_conductor/core/migration.py",
+     "            if headers:", "            if snapshot.headers:",
+     "converting only configuration rewrites current SQLite and discards new undo"),
+    ("upgrade_array_path_unmatched", "llm_conductor/core/migration.py",
+     "                        leaf_path = KeyPath(tuple(segments)).report_key()",
+     "                        leaf_path = json.dumps(segments, ensure_ascii=False)",
+     "array verification cache cannot find its accepted translation because of path serialization drift"),
+    ("upgrade_manifest_profile_ignored", "llm_conductor/core/migration.py",
+     "    if file.selected_branch is not None:", "    if False:",
+     "upgrade proves an unused profile instead of the manifest's effective selection"),
+    ("upgrade_shared_revocation_late", "llm_conductor/core/migration.py",
+     "(row for selected_snapshot in snapshots.values()\n                                   for row in selected_snapshot.cache_writes)",
+     "snapshot.cache_writes", "a later work's revocation arrives after its shared cache answer was cloned"),
+    ("upgrade_resource_marker_origin", "llm_conductor/core/migration.py",
+     "    if 'resource_key' in request.fingerprints:", "    if '{RESOURCE_KEY}' in runtime['prompt']:",
+     "legacy key namespace ignores substitution originating from hints or glossary"),
+    ("upgrade_ambiguous_shape_guessed", "llm_conductor/cli/migrate.py",
+     "            if not is_legacy_profile(document) and self.source_version != MIGRATION_SOURCE_VERSION:",
+     "            if False:", "overlapping unversioned profiles silently inherit legacy behavior"),
+    ("upgrade_old_key_unchecked", "llm_conductor/core/migration.py",
+     "        if old_key != row.cache_key:", "        if False:",
+     "upgrade accepts a stored key that was never proved against the source request"),
+    ("upgrade_unavailable_is_success", "llm_conductor/core/migration_types.py",
+     "        return not self.issues", "        return True",
+     "unavailable or conflicting accepted state authorizes all replacements"),
+    ("upgrade_canonical_cache_lost", "llm_conductor/core/migration.py",
+     "                text = imports.get(old_key, text)", "                text = text",
+     "stale model cache replaces the canonical imported answer during upgrade"),
+    ("upgrade_dependency_unchecked", "llm_conductor/core/migration.py",
+     "    if row.input_digest is not None and row.input_digest != leaf_input_digest(value):",
+     "    if False:", "upgrade ignores changed accepted input dependencies"),
+    ("upgrade_collision_selected", "llm_conductor/core/migration.py",
+     "    if len(group) > 1 and len(set().union(*group.values())) > 1:",
+     "    if False:", "distinct accepted answers silently collapse into one new key"),
+    ("upgrade_undo_drops_obligations", "llm_conductor/core/progress.py",
+     "            if plan.reset_undo:\n                connection.execute('DELETE FROM review_journal')",
+     "            if plan.reset_undo:\n                connection.execute('DELETE FROM review_journal')\n                connection.execute('DELETE FROM cache_write')",
+     "resetting old undo discards correctness-critical pending cache work"),
+    ("upgrade_snapshot_skipped", "llm_conductor/core/progress.py",
+     "        file_ops.write_binary_atomic(backup, capture)", "        pass",
+     "accepted-state conversion proceeds without its recoverable original snapshot"),
+    ("upgrade_guard_ignored", "llm_conductor/core/migration_guard.py",
+     "    if os.path.exists(path + MIGRATION_GUARD_SUFFIX):", "    if False:",
+     "normal commands use partially migrated files without recovery"),
+    ("upgrade_recovery_overwrites_edit", "llm_conductor/core/migration_transaction.py",
+     "            if actual != item['after']:", "            if False:",
+     "recovery overwrites an external edit after interruption"),
     ("review_reindexes_every_record", "llm_conductor/cli/review.py",
      "classify_edits(ReviewPackage((record,)), leaves_by_identity)",
      "classify_edits(ReviewPackage((record,)), index_leaves(leaves))",
@@ -523,7 +582,7 @@ def _discard_bytecode(path: Path) -> None:
         cached.unlink(missing_ok=True)
 
 
-def _run_mutant(work: Path, rel: str, old: str, new: str):
+def _run_mutant(work: Path, rel: str, old: str, new: str, priority: str = ""):
     """Return (status, first failed check)."""
     path = work / rel
     original = path.read_text(encoding="utf-8")
@@ -532,7 +591,7 @@ def _run_mutant(work: Path, rel: str, old: str, new: str):
     path.write_text(original.replace(old, new), encoding="utf-8")
     try:
         _discard_bytecode(path)
-        return _run_pytest(work, priority=Path(rel).stem)
+        return _run_pytest(work, priority=priority or Path(rel).stem)
     finally:
         path.write_text(original, encoding="utf-8")
         _discard_bytecode(path)
@@ -558,6 +617,10 @@ def _run_pytest(work: Path, *, priority: str = ""):
                 'legacy_resume': ('resume', 'progress'),
                 'processor': ('processor', 'soft_stop', 'resume'),
                 'progress': ('review_v2', 'progress', 'resume', 'review'),
+                'migration': ('state_migration',),
+                'migration_types': ('state_migration',),
+                'migration_guard': ('state_migration',),
+                'migration_transaction': ('state_migration',),
                 'progress_review': ('review_v2', 'undo_import', 'review_store'),
                 'review': ('review_scaling', 'review_journal', 'review', 'undo_import', 'review_v2'),
                 'review_journal': ('review_journal', 'review_v2', 'undo_import'),
@@ -619,7 +682,7 @@ def main(selected) -> int:
         print("Baseline: unmutated copy passed")
         for mutant_id, rel, old, new, description, *rest in mutants:
             equivalent = bool(rest and rest[0])
-            status, detail = _run_mutant(work, rel, old, new)
+            status, detail = _run_mutant(work, rel, old, new, 'migration' if mutant_id.startswith('upgrade_') else '')
             label = status + (" (equivalent)" if equivalent and status == "SURVIVED" else "")
             print(f"{label:26} {mutant_id:24} {description}  {detail}")
             if status in {"SKIP", "HARNESS_ERROR"} or (status == "SURVIVED" and not equivalent):

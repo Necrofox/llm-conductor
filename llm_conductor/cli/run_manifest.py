@@ -35,6 +35,7 @@ from llm_conductor.constants import (
     VALID_RUN_STAGES,
 )
 from llm_conductor.core.io import safe_read_file
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.exceptions import FileOperationError, TargetError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
@@ -170,6 +171,7 @@ class RunManifestParser:
             TargetError: On IO, TOML decode, schema or path faults.
         """
         try:
+            require_no_migration(self.manifest_path)
             text = cast(str, safe_read_file(
                 self.manifest_path, f"run manifest {self.manifest_path}",
                 self._file_ops, self._logger, critical=True, as_text=True))

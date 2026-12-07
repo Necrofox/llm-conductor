@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ from llm_conductor.constants import (
     DEFAULT_FILE_OPERATION_TIMEOUT,
     DEFAULT_LARGE_FILE_THRESHOLD_MB,
     JSON_FILE_INDENT,
+    MIGRATION_DIGEST_CHUNK_SIZE,
     RETRYABLE_IO_ERRNOS,
 )
 from llm_conductor.exceptions import FileDurabilityError, FileOperationError
@@ -136,6 +138,15 @@ class FileOperations:
             shutil.copyfile(source, temporary)
 
         self.write_binary_atomic(destination, copy)
+
+    @staticmethod
+    def file_digest(path: str) -> str:
+        """Return the SHA-256 of a file without loading it into memory."""
+        digest = hashlib.sha256()
+        with open(path, 'rb') as stream:
+            while chunk := stream.read(MIGRATION_DIGEST_CHUNK_SIZE):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     @staticmethod
     def _is_retryable_io_error(exc: BaseException) -> bool:

@@ -10,6 +10,7 @@ llm-conductor run --target PATH --dry-run   # preflight plan (no API / result wr
 llm-conductor export --target PATH --package PATH
 llm-conductor import --target PATH --package PATH
 llm-conductor undo-import --target PATH [--dry-run] [--details]
+llm-conductor migrate [--target PATH ...] [--dry-run] [--no-cache]
 llm-conductor --version
 ```
 
@@ -21,6 +22,75 @@ in that run. A write error exits 3. `check` validates the files that exist.
 
 From a checkout without install: `python llm-conductor.py …` (same configs
 layout as the frozen exe). After `pip install`: `llm-conductor …`.
+
+### Explicit upgrade
+
+`migrate` converts released 1.1.4 profiles and selected compatible work to the
+single-profile format. Start with `migrate --target job.toml --dry-run`, then
+repeat without `--dry-run`. Repeat `--target` to select multiple works in one
+operation. Include all inputs and profile bindings for every accepted file in
+each selected result root. A missing or incompatible accepted request blocks
+the entire set before originals are replaced. No endpoint availability check
+or inference is performed.
+
+JSON targets accept `--llm-config`, `--result2target`, `--cache2target`,
+`--glossary`, and `--context`; manifests carry those job settings themselves.
+`--no-cache` preserves progress without reading or writing response-cache
+files. Without `--target`, only configuration is converted: leaf requests and
+accumulated work are explicitly reported as unchecked.
+Include accumulated works on the first upgrade invocation. Selecting them later
+requires their matching original profile settings; current defaults cannot
+reconstruct the old requests.
+
+The original profile path becomes the preserved style profile; the sibling
+`<stem>.strict.toml` preserves strict. Existing sibling collisions are errors.
+Manifests select the converted profile for each effective legacy `strict`
+value, including an explicit `false`. For standalone strict work, use the
+reported strict path with `--llm-config` when continuing. A manifest-local
+profile copy is created if its converted reference would otherwise escape
+the manifest directory. Current files retain their bytes on repeat migration.
+A manifest may combine current profiles and legacy profiles awaiting conversion.
+Current accepted rows, revisions and stage generations are validated and retained;
+only legacy state is converted. Converting configuration for an unprocessed legacy
+file leaves an existing current database and its last-import undo unchanged. An
+actual legacy database conversion resets the work's undo with a warning and an
+original snapshot.
+Explicit current transport tables also identify the current format when its
+user prompts are omitted. An overlapping unversioned shape (for example an
+empty profile) requires `--source-version 1.1.4`; use that declaration only for
+known released source files. The running executable version is not used to
+guess the file format.
+
+The report distinguishes compatibility failures from unavailable inputs and
+conflicts, and counts selected works/files, converted stages/leaves, cache
+mappings and unmapped cache entries. Cache mappings do not predict API calls.
+Output contains paths and reasons, not prompts, text or credentials.
+
+Original snapshots and prepared copies remain in
+`.conductor-migrations/<operation>/` beside `conductor.toml`. Each replacement
+is individually atomic; there is no transaction spanning SQLite, profiles,
+manifests and response caches. On ordinary failure the coordinator attempts
+restoration. A first interrupt requests restoration at a safe boundary;
+a repeated interrupt stops further work and retains the journal and guards.
+
+Run the same `migrate` command with the same `LLMC_CONFIG` location to recover
+an interrupted operation. Recovery restores originals first and returns exit
+2; invoke migration again after reviewing the recovery report. Unexpected
+external changes are not overwritten. Original backups and the journal are
+retained for manual recovery if restoration cannot safely finish. Pending
+guards block normal use of affected configurations, progress and caches.
+This includes deferred cache cleanup initiated by another work. Cleanup of a
+protected historical cache directory is deferred without reading its cache files
+or retiring obligations; a protected selected cache fails required cleanup.
+Reconciliation resumes after recovery removes the guards.
+Use the upgrading executable for recovery; do not run the old release against
+a partially applied set. Do not edit or delete the recovery evidence while
+an operation is pending. A committed migration keeps its backups.
+
+Exit codes are 0 for a compatible preview or completed operation, 2 for an
+invalid/incompatible set, a failed operation or required recovery, 7 for a
+competing writer, and 130 for interruption. Dry-run creates no locks, logs,
+backups, journal, progress or output files.
 
 `--version` reports the version generated at build/install time. A fresh
 checkout without generated version metadata reports `0.0.0+unknown`.

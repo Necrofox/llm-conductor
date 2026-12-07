@@ -24,6 +24,7 @@ from llm_conductor.constants import (
     RESOURCE_KEY_CACHE_NAMESPACE,
 )
 from llm_conductor.core.io import safe_read_file
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.sampling import build_openai_sampling_payload
 from llm_conductor.exceptions import FileDurabilityError
 from llm_conductor.interfaces import CacheConfigProtocol, CacheWriteObserverProtocol
@@ -568,6 +569,7 @@ class CacheManager:
 
         with self._lock:
             cache_filename = self.get_cache_filename(cache_type)
+            require_no_migration(cache_filename)
 
             if not os.path.exists(cache_filename):
                 if self.is_debug:
@@ -686,6 +688,7 @@ class CacheManager:
             return True
 
         cache_filename = self.get_cache_filename(cache_type)
+        require_no_migration(cache_filename)
 
         with self._lock:
             # value_index is rebuilt from the pruned snapshot: an expired entry

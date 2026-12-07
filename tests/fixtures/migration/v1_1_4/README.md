@@ -51,3 +51,24 @@ must compare converted target configurations to these **source** effective
 values and payloads, allowing only explicitly documented representation changes
 and heartbeat publication changes. Full cache-key changes require the separate
 compatibility proof in #44; equal strings or short fingerprints are insufficient.
+
+## Accepted-state evidence
+
+`accepted/state.json` adds logical SQLite v2 snapshots and synthetic work files
+created by the actual CLI from the same pinned release. It covers both branches,
+mixed manifests, frozen drafts, OpenAI, imported canonical corrections and
+mode-collapse compatibility/conflict and accepted empty corrections. The complex
+scenario includes context,
+glossary, masking, resource keys and boundary whitespace. Request clocks and
+import UUIDs are controlled. `$WORK` substitutes the capture directory in SQL;
+`PRAGMA user_version` is recorded explicitly because SQLite dumps omit it.
+
+Reproduce into a new directory:
+
+```powershell
+.\.venv\Scripts\python.exe tools/freeze_migration_state.py --output history/accepted-baseline-check
+```
+
+The generator archives the pinned release and executes it in a subprocess with
+HTTP intercepted by `responses`; `.invalid` endpoints never receive traffic.
+Neither the installed CLI nor migration depends on Git or this test fixture.

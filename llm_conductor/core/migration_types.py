@@ -1,0 +1,152 @@
+"""Immutable state boundaries for the explicit request-identity upgrade."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any, Mapping
+
+from llm_conductor.constants import MIGRATION_CURRENT_PROFILE
+from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+from llm_conductor.interfaces import ResumeAuditConfigProtocol
+from llm_conductor.l10n.context import ContextRule
+
+
+def freeze(value: Any) -> Any:
+    """Detach nested mappings and sequences from their mutable input owners."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: freeze(item) for key, item in value.items()})
+    if isinstance(value, (tuple, list)):
+        return tuple(freeze(item) for item in value)
+    return value
+
+
+def thaw(value: Any) -> Any:
+    """Return ordinary JSON containers from a frozen tree."""
+    if isinstance(value, Mapping):
+        return {key: thaw(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [thaw(item) for item in value]
+    return value
+
+
+@dataclass(frozen=True)
+class MigrationProfile:
+    """Effective source and destination requests for one legacy branch."""
+
+    branch: str
+    old: Mapping[str, Mapping[str, Any]]
+    new: Mapping[str, Mapping[str, Any]]
+    config: ResumeAuditConfigProtocol
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'old', freeze(self.old))
+        object.__setattr__(self, 'new', freeze(self.new))
+
+
+@dataclass(frozen=True)
+class MigrationFile:
+    """Known trees and request resources for a result-relative file."""
+
+    relative_path: str
+    source: Any
+    profiles: tuple[MigrationProfile, ...]
+    glossary: Mapping[str, str]
+    context: tuple[ContextRule, ...] = ()
+    draft: Any = None
+    translated: Any = None
+    selected_branch: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'glossary', freeze(self.glossary))
+        for field in ('source', 'draft', 'translated'):
+            object.__setattr__(self, field, freeze(getattr(self, field)))
+
+    @property
+    def is_current(self) -> bool:
+        """Whether every nonempty profile binding describes current requests."""
+        return bool(self.profiles) and all(profile.branch == MIGRATION_CURRENT_PROFILE for profile in self.profiles)
+
+
+@dataclass(frozen=True)
+class MigrationWork:
+    """One authoritative database and its selected request bindings."""
+
+    root: str
+    files: tuple[MigrationFile, ...]
+    cache_dir: str | None = None
+    cache_expiry_days: int = 0
+
+
+@dataclass(frozen=True)
+class StateMigrationSelection:
+    """Complete selected works and input fingerprints, including absent paths."""
+
+    works: tuple[MigrationWork, ...]
+    inputs: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True)
+class MigratedLeaf:
+    """One proved replacement that keeps accepted text and provenance."""
+
+    relative_path: str
+    stage: str
+    leaf_path: str
+    before: StoredLeaf
+    after: StoredLeaf
+
+
+@dataclass(frozen=True)
+class DatabaseMigration:
+    """Prepared SQL transformations for one complete work."""
+
+    root: str
+    headers: tuple[FileStageHeader, ...]
+    leaves: tuple[MigratedLeaf, ...]
+    reset_undo: bool
+
+
+@dataclass(frozen=True)
+class CacheMigration:
+    """A complete cache document retaining unselected source entries."""
+
+    path: str
+    document: str
+    converted: int
+    unavailable: int
+    changed: bool = True
+
+
+@dataclass(frozen=True)
+class StateMigrationPlan:
+    """Pure planning result; issues prohibit preparing or publishing any copy."""
+
+    selection: StateMigrationSelection
+    databases: tuple[DatabaseMigration, ...] = ()
+    caches: tuple[CacheMigration, ...] = ()
+    issues: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def compatible(self) -> bool:
+        """Whether every selected accepted state has a proved conversion."""
+        return not self.issues
+
+
+@dataclass(frozen=True)
+class PreparedArtifact:
+    """One individually replaceable file and its recovery evidence."""
+
+    path: str
+    before: str | None
+    backup: str | None
+    backup_digest: str | None
+    prepared: str
+    after: str
+
+
+@dataclass(frozen=True)
+class PreparedStateMigration:
+    """Verified original snapshots and target copies owned by the coordinator."""
+
+    artifacts: tuple[PreparedArtifact, ...]

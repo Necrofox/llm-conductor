@@ -616,7 +616,8 @@ LLM_SCHEMA = FileSchema(
     LLM_CONFIG_FILENAME,
     "Model profile: endpoints, keys, prompts and sampling.\n"
     "Switch profiles with --llm-config PATH. Prompt rules: doc/prompts.md.\n"
-    "Protected fragments become [T0], [T1] markers; rules: [processing].",
+    "Protected fragments become [T0], [T1] markers; rules: [processing].\n"
+    "Upgrade existing 1.1.4 work with migrate --target PATH --dry-run before migrate --target PATH.",
     (
         Section(("processing",), "String eligibility and protected fragments; recipes: doc/content.md.", (
             Setting("required_content_pattern", ValueKind.STRING, DEFAULT_REQUIRED_CONTENT_PATTERN,

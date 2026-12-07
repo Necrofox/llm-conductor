@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
+import tomllib
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -34,7 +36,7 @@ LLM_TOML = "llm.toml"
 EXE_NAME = "llm-conductor.exe"
 
 
-def _run(argv: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+def _run(argv: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     """Run a command; capture combined stdout/stderr as text."""
     return subprocess.run(
         argv,
@@ -44,12 +46,114 @@ def _run(argv: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
         check=False,
+        env=env,
     )
 
 
 def _fail(message: str) -> int:
     print(f"SMOKE FAIL: {message}", file=sys.stderr)
     return 1
+
+
+def _upgrade_smoke(exe: Path, directory: Path) -> int:
+    """Resume released accepted state offline, including journal recovery in the exe."""
+    from llm_conductor.constants import MIGRATION_GUARD_SUFFIX
+    from llm_conductor.core.io import FileOperations, safe_read_file
+
+    file_ops = FileOperations()
+    evidence_path = Path(__file__).resolve().parents[1] / 'tests/fixtures/migration/v1_1_4/accepted/state.json'
+    evidence = safe_read_file(str(evidence_path), 'released state fixture', file_ops, critical=True, as_text=False)
+    evidence = evidence['scenarios']['style']
+    work = directory / 'upgrade'
+    for relative, content in evidence['files'].items():
+        path = work / relative
+        file_ops.create_directory(str(path.parent))
+        file_ops.write_text_atomic(str(path), content)
+    with closing(file_ops.open_sqlite(str(work / 'result/progress.sqlite'))) as db:
+        db.executescript(evidence['sql'].replace('$WORK', work.as_posix()))
+        original = db.execute('SELECT relative_path,stage,leaf_path,value,origin,input_kind FROM leaf ORDER BY 1,2,3').fetchall()
+    calls = []
+
+    class ProxyStub(BaseHTTPRequestHandler):
+        def do_POST(self):
+            calls.append(self.path)
+            self.rfile.read(int(self.headers['Content-Length']))
+            body = json.dumps({'message': {'content': 'Unexpected inference'}}).encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(('127.0.0.1', 0), ProxyStub)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    env = dict(os.environ, LLMC_CONFIG=str(work / CONDUCTOR_TOML), NO_PROXY='',
+               HTTP_PROXY=f'http://127.0.0.1:{server.server_port}',
+               HTTPS_PROXY=f'http://127.0.0.1:{server.server_port}')
+
+    def command(*args, expected=0):
+        result = _run([str(exe), *args], cwd=work, env=env)
+        print(f'upgrade smoke {args[0]} exit={result.returncode}')
+        if result.returncode != expected:
+            raise RuntimeError(result.stdout + result.stderr)
+
+    target = str(work / 'job.toml')
+    try:
+        before = (work / 'result/progress.sqlite').read_bytes()
+        command('migrate', '--target', target, '--dry-run')
+        if (work / 'result/progress.sqlite').read_bytes() != before:
+            raise RuntimeError('frozen migration dry-run changed accepted state')
+        command('migrate', '--target', target)
+        # Reconstruct the crash boundary after replacements and before COMMITTED.
+        journal_path = next((work / '.conductor-migrations').glob('*/journal.json'))
+        journal = file_ops.read_json(str(journal_path))
+        journal['state'] = 'APPLYING'
+        file_ops.write_json_atomic(str(journal_path), journal)
+        for path in journal['guards']:
+            file_ops.write_json_atomic(path + MIGRATION_GUARD_SUFFIX, {'journal': str(journal_path)})
+        command('migrate', '--target', target, expected=2)
+        command('migrate', '--target', target)
+        command('run', '--target', target, '--dry-run', '--continue')
+        command('run', '--target', target, '--continue')
+        if calls:
+            raise RuntimeError('compatible frozen upgrade performed inference')
+        with closing(file_ops.open_sqlite(str(work / 'result/progress.sqlite'))) as db:
+            current = db.execute('SELECT relative_path,stage,leaf_path,value,origin,input_kind FROM leaf ORDER BY 1,2,3').fetchall()
+            if current != original or db.execute('SELECT COUNT(*) FROM review_journal').fetchone()[0]:
+                raise RuntimeError('frozen upgrade lost accepted answers or retained old undo')
+        package = str(work / 'new-review.json')
+        command('export', '--target', target, '--package', package)
+        document = file_ops.read_json(package)
+        document['records'][0]['answer'] = 'Новое исправление'
+        file_ops.write_json_atomic(package, document)
+        command('import', '--target', target, '--package', package)
+        command('undo-import', '--target', target)
+        command('run', '--target', target, '--continue')
+        file_ops.write_text_atomic(str(work / 'legacy.toml'), evidence['files']['llm.toml'])
+        file_ops.copy_file(str(work / 'one.json'), str(work / 'two.json'))
+        manifest = file_ops.read_text_with_retry(target)
+        file_ops.write_text_atomic(target, manifest + '\n[[targets]]\noriginal="two.json"\nllm_config="legacy.toml"\n')
+        before_mixed = (work / 'result/progress.sqlite').read_bytes()
+        command('migrate', '--target', target, '--dry-run')
+        command('migrate', '--target', target)
+        if (work / 'result/progress.sqlite').read_bytes() != before_mixed:
+            raise RuntimeError('mixed configuration upgrade rewrote current accepted state')
+        manifest = tomllib.loads(file_ops.read_text_with_retry(target))
+        if len(manifest['targets']) != 2 or manifest['targets'][1]['llm_config'] != 'legacy.toml':
+            raise RuntimeError('mixed manifest lost its source/profile bindings')
+        command('run', '--target', target, '--dry-run', '--continue')
+        command('run', '--target', target, '--continue')
+        if calls:
+            raise RuntimeError('compatible mixed frozen upgrade performed inference')
+    except (OSError, RuntimeError) as exc:
+        return _fail(f'upgrade/recovery: {exc}')
+    finally:
+        server.shutdown()
+        worker.join(timeout=5)
+        server.server_close()
+    return 0
 
 
 def _review_smoke(exe: Path, directory: Path) -> int:
@@ -237,6 +341,8 @@ def smoke(exe: Path, expected_version: str) -> int:
                 f"(frozen resolve_app_dir likely broken): {check_out!r}"
             )
         if _review_smoke(smoke_exe, smoke_dir):
+            return 1
+        if _upgrade_smoke(smoke_exe, smoke_dir):
             return 1
 
     print(f"SMOKE OK: {exe.name} version={expected_version}")
