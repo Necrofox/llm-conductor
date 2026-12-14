@@ -8,7 +8,7 @@ the others - and turns everything that went wrong into one exit code.
 """
 import json
 import os
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
@@ -102,10 +102,12 @@ from llm_conductor.interfaces import (
     ConfigProtocol,
     HeartbeatProgressProtocol,
     ProgressStorageProtocol,
+    ResumeAuditSourceProtocol,
     RuntimeConfigFactoryProtocol,
 )
 from llm_conductor.l10n.preview import PreviewSelection
 from llm_conductor.l10n.processor import process_stage_recursive
+from llm_conductor.l10n.tag_nesting import TagNestingRules
 
 
 def _fingerprint_metadata(raw: Optional[str]) -> Dict[str, str]:
@@ -165,6 +167,7 @@ class FilePipeline:
                  preview: Optional[PreviewSelection] = None,
                  continue_stage: bool = False,
                  progress: Optional[ProgressStorageProtocol] = None,
+                 preview_progress: Optional[ResumeAuditSourceProtocol] = None,
                  canonical_imports: Optional[Mapping[str, str]] = None):
         """
         Args:
@@ -176,6 +179,7 @@ class FilePipeline:
             preview: Shared path filter, limit, and JSONL sink. Emission only.
             continue_stage: Reuse matching leaves from the progress database.
             progress: Open progress store. None when the stage must not touch it.
+            preview_progress: Read-only snapshot for an audited verification preview.
             canonical_imports: Imported answers for this work, keyed by full cache key.
         """
         self._config = config
@@ -187,6 +191,7 @@ class FilePipeline:
         self._preview = preview
         self._continue_stage = continue_stage
         self._progress = progress
+        self._preview_progress = preview_progress
         self._canonical_imports = canonical_imports or {}
 
     def _write_final(self, entry: TargetEntry, data: Any) -> str:
@@ -315,8 +320,11 @@ class FilePipeline:
                         self._progress.fetch_file_stage(entry.relative_path, STAGE_TRANSLATED),
                         self._progress.fetch_leaves(entry.relative_path, STAGE_TRANSLATED),
                     )
+                elif self._preview_progress is not None:
+                    saved = self._preview_progress.fetch(entry.relative_path, STAGE_TRANSLATED)
+                rules = runtime_configs[OPERATION_VERIFICATION].get('processing', self._config.processing)
                 data = self._inputs.verification_input(
-                    entry, source, saved, translated_stale=bool(self._progress and
+                    entry, source, saved, rules=rules, translated_stale=bool(self._progress and
                     self._progress.is_view_stale(entry.relative_path, STAGE_TRANSLATED)))
                 if entry.draft_path is not None:
                     self._config.logger.info(f"Loaded draft data from {entry.draft_path}")
@@ -795,11 +803,11 @@ class TargetRunner:
             self._partial_file_outcomes = list(outcomes)
             raise
 
-    def _request_text_by_cache_key(self, leaves: Sequence[WorkLeaf]) -> Dict[str, str]:
+    def _request_text_by_cache_key(self, leaves: Sequence[WorkLeaf]) -> Dict[str, Tuple[str, WorkLeaf]]:
         """Recover compatible unmasked inputs; stale leaves never seed an index."""
         inputs = WorkInputs(self._target, self._layout, leaves,
                             self._config.file_ops, self._config.logger)
-        sources: Dict[str, str] = {}
+        sources: Dict[str, Tuple[str, WorkLeaf]] = {}
         for leaf in leaves:
             if leaf.cache_key in sources:
                 continue
@@ -809,7 +817,7 @@ class TargetRunner:
                 self._config.logger.warning(f"Cannot recover accepted cache input: {exc}")
                 continue
             if texts.source is not None:
-                sources[leaf.cache_key] = texts.source
+                sources[leaf.cache_key] = (texts.source, leaf)
         return sources
 
     def _warm_accepted_cache(
@@ -822,11 +830,19 @@ class TargetRunner:
         next ``--continue`` tries again.
         """
         cache_manager = self._config.cache_manager
+        tag_nesting = TagNestingRules.from_config(self._config.validation)
         try:
             sources = self._request_text_by_cache_key(leaves)
             for seed in population.seeds:
                 if seed.cache_key not in sources:
                     continue
+                source, leaf = sources[seed.cache_key]
+                if tag_nesting is not None and tag_nesting.problem(source) is None:
+                    location = f"{leaf.relative_path} stage {leaf.stage} leaf {leaf.leaf_path}"
+                    if not tag_nesting.allows_saved(
+                        seed.value, "cache seed", logger=self._config.logger, location=location,
+                    ):
+                        continue
                 fingerprints = _fingerprint_metadata(seed.fingerprints_json)
                 metadata = {'fingerprints': fingerprints} if fingerprints else None
                 cache_manager.set(
@@ -834,7 +850,7 @@ class TargetRunner:
                     seed.cache_key,
                     seed.value,
                     metadata,
-                    source_value=sources.get(seed.cache_key),
+                    source_value=source,
                 )
             for operation_type in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
                 if not cache_manager.save(operation_type):
@@ -926,24 +942,35 @@ class TargetRunner:
 
     def preview(self) -> int:
         """Print effective prompts for every selected stage. No locks, API or result writes."""
-        show_stdout = True if self._preview is None else self._preview.stdout
-        pipeline = FilePipeline(
-            self._config, self._layout,
-            preview_prompts=show_stdout, preview_only=True, preview=self._preview,
-        )
+        config = self._config
+        use_progress = self._continue_stage and config.validation.enabled and config.validation.check_tag_nesting
         failed = False
-        for entry in self._target.entries:
-            options = self._options_for(entry)
-            if options.translates and options.verifies:
-                self._config.logger.warning(
-                    "Offline verification preview uses original text as a placeholder; "
-                    "use a translated draft for an exact verification request."
+        try:
+            snapshot = (
+                open_resume_audit_source(self._layout.root, config.file_ops, config.logger)
+                if use_progress else nullcontext()
+            )
+            with snapshot as preview_progress:
+                show_stdout = self._preview is None or self._preview.stdout
+                pipeline = FilePipeline(
+                    config, self._layout, preview_prompts=show_stdout, preview_only=True,
+                    preview=self._preview, preview_progress=preview_progress,
                 )
-            glossary = self._glossary_for(entry)
-            context = self._context_for(entry)
-            runtime_configs = self._runtime_configs_for(entry, options)
-            outcome = pipeline.process(entry, options, glossary.terms, runtime_configs, context.rules)
-            failed = failed or outcome.status != FileStatus.DONE
+                for entry in self._target.entries:
+                    options = self._options_for(entry)
+                    if options.translates and options.verifies:
+                        config.logger.warning(
+                            "Offline verification preview uses original text as a placeholder; "
+                            "use a translated draft for an exact verification request."
+                        )
+                    glossary = self._glossary_for(entry)
+                    context = self._context_for(entry)
+                    runtime_configs = self._runtime_configs_for(entry, options)
+                    outcome = pipeline.process(entry, options, glossary.terms, runtime_configs, context.rules)
+                    failed = failed or outcome.status != FileStatus.DONE
+        except ProgressError as exc:
+            config.logger.error(f"{exc}. Nothing was processed.")
+            return EXIT_USAGE_ERROR
         if not self._write_preview():
             failed = True
         return EXIT_INTERNAL_ERROR if failed else EXIT_SUCCESS

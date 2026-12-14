@@ -9,10 +9,13 @@ from llm_conductor.constants import (
     MIGRATION_BRANCHES,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    TAG_NESTING_SETTING_NAMES,
 )
 from llm_conductor.exceptions import ConfigValidationError
 from llm_conductor.interfaces import ContentRulesProtocol
+from llm_conductor.l10n.tag_nesting import validate_void_tag_names
 from llm_conductor.migration_schema import legacy_schema
+from llm_conductor.schema import CONDUCTOR_SCHEMA
 
 
 def expand_legacy(document: Mapping[str, Any], name: str) -> dict[str, Any]:
@@ -71,7 +74,19 @@ def convert_legacy_conductor(document: Mapping[str, Any]) -> dict[str, Any]:
     Raises:
         ConfigValidationError: Source settings have invalid types or intervals.
     """
-    target = expand_legacy(document, 'conductor.toml')
+    source = dict(document)
+    new_validation = {}
+    validation = source.get('validation')
+    if isinstance(validation, Mapping):
+        source['validation'] = legacy_validation = dict(validation)
+        for key in TAG_NESTING_SETTING_NAMES:
+            if key in legacy_validation:
+                new_validation[key] = legacy_validation.pop(key)
+    target = expand_legacy(source, 'conductor.toml')
+    if new_validation:
+        resolved = CONDUCTOR_SCHEMA.resolve({'validation': new_validation})['validation']
+        validate_void_tag_names(resolved['void_tags'])
+        target['validation'].update(new_validation)
     heartbeat = target['heartbeat']
     for key in ('interval', 'interval_sec'):
         if heartbeat[key] < 0:

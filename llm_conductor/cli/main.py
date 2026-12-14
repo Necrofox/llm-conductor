@@ -673,16 +673,19 @@ def _execute_run(config: Config, args: argparse.Namespace,
             config.logger.error(f"{e}. Nothing was processed.")
             return EXIT_USAGE_ERROR
         layout.check_owner(target.path, config.file_ops, config.logger)
+        content_rules_by_target = {
+            entry.index: profiles[entry.llm_config_path or locations.llm_path].processing
+            for entry in target.entries
+        }
         validate_target_inputs(
             target, config.file_ops, config.logger, layout=layout, default_stage=stage,
-            content_rules_by_target={
-                entry.index: profiles[entry.llm_config_path or locations.llm_path].processing
-                for entry in target.entries
-            },
+            content_rules_by_target=content_rules_by_target,
         )
         code = run_dry_run(
             config, target, layout, profiles, glossaries, contexts,
             default_options=options, bootstrap_llm=locations.llm_path,
+            content_rules_by_target=content_rules_by_target,
+            continue_stage=bool(args.continue_stage),
         )
         if code != EXIT_SUCCESS:
             return code

@@ -306,7 +306,7 @@ MUTANTS = [
     ("evict_lifo", "llm_conductor/core/cache.py", "cache_key, entry = self.data.popitem(last=False)", "cache_key, entry = self.data.popitem(last=True)", "evicts the fresh entry instead of the oldest"),
     ("expiry_inverted", "llm_conductor/core/cache.py", "if current_time - v['timestamp'] < expiry_seconds:\n                            entry = v", "if current_time - v['timestamp'] > expiry_seconds:\n                            entry = v", "load: expiry inverted"),
     ("no_version_check", "llm_conductor/core/cache.py", "if entry.get('cache_key_version') != CACHE_KEY_VERSION:", "if False:", "load: old key format is accepted"),
-    ("no_deepcopy", "llm_conductor/core/cache.py", "return copy.deepcopy(value)", "return value", "get: without deepcopy"),
+    ("no_deepcopy", "llm_conductor/core/cache.py", "value = copy.deepcopy(value)", "pass", "get: without deepcopy"),
     ("deindex_skip", "llm_conductor/core/cache.py", "        self.deindex_key(cache_key, value_hash)\n        return cache_key", "        return cache_key", "eviction does not clean value_index"),
     ("coord_lt", "llm_conductor/core/cache.py", "if version <= self._last_written_version:", "if version < self._last_written_version:", "coordinator: rewrite of the same version"),
     ("glossary_lru_off", "llm_conductor/core/cache.py", "                self._cache.move_to_end(cache_key)\n                self._hits += 1", "                self._hits += 1", "glossary LRU becomes FIFO"),
@@ -530,7 +530,7 @@ MUTANTS = [
      "                cache_manager.save(operation_type)",
      "cache-save False is reported as successful reconciliation"),
     ("review_new_leaf_loses_provenance", "llm_conductor/l10n/processor.py",
-     "origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,",
+     "origin=PROGRESS_ORIGIN_IMPORT if resumed == canonical else PROGRESS_ORIGIN_RESUME,",
      "origin=PROGRESS_ORIGIN_RESUME,", "new canonical leaves lose their import provenance"),
     ("review_file_identity_unchecked", "llm_conductor/core/review.py",
      "        host_relative_path(relative_path)", "        pass",
@@ -592,7 +592,8 @@ MUTANTS = [
      "            names=tuple(names), details=tuple(details), cause_unavailable=True,",
      "a known component change is reported as an unavailable cause"),
     ("audit_canonical_answer_ignored", "llm_conductor/cli/resume_audit.py",
-     "            resolve_resume_value(request.cache_key, candidate, canonical_imports)",
+     ("            resolve_resume_value(request.cache_key, candidate, canonical_imports,\n"
+      "                                 accepts=accepts if check is not None else None)"),
      "            candidate", "audit projects a local answer instead of the canonical import"),
     ("audit_fresh_canonical_ignored", "llm_conductor/cli/resume_audit.py",
      "        record_matches=snapshot.header is not None or bool(canonical_imports),",
@@ -647,6 +648,61 @@ MUTANTS = [
      "            config.leaf_outcomes.mark_translation_started()",
      "            pass",
      "a stop before the first leaf lets originals enter standalone verification"),
+    ("tag_nesting_crossed", "llm_conductor/l10n/tag_nesting.py",
+     "                if closing != expected:", "                if False:",
+     "crossed closing tags bypass the stack comparison"),
+    ("tag_nesting_unclosed", "llm_conductor/l10n/tag_nesting.py",
+     "        if stack:\n            name, position", "        if False:\n            name, position",
+     "open tags at the end of the leaf are accepted"),
+    ("tag_nesting_void_override", "llm_conductor/l10n/tag_nesting.py",
+     "for name in config.void_tags", "for name in ()",
+     "configured standalone tags are ignored"),
+    ("tag_nesting_source_gate", "llm_conductor/l10n/tag_nesting.py",
+     "        if problem is None:\n            return self",
+     "        if True:\n            return self",
+     "an inherited source defect is treated as an answer rejection"),
+    ("tag_nesting_reply_unchecked", "llm_conductor/l10n/validation.py",
+     "    if tag_nesting is not None and (problem := tag_nesting.problem(unmasked_reply)) is not None:",
+     "    if False and (problem := None):",
+     "fresh replies can bypass active tag checks"),
+    ("tag_nesting_resume_unchecked", "llm_conductor/l10n/processor.py",
+     "resumed, self._canonical_imports, accepts=accepts_saved,",
+     "resumed, self._canonical_imports,",
+     "canonical and local progress bypass active tag checks"),
+    ("tag_nesting_cache_unchecked", "llm_conductor/l10n/processor.py",
+     "if accepts_saved is not None and not accepts_saved(sanitized_result, PROGRESS_ORIGIN_CACHE):",
+     "if False:",
+     "persisted cache hits bypass active tag checks"),
+    ("tag_nesting_cache_rejected_hit", "llm_conductor/core/cache.py",
+     "            if decoded is None:\n                op.misses += 1",
+     "            if False:\n                op.misses += 1",
+     "an unusable cached reply counts as a hit"),
+    ("tag_nesting_warm_unchecked", "llm_conductor/cli/runner.py",
+     "if tag_nesting is not None and tag_nesting.problem(source) is None:",
+     "if False:",
+     "rejected progress is copied to the response cache before processing"),
+    ("tag_nesting_audit_unchecked", "llm_conductor/cli/resume_audit.py",
+     "accepts=accepts if check is not None else None", "accepts=None",
+     "the audit confirms answers the real resume rejects"),
+    ("tag_nesting_review_unchecked", "llm_conductor/cli/review.py",
+     "        tag_nesting=tag_nesting,", "        tag_nesting=None,",
+     "review import can accept an editor's crossed tags"),
+    ("tag_nesting_verify_unchecked", "llm_conductor/cli/verification_input.py",
+     "                require_usable_translation(self._tag_nesting, original, translated, location)",
+     "                pass",
+     "standalone verification uses an older structurally broken translation"),
+    ("tag_nesting_verify_ignores_gate", "llm_conductor/cli/verification_input.py",
+     "                if disposition is not LeafDisposition.PROCEED:",
+     "                if False:",
+     "standalone verification checks the nesting of excluded leaves"),
+    ("tag_nesting_review_input_unchecked", "llm_conductor/cli/review.py",
+     "if (self._tag_nesting is not None and record.stage == STAGE_REDACTED",
+     "if (False and record.stage == STAGE_REDACTED",
+     "review accepts verification edits for an unusable previous translation"),
+    ("tag_nesting_shutdown_unchecked", "llm_conductor/core/resume.py",
+     "        try:\n            self._discard_invalid_unvisited()\n            self.commit()",
+     "        try:\n            self.commit()",
+     "a graceful stop publishes an unvisited prior without structural validation"),
 ]
 
 
@@ -764,7 +820,12 @@ def main(selected) -> int:
         print("Baseline: unmutated copy passed")
         for mutant_id, rel, old, new, description, *rest in mutants:
             equivalent = bool(rest and rest[0])
-            status, detail = _run_mutant(work, rel, old, new, 'migration' if mutant_id.startswith('upgrade_') else '')
+            priority = ''
+            if mutant_id.startswith('upgrade_'):
+                priority = 'migration'
+            elif mutant_id.startswith('tag_nesting_'):
+                priority = 'tag_nesting'
+            status, detail = _run_mutant(work, rel, old, new, priority)
             label = status + (" (equivalent)" if equivalent and status == "SURVIVED" else "")
             print(f"{label:26} {mutant_id:24} {description}  {detail}")
             if status in {"SKIP", "HARNESS_ERROR"} or (status == "SURVIVED" and not equivalent):

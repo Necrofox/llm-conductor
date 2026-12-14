@@ -20,6 +20,7 @@ from llm_conductor.cli.paths import validate_package_path
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import validate_runtime_config
+from llm_conductor.cli.verification_input import require_usable_translation
 from llm_conductor.cli.work_inputs import WorkInputs, stored_segments
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
@@ -73,6 +74,7 @@ from llm_conductor.interfaces import (
 )
 from llm_conductor.l10n.context import KeyPath, LinguisticContext
 from llm_conductor.l10n.request import assemble_leaf_request
+from llm_conductor.l10n.tag_nesting import TagNestingRules
 from llm_conductor.l10n.validation import mask_review_answer, validate_model_reply
 from llm_conductor.utils import split_boundary_whitespace, unmask_tags
 
@@ -130,10 +132,14 @@ def _validate_answer(
     record: ReviewRecord,
     current: str,
     glossary: Mapping[str, str],
+    tag_nesting: Optional[TagNestingRules],
 ) -> None:
     rules = runtime['processing']
     _, source_core, _ = split_boundary_whitespace(current)
     _, answer_core, _ = split_boundary_whitespace(record.answer)
+    if tag_nesting is not None:
+        location = f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
+        tag_nesting = tag_nesting.for_input(source_core, config.logger, location)
     try:
         masked_answer, answer_map = mask_review_answer(source_core, answer_core, rules)
     except ValueError as exc:
@@ -155,6 +161,7 @@ def _validate_answer(
         config,
         allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
         content_rules=rules,
+        tag_nesting=tag_nesting,
     )
     if not validation.accepted:
         reason = validation.reason or "rejected"
@@ -174,6 +181,7 @@ class ReviewValidator:
         self._analyzers: Dict[Optional[str], LinguisticContext] = {}
         self._source_digests: Dict[str, str] = {}
         self._prepared: Dict[Tuple[str, str], Tuple[Dict[str, Any], str]] = {}
+        self._tag_nesting = TagNestingRules.from_config(context.config.validation)
 
     def _analyzer_for(self, entry: TargetEntry) -> LinguisticContext:
         if entry.context_path not in self._analyzers:
@@ -247,7 +255,13 @@ class ReviewValidator:
                 f"request identity no longer matches the exported review for "
                 f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
             )
-        _validate_answer(config, runtime, record, current, glossary.terms)
+        if (self._tag_nesting is not None and record.stage == STAGE_REDACTED
+                and entry.draft_path is None and original is not None):
+            require_usable_translation(
+                self._tag_nesting, original, current,
+                f"{record.relative_path} verification leaf {record.leaf_path_key}",
+            )
+        _validate_answer(config, runtime, record, current, glossary.terms, self._tag_nesting)
 
 
 @contextmanager

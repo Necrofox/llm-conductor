@@ -26,7 +26,6 @@ from llm_conductor.cli.verification_input import VerificationInputReader
 from llm_conductor.constants import (
     EXIT_SUCCESS,
     EXIT_USAGE_ERROR,
-    LEAF_ERROR_KIND_SOURCE_STALE,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     STAGE_REDACTED,
@@ -53,6 +52,7 @@ from llm_conductor.l10n.context import ContextRule, KeyPath, LinguisticContext
 from llm_conductor.l10n.descend import original_child
 from llm_conductor.l10n.leaf_gate import LeafDisposition, classify_leaf_gate
 from llm_conductor.l10n.request import assemble_leaf_request
+from llm_conductor.l10n.tag_nesting import TagNestingRules
 
 AUDIT_MARK = '--continue audit:'
 LEGACY_UNIMPORTED = (
@@ -133,31 +133,13 @@ class _Tally:
     misses: int = 0
     undetermined: int = 0
     skipped: int = 0
+    rejected_candidate: bool = False
     known_text: Dict[str, Optional[str]] = field(default_factory=dict)
-
-
-def _translation_status(
-    config: ResumeAuditConfigProtocol,
-    report_key: str,
-    is_verification: bool,
-    use_saved_translation_status: bool,
-) -> Tuple[Optional[str], bool, bool, bool, bool]:
-    if not is_verification or not use_saved_translation_status:
-        return None, False, False, False, False
-    outcomes = config.leaf_outcomes
-    translation = outcomes.get_translation_record(report_key)
-    source_hash = translation.source_hash if translation is not None else None
-    return (
-        source_hash,
-        translation is not None,
-        outcomes.sidecar_was_merged(),
-        outcomes.is_translation_degraded(report_key),
-        translation is not None and translation.error_kind == LEAF_ERROR_KIND_SOURCE_STALE,
-    )
 
 
 def _walk(
     *,
+    relative_path: str,
     data: Any,
     original_data: Any,
     is_verification: bool,
@@ -175,6 +157,8 @@ def _walk(
     rules = runtime_config.get('processing', config.processing)
     analyzer = LinguisticContext(config, tuple(context_rules))
     max_depth = config.max_recursion_depth
+    tag_nesting = TagNestingRules.from_config(config.validation)
+    operation = OPERATION_VERIFICATION if is_verification else OPERATION_TRANSLATION
 
     def visit(value: Any, original: Any, path: KeyPath) -> None:
         report_key = path.report_key()
@@ -183,19 +167,13 @@ def _walk(
             return
         if not isinstance(value, str):
             return
-        source_hash, recorded, merged, degraded, stale = _translation_status(
-            config, report_key, is_verification, use_saved_translation_status,
-        )
         disposition = classify_leaf_gate(
             value=value,
+            leaf_path=report_key,
             is_verification=is_verification,
             original_data=original,
             rules=rules,
-            translation_source_hash=source_hash,
-            translation_recorded=recorded,
-            sidecar_merged=merged,
-            translation_degraded=degraded,
-            translation_stale=stale,
+            outcomes=config.leaf_outcomes if use_saved_translation_status else None,
         )
         if disposition is not LeafDisposition.PROCEED:
             if record_matches:
@@ -226,8 +204,21 @@ def _walk(
             and stored.cache_key == request.cache_key
         )
         candidate = stored.value if key_matches and stored is not None else None
+        location = f"{relative_path} {operation} leaf {report_key}"
+        check = (
+            tag_nesting.for_input(request.core, config.logger, location)
+            if tag_nesting is not None else None
+        )
+
+        def accepts(answer: str, origin: str) -> bool:
+            assert check is not None
+            usable = check.allows_saved(answer, origin, logger=config.logger, location=location)
+            tally.rejected_candidate |= not usable
+            return usable
+
         accepted = (
-            resolve_resume_value(request.cache_key, candidate, canonical_imports)
+            resolve_resume_value(request.cache_key, candidate, canonical_imports,
+                                 accepts=accepts if check is not None else None)
             if request.cache_key is not None else None
         )
         if accepted is not None:
@@ -371,6 +362,7 @@ def audit_stage(
     if reason is not None:
         return IncompatibleStageAudit(loaded=len(leaves), reason=reason)
     tally = _walk(
+        relative_path=relative_path,
         data=data,
         original_data=original_data,
         is_verification=is_verification,
@@ -384,7 +376,7 @@ def audit_stage(
         record_matches=snapshot.header is not None or bool(canonical_imports),
         remember_text=not is_verification,
     )
-    if snapshot.header is None and tally.confirmed == 0:
+    if snapshot.header is None and tally.confirmed == 0 and not tally.rejected_candidate:
         return FreshStageAudit(known_text=tally.known_text)
     return CountedStageAudit(
         loaded=len(leaves),
@@ -517,7 +509,8 @@ class ResumeAuditor:
         if job.options.translates:
             return project_known_values(original, known, self._config.max_recursion_depth)
         saved = source.fetch(job.entry.relative_path, STAGE_TRANSLATED)
-        return self._inputs.verification_input(job.entry, original, saved)
+        rules = job.runtime_configs[OPERATION_VERIFICATION].get('processing', self._config.processing)
+        return self._inputs.verification_input(job.entry, original, saved, rules=rules)
 
     def _audit_job(
         self, source: ResumeAuditSourceProtocol, job: AuditJob,

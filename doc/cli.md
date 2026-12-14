@@ -271,6 +271,17 @@ Without a draft, `--stage verify` without `--continue` reads `translated/` only.
 Review also supports verification-only work with an external draft or an
 existing `translated/` file, without translation rows in progress.
 
+With paired-tag validation enabled, standalone verification checks the
+effective translation after applying that overlay. The check uses the
+selected profile's content rules, the recursion limit, and the same
+translation-status gates as proofreading. If an eligible translation has
+broken nesting and the corresponding original has valid nesting, the file
+fails before proofreading. Re-run `run --target PATH --stage translate --continue`
+with validation enabled, then retry verification. For a manifest, select
+translation in the job settings. For explicit drafts, an inherited defect
+warns and skips nesting only for that string. Review
+import also rejects verification edits based on an unusable translation.
+
 ### `run` options
 
 | Flag | Meaning |
@@ -310,7 +321,9 @@ verification inputs, and skipped leaves. `loaded` counts local file/stage
 candidates; `confirmed` counts accepted answers whose full request key matches,
 including canonical imported answers elsewhere in the same result root, even
 outside the current manifest. An imported answer takes precedence over a local
-candidate. Thus `confirmed` can exceed `loaded`. Without a local header or an
+candidate if it passes the active paired-tag check. Thus `confirmed` can
+exceed `loaded`. If no valid resume answer remains at that path, the audit
+counts a resume miss. Without a local header or an
 applicable canonical answer, the stage is fresh and still exits `0`; a missing
 database is also fresh. A resume miss is further
 work, not an API call: cache or dedup may satisfy it, and the plan does not

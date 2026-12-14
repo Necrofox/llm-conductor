@@ -101,6 +101,42 @@ content-validator rejection’s full masked reply under
 across input files, leaf paths, and repeated attempts; a `.meta.json` sidecar
 records the source file, leaf `report_key`, operation, and usage attempt id.
 
+## Paired-tag validation (global)
+
+To check the nesting of supported tags in both stages, add this setting in
+`conductor.toml`. It defaults to `false` and requires
+`[validation].enabled = true`.
+
+```toml
+[validation]
+check_tag_nesting = true
+```
+
+By default, ordinary openings named `area`, `base`, `br`, `col`, `embed`, `hr`,
+`img`, `input`, `link`, `meta`, `source`, `track`, and `wbr` need no closing
+tag. To customize them, edit the `void_tags` array under `[validation]` in
+`conductor.toml`. The array replaces the whole default list.
+
+```toml
+[validation]
+enabled = true
+check_tag_nesting = true
+void_tags = ["br", "ui:separator"]
+```
+
+In this example, `<br>`, `<BR>`, and `<ui:separator size="small">` can stand
+alone. Names outside the list require a closing tag or an explicit `/>`, as
+in `<wbr/>`. Enter bare names such as `ui:separator`, including any prefix.
+Standalone names match ASCII letters without regard to case. Paired names
+match exactly.
+
+To keep the defaults and add a name, append it to the full array generated
+by `init`. Omit `void_tags` to use the defaults, or set `void_tags = []` to
+require pairs or explicit self-closing tags for every name.
+
+See [supported tag syntax and masking](content.md#paired-tag-syntax) and
+[validation and reuse](pipeline.md#paired-tag-validation).
+
 ## Overrides
 
 **JSON `--target`:** priority **CLI > files > defaults**. There are no CLI

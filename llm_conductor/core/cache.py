@@ -765,12 +765,19 @@ class CacheManager:
             self.logger.warning(f"Failed to save {cache_filename}. Error: {e}")
             return False
 
-    def get(self, cache_type: str, cache_key: str) -> Optional[Any]:
-        """
-        Return a cached value, thread-safely.
+    def get(self, cache_type: str, cache_key: str, *,
+            decode: Optional[Callable[[Any], Optional[str]]] = None) -> Optional[Any]:
+        """Return a cached value and record whether it was usable.
 
-        dict/list values are deep-copied so callers cannot mutate the stored
-        entry without holding the lock.
+        Args:
+            cache_type: Translation or verification cache.
+            cache_key: Full request key.
+            decode: Optional decoder for cached replies. Runs outside the cache
+                lock and returns None to treat an unusable reply as a miss.
+
+        Returns:
+            The cached value or decoded reply, or None on a miss. Mutable JSON
+            containers are copied before they leave the lock.
         """
         op = self._operations.get(cache_type)
         if op is None:
@@ -778,22 +785,24 @@ class CacheManager:
 
         with self._lock:
             entry = op.data.get(cache_key)
+            if entry is None:
+                op.misses += 1
+                return None
 
-            if entry is not None:
+            value = entry['value'] if isinstance(entry, dict) and 'value' in entry else entry
+            if isinstance(value, (dict, list)):
+                value = copy.deepcopy(value)
+            if decode is None:
                 op.hits += 1
-
-                if isinstance(entry, dict) and 'value' in entry:
-                    value = entry['value']
-                else:
-                    value = entry
-
-                if isinstance(value, (dict, list)):
-                    return copy.deepcopy(value)
-                # Strings and other immutables need no copy.
                 return value
 
-            op.misses += 1
-            return None
+        decoded = decode(value)
+        with self._lock:
+            if decoded is None:
+                op.misses += 1
+            else:
+                op.hits += 1
+        return decoded
 
     def delete(self, operation_type: str, key: str) -> bool:
         """

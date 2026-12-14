@@ -14,18 +14,21 @@ import hashlib
 import json
 import threading
 from dataclasses import dataclass, replace
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
     CACHE_KEY_VERSION,
     DEFAULT_CONTENT_IDENTITY,
     INPUT_UNKNOWN,
     PROFILE_MIGRATION_HINT,
+    PROGRESS_ORIGIN_IMPORT,
     PROGRESS_ORIGIN_MODEL,
+    PROGRESS_ORIGIN_RESUME,
 )
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+from llm_conductor.core.review import string_at
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import (
     FileOperationsProtocol,
@@ -283,12 +286,21 @@ def resolve_resume_value(
     cache_key: str,
     candidate: Optional[str],
     canonical_imports: Mapping[str, str],
+    *,
+    accepts: Optional[Callable[[str, str], bool]] = None,
 ) -> Optional[str]:
     """Prefer a canonical full-key answer over a matching local candidate.
 
     None means there is no accepted answer; an empty string is a valid answer.
     """
-    return canonical_imports.get(cache_key, candidate)
+    if accepts is None:
+        return canonical_imports.get(cache_key, candidate)
+    canonical = canonical_imports.get(cache_key)
+    if canonical is not None and accepts(canonical, PROGRESS_ORIGIN_IMPORT):
+        return canonical
+    if candidate is not None and candidate != canonical and accepts(candidate, PROGRESS_ORIGIN_RESUME):
+        return candidate
+    return None
 
 
 def _set_at_path(tree: Any, segments: list, value: str) -> bool:
@@ -441,6 +453,7 @@ class StageResumeSession:
         save_interval: int = 0,
         input_kind: str = INPUT_UNKNOWN,
         input_kinds: Optional[Mapping[str, str]] = None,
+        accepts_unvisited: Optional[Callable[[str, str, str], bool]] = None,
     ) -> None:
         self._store = store
         self.source = source
@@ -455,6 +468,7 @@ class StageResumeSession:
         self.save_interval = max(0, save_interval)
         self._input_kind = input_kind
         self._input_kinds = input_kinds or {}
+        self._accepts_unvisited = accepts_unvisited
         self._header = FileStageHeader(
             relative_path=relative_path,
             stage=stage,
@@ -565,6 +579,24 @@ class StageResumeSession:
             leaves = {**self._prior, **self._completed}
         return {path: entry.value for path, entry in leaves.items()}
 
+    def _discard_invalid_unvisited(self) -> None:
+        """Check old priors before a partial view can publish them as answers."""
+        accepts = self._accepts_unvisited
+        if accepts is None:
+            return
+        with self._lock:
+            prior = dict(self._prior)
+        for path, entry in prior.items():
+            try:
+                segments = json.loads(path)
+            except ValueError:
+                continue
+            source = string_at(self.source, segments) if isinstance(segments, list) else None
+            if source is not None and not accepts(path, source, entry.value):
+                with self._lock:
+                    if self._prior.get(path) is entry:
+                        self._queue_delete_locked(path)
+
     def flush(self, *, stage_tree: Optional[Any] = None) -> bool:
         """
         Commit, then write the stage JSON view.
@@ -576,6 +608,8 @@ class StageResumeSession:
         Raises:
             FileOperationError: The commit or the stage file write failed.
         """
+        if stage_tree is None:
+            self._discard_invalid_unvisited()
         self.commit()
         tree = stage_tree if stage_tree is not None else overlay_resume_values(
             self.source, self.snapshot_values(),
@@ -593,6 +627,7 @@ class StageResumeSession:
     def flush_for_shutdown(self) -> bool:
         """Commit and publish the overlay, returning whether both succeeded."""
         try:
+            self._discard_invalid_unvisited()
             self.commit()
             tree = overlay_resume_values(self.source, self.snapshot_values())
             if not safe_write_file(

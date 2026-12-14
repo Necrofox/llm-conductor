@@ -12,7 +12,10 @@ import responses
 from llm_conductor.cli.main import _dispatch
 from llm_conductor.cli.migrate import UpgradePlanner, render_document
 from llm_conductor.config import ConfigData, RuntimeConfigFactory
-from llm_conductor.constants import MIGRATION_SOURCE_VERSION
+from llm_conductor.constants import (
+    DEFAULT_VALIDATION_VOID_TAGS,
+    MIGRATION_SOURCE_VERSION,
+)
 from llm_conductor.core.api_client import build_model_payload
 from llm_conductor.core.io import FileOperations
 from llm_conductor.core.migration import _proof, plan_state_migration
@@ -70,6 +73,28 @@ def test_conductor_selection_preserves_current_bytes_and_legacy_defaults(tmp_pat
         for file in work.files:
             for profile in file.profiles:
                 assert profile.config.heartbeat_interval_sec == seconds
+
+
+@pytest.mark.parametrize('kind,heartbeat,rewrite', [
+    ('legacy', 'interval=1', True),
+    ('current', 'interval_sec=5', False),
+])
+def test_upgrade_preserves_explicit_tag_nesting_settings(tmp_path, kind, heartbeat, rewrite):
+    target = fresh(
+        tmp_path, profiles=(kind,),
+        conductor=f'[heartbeat]\n{heartbeat}\n[validation]\ncheck_tag_nesting=true\nvoid_tags=[]\n',
+    )
+    before = contents(tmp_path)
+    plan = planner(tmp_path).plan((target,), no_cache=True)
+    path = str(tmp_path / 'conductor.toml')
+    assert plan.state.compatible
+    assert contents(tmp_path) == before
+    if rewrite:
+        migrated = tomllib.loads(dict(plan.texts)[path])
+        assert migrated['validation']['check_tag_nesting'] is True
+        assert migrated['validation']['void_tags'] == []
+    else:
+        assert (path, 'unchanged') in plan.file_actions
 
 
 @pytest.mark.parametrize('kinds', [('current', 'legacy'), ('legacy', 'current')])
@@ -318,6 +343,9 @@ def test_nonrequest_configuration_matches_every_frozen_effective_setting(name):
         value = getattr(data, key)
         if is_dataclass(value):
             value = {field.name: getattr(value, field.name) for field in fields(value) if field.init}
+        if key == 'validation':
+            assert value.pop('check_tag_nesting') is False
+            assert value.pop('void_tags') == DEFAULT_VALIDATION_VOID_TAGS
         assert json.loads(json.dumps(value)) == expected[key], key
 
 

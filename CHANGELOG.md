@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add opt-in paired-tag nesting validation after unmasking in both stages.
+  `init` generates `[validation].check_tag_nesting` (default off) and a
+  configurable `void_tags` list in `conductor.toml`. Complete fragments can
+  move, and self-closing and standalone tags are supported. Crossed or
+  unbalanced replies report `invalid_tag_nesting` and use the usual leaf
+  fallback. Malformed stage inputs log `tag_nesting_skipped` for the affected
+  leaf while the other reply checks still run. See
+  [paired-tag configuration](doc/configuration.md#paired-tag-validation-global) (#31).
+- Recheck cached, deduplicated, and resumed answers and review edits under
+  the current nesting policy. Keep request keys and progress fingerprints,
+  preserve explicit tag settings during migration, and check saved candidates
+  in `--dry-run --continue` and before publishing partial results on a
+  graceful stop. Standalone verification checks the effective translation
+  only for leaves eligible for proofreading and reports when to rerun
+  translation. Explicit verification drafts follow the stage-input warning
+  policy.
 - Explicit `migrate` for released 1.1.4 configurations, manifests and compatible
   accepted work. Preserve style and strict as separate profiles, effective
   manifest selections, custom values and source-version defaults. Carry accepted
@@ -43,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Count unusable cached replies as misses in cache statistics, including
+  replies rejected by the active nesting policy.
 - Resolve migration heartbeat defaults for the entire selected set and refuse
   ambiguous mixed current/legacy defaults. Preserve explicit seconds and current
   conductor bytes, and report removal of an active source-default leaf trigger

@@ -133,7 +133,7 @@ after a successful write, without a second JSON serialization.
 
 When enabled, checks (first failure wins) include: literal protected newlines
 in the masked reply; marker mismatches; fabricated protected fragments;
-abnormal length; foreign scripts
+optional paired-tag nesting; abnormal length; foreign scripts
 outside `allowed_scripts` / source / glossary (Latin may warn or reject per
 `latin_text_policy`). Soft Latin warnings do not reject.
 
@@ -145,6 +145,26 @@ and a nanosecond stamp) plus a matching `.meta.json` attribution sidecar.
 Human-readable filename labels are shortened by UTF-8 byte length to fit
 filesystem limits; the metadata retains the complete file and leaf identities.
 Diagnostic write failures are logged and never interrupt leaf fallback.
+
+### Paired-tag validation
+
+With `[validation].check_tag_nesting = true`, the validator checks the actual
+stage input before checking a restored answer. If that input already
+has crossed or unbalanced supported tags, the log reports
+`tag_nesting_skipped` for that leaf. The other reply checks still run.
+Otherwise broken nesting produces `invalid_tag_nesting` with the first
+problem and its character position in the peeled text, and uses the regular
+rejection and fallback path. The check covers tag structure. Highlighted
+words and the order of complete fragments can vary with the translation.
+
+Enabling the setting or editing `void_tags` keeps existing cache keys and
+progress fingerprints. On reuse, the current nesting policy checks restored
+answers from progress, canonical imports, the response cache, and deduplication.
+A bad stored candidate is skipped and the lookup tries the next source.
+An unusable cached answer counts as a miss in cache statistics. Only reused
+answers count as cache or resume hits in the usage ledger.
+`--dry-run --continue` reports unusable progress candidates without writing
+to progress or cache. Review import applies the same check to edited answers.
 
 ## Resilience
 

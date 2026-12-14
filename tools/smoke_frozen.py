@@ -323,16 +323,20 @@ def _upgrade_smoke(exe: Path, directory: Path) -> int:
 
 
 def _review_smoke(exe: Path, directory: Path) -> int:
-    """Exercise v1 preview, migration, import, and undo against a local stub."""
+    """Exercise review, mixed profiles, and tag validation against a local stub."""
     requests = []
+    tag_replies: list[str] = []
 
     class ModelStub(BaseHTTPRequestHandler):
         def do_POST(self):
-            requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            requests.append(request)
+            content = request['messages'][-1]['content']
+            answer = tag_replies.pop(0) if tag_replies and '[T0]' in content else 'OLD'
             response = (
-                {'choices': [{'message': {'content': 'OLD'}, 'finish_reason': 'stop'}]}
+                {'choices': [{'message': {'content': answer}, 'finish_reason': 'stop'}]}
                 if self.path.startswith('/v1/') else
-                {'message': {'content': 'OLD'}, 'done': True, 'prompt_eval_count': 1, 'eval_count': 1}
+                {'message': {'content': answer}, 'done': True, 'prompt_eval_count': 1, 'eval_count': 1}
             )
             payload = json.dumps(response).encode()
             self.send_response(200)
@@ -355,11 +359,12 @@ def _review_smoke(exe: Path, directory: Path) -> int:
     target.write_text('{"a":"Hello"}', encoding='utf-8')
     package = directory / 'review.json'
 
-    def command(*args):
+    def command(*args, expected=0):
         result = _run([str(exe), *args], cwd=directory)
         print(f'review smoke {args[0]} exit={result.returncode}')
-        if result.returncode:
+        if result.returncode != expected:
             raise RuntimeError(result.stdout + result.stderr)
+        return result.stdout + result.stderr
 
     try:
         command('run', '--target', str(target), '--stage', 'translate', '--no-cache')
@@ -431,6 +436,32 @@ def _review_smoke(exe: Path, directory: Path) -> int:
         command('run', '--target', str(manifest), '--continue', '--no-cache')
         if len(requests) != before_continue:
             raise RuntimeError('compatible frozen resume unexpectedly called a model')
+
+        # A previous default-off answer can be loaded but cannot bypass the new check.
+        tag_target = directory / 'tags.json'
+        tag_target.write_text('{"a":"<i><b>Open {0}</b></i>"}', encoding='utf-8')
+        final = directory / 'result/tags.json/final/tags.json'
+        args = ('run', '--target', str(tag_target), '--llm-config', 'first-profile.toml',
+                '--stage', 'translate', '--no-cache')
+        crossed = '[T0][T1]Open [T2][T4][T3]'
+        tag_replies.extend([crossed, crossed, '[T0][T1]Open [T2][T3][T4]'])
+        command(*args)
+        if json.loads(final.read_text(encoding='utf-8'))['a'] != '<i><b>Open {0}</i></b>':
+            raise RuntimeError('frozen default-off run did not accept the crossed fixture')
+        (directory / CONDUCTOR_TOML).write_text(
+            '[validation]\ncheck_tag_nesting=true\nvoid_tags=[]\n'
+            '[resilience]\nfail_on_any_error=true\n',
+            encoding='utf-8',
+        )
+        audit = command(*args, '--continue', '--dry-run')
+        if 'confirmed 0, resume miss 1' not in audit:
+            raise RuntimeError('frozen audit confirmed an invalid previous answer')
+        rejected = command(*args, '--continue', expected=5)
+        if 'invalid_tag_nesting' not in rejected or not tag_replies:
+            raise RuntimeError('frozen validation did not reject the scripted fresh reply')
+        command(*args, '--continue')
+        if tag_replies or json.loads(final.read_text(encoding='utf-8'))['a'] != '<i><b>Open {0}</b></i>':
+            raise RuntimeError('frozen resume did not accept the corrected reply')
         return 0
     except (OSError, sqlite3.Error, RuntimeError) as exc:
         return _fail(f'review/migration: {exc}')
@@ -487,8 +518,12 @@ def smoke(exe: Path, expected_version: str) -> int:
                 f"(have conductor={conductor_path.is_file()}, llm={llm_path.is_file()})"
             )
         template = safe_read_file(str(conductor_path), 'frozen init template', FileOperations(), as_text=True)
-        if tomllib.loads(template)['heartbeat'] != {'interval_sec': 5}:
+        config = tomllib.loads(template)
+        if config['heartbeat'] != {'interval_sec': 5}:
             return _fail('init did not generate timer-only heartbeat with default 5 seconds')
+        validation = config['validation']
+        if validation['check_tag_nesting'] is not False or 'br' not in validation['void_tags']:
+            return _fail('init did not generate opt-in paired-tag validation and its default void list')
 
         # A neutral template is deliberately not ready until languages are configured.
         neutral = _run([str(smoke_exe), "check"], cwd=smoke_dir)

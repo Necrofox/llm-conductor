@@ -24,6 +24,8 @@ from llm_conductor.constants import (
     DEFAULT_LOG_LEVEL,
     DEFAULT_LOG_RETENTION_DAYS,
     DEFAULT_MAX_TOKENS_PARAM,
+    DEFAULT_VALIDATION_CHECK_TAG_NESTING,
+    DEFAULT_VALIDATION_VOID_TAGS,
     LANGUAGE_SETUP_MARKERS,
     LLM_CONFIG_FILENAME,
     LOG_FILE_PREFIX,
@@ -67,6 +69,7 @@ from llm_conductor.interfaces import (
     UsageLedgerProtocol,
 )
 from llm_conductor.l10n.content import ContentRules
+from llm_conductor.l10n.tag_nesting import validate_void_tag_names
 from llm_conductor.schema import CONDUCTOR_SCHEMA, LLM_SCHEMA
 
 SectionValues = Mapping[str, Any]
@@ -615,13 +618,15 @@ class ValidationConfig:
     latin_text_policy: str
     save_rejected_replies: bool = False
     allowed_scripts: Tuple[str, ...] = ()
+    check_tag_nesting: bool = DEFAULT_VALIDATION_CHECK_TAG_NESTING
+    void_tags: Tuple[str, ...] = DEFAULT_VALIDATION_VOID_TAGS
 
     def validate(self) -> None:
         """
         Raises:
             ConfigValidationError: If max_length_ratio or max_length_slack
                 is negative, latin_text_policy is not a recognized value, or
-                allowed_scripts contains an unknown writing-system name.
+                allowed_scripts or void_tags contains an invalid name.
         """
         if self.max_length_ratio < 0:
             raise ConfigValidationError(
@@ -641,6 +646,7 @@ class ValidationConfig:
                 f"allowed_scripts contains unknown name(s) {unknown!r}; "
                 f"known: {VALID_ALLOWED_SCRIPTS}"
             )
+        validate_void_tag_names(self.void_tags)
 
 
 def _reject_legacy_profile(document: Mapping[str, Any], source: str) -> None:

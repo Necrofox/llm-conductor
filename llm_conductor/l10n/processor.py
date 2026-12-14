@@ -2,6 +2,7 @@
 import os
 import threading
 import time
+from functools import partial
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
@@ -9,7 +10,6 @@ from llm_conductor.constants import (
     HEARTBEAT_ACTIVITY_PROCESSING,
     HEARTBEAT_ACTIVITY_WAITING_API,
     INPUT_UNKNOWN,
-    LEAF_ERROR_KIND_SOURCE_STALE,
     LEAF_SKIP_REASON_TRANSLATION_MISSING,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
@@ -65,6 +65,7 @@ from llm_conductor.l10n.preview import (
     format_prompt_preview,
 )
 from llm_conductor.l10n.request import assemble_leaf_request
+from llm_conductor.l10n.tag_nesting import TagNestingRules
 from llm_conductor.l10n.validation import ReplyValidationResult, validate_model_reply
 from llm_conductor.utils import unmask_tags
 
@@ -148,6 +149,7 @@ class RecursiveProcessor:
         self._verification_preliminary = verification_preliminary
         self._resume = resume
         self._canonical_imports = dict(canonical_imports or {})
+        self._tag_nesting = TagNestingRules.from_config(config.validation)
 
         self.logger = config.logger
         self.is_debug = config.is_debug_mode
@@ -486,25 +488,13 @@ class RecursiveProcessor:
         # Verify gates from sidecar / prior stage — never from value == original.
         # source_stale must run before blank/format-only skip: a blank or
         # placeholder-only draft still hides a changed original (#28).
-        translation = (
-            outcomes.get_translation_record(leaf_path) if is_verification else None
-        )
         disposition = classify_leaf_gate(
             value=value,
+            leaf_path=leaf_path,
             is_verification=is_verification,
             original_data=original_data,
             rules=rules,
-            translation_source_hash=(
-                translation.source_hash if translation is not None else None
-            ),
-            translation_recorded=translation is not None,
-            sidecar_merged=outcomes.sidecar_was_merged() if is_verification else False,
-            translation_degraded=(
-                outcomes.is_translation_degraded(leaf_path) if is_verification else False
-            ),
-            translation_stale=(
-                translation is not None and translation.error_kind == LEAF_ERROR_KIND_SOURCE_STALE
-            ),
+            outcomes=outcomes,
         )
         if disposition is LeafDisposition.SOURCE_STALE:
             restored = original_data if isinstance(original_data, str) else value
@@ -579,11 +569,22 @@ class RecursiveProcessor:
         if self.preview_only:
             return value
 
+        tag_nesting = self._tag_nesting
+        accepts_saved = None
+        if tag_nesting is not None:
+            location = f"{self._resume.relative_path} " if self._resume is not None else ""
+            location += f"{operation_type} leaf {leaf_path}"
+            tag_nesting = tag_nesting.for_input(core, self.logger, location)
+            if tag_nesting is not None:
+                accepts_saved = partial(tag_nesting.allows_saved, logger=self.logger, location=location)
+
         cache_manager = self.cache_manager
         canonical = self._canonical_imports.get(cache_key) if cache_key is not None else None
         if self._resume is not None and cache_key is not None:
             resumed = self._resume.lookup(leaf_path, cache_key)
-            resumed = resolve_resume_value(cache_key, resumed, self._canonical_imports)
+            resumed = resolve_resume_value(
+                cache_key, resumed, self._canonical_imports, accepts=accepts_saved,
+            )
             if resumed is not None:
                 if self.config.is_debug_mode:
                     self.config.logger.debug(f"Stage resume hit for {path}")
@@ -604,21 +605,19 @@ class RecursiveProcessor:
                     self._maybe_auto_save(operation_type)
                 self._note_resume_accepted(
                     leaf_path, cache_key, resumed,
-                    origin=PROGRESS_ORIGIN_IMPORT if canonical is not None else PROGRESS_ORIGIN_RESUME,
+                    origin=PROGRESS_ORIGIN_IMPORT if resumed == canonical else PROGRESS_ORIGIN_RESUME,
                     source_text=value, fingerprints=fingerprints,
                 )
                 return resumed
 
         if self.cache_enabled and cache_manager is not None and cache_key is not None:
-            cached_result = cache_manager.get(operation_type, cache_key)
+            had_cached_value = False
 
-            if cached_result is not None:
-                if self.config.is_debug_mode:
-                    self.config.logger.debug(f"Cache hit for {path}")
-
-                with self._stats_lock:
-                    self.stats['processed_leaves'] += 1
-
+            def decode_cached_reply(cached_result: Any) -> Optional[str]:
+                nonlocal had_cached_value
+                if cached_result is None:
+                    return None
+                had_cached_value = True
                 # A (bool, str) verification tuple comes back from JSON as a list.
                 if isinstance(cached_result, (tuple, list)):
                     if len(cached_result) >= 2:
@@ -642,21 +641,26 @@ class RecursiveProcessor:
                         cache_manager.delete(operation_type, cache_key)
                     except Exception as delete_error:  # noqa: BLE001 - continue with a fresh model call
                         self.config.logger.debug(f"Failed to delete cache entry: {delete_error}")
-                    # No return: fall through to a fresh model call.
-                else:
-                    outcomes.record(
-                        leaf_path, operation_type, make_ok(value, sanitized_result, cache_hit=True)
-                    )
-                    self.config.usage_ledger.record_non_api(
-                        operation_type, USAGE_NON_API_CACHE_HIT
-                    )
-                    self._note_resume_accepted(
-                        leaf_path, cache_key, sanitized_result, origin=PROGRESS_ORIGIN_CACHE,
-                        source_text=value, fingerprints=fingerprints,
-                    )
-                    return sanitized_result
-            elif self.config.is_debug_mode:
-                # Explains the miss only; the full key has already decided it.
+                    return None
+                if accepts_saved is not None and not accepts_saved(sanitized_result, PROGRESS_ORIGIN_CACHE):
+                    return None
+                return sanitized_result
+
+            cached_reply = cache_manager.get(operation_type, cache_key, decode=decode_cached_reply)
+            if cached_reply is not None:
+                if self.config.is_debug_mode:
+                    self.config.logger.debug(f"Cache hit for {path}")
+                with self._stats_lock:
+                    self.stats['processed_leaves'] += 1
+                outcomes.record(leaf_path, operation_type, make_ok(value, cached_reply, cache_hit=True))
+                self.config.usage_ledger.record_non_api(operation_type, USAGE_NON_API_CACHE_HIT)
+                self._note_resume_accepted(
+                    leaf_path, cache_key, cached_reply, origin=PROGRESS_ORIGIN_CACHE,
+                    source_text=value, fingerprints=fingerprints,
+                )
+                return cached_reply
+            if not had_cached_value and self.config.is_debug_mode:
+                # An unusable cached reply already has a diagnostic from the decoder.
                 cache_manager.diagnose_miss(operation_type, value, fingerprints)
 
         if self.dedup_enabled and not is_verification and cache_key is not None:
@@ -665,7 +669,9 @@ class RecursiveProcessor:
                 if cache_key in self._dedup_index:
                     _, translated = self._dedup_index[cache_key]
 
-            if translated is not None:
+            if translated is not None and (
+                accepts_saved is None or accepts_saved(translated, PROGRESS_ORIGIN_DEDUP)
+            ):
                 with self._stats_lock:
                     self.stats['deduplicated_leaves'] += 1
 
@@ -726,6 +732,7 @@ class RecursiveProcessor:
                     unmask_result.missing_markers, unmask_result.orphaned_markers,
                     glossary, self.config,
                     allowed_scripts=allowed_scripts, content_rules=rules,
+                    tag_nesting=tag_nesting,
                 )
                 if self.config.validation.enabled
                 else ReplyValidationResult(True, None, None)
@@ -1095,6 +1102,16 @@ def _open_resume_session(
         default_allowed_scripts=config.validation.allowed_scripts,
     )
 
+    tag_nesting = TagNestingRules.from_config(config.validation)
+
+    def accepts_unvisited(path: str, source: str, answer: str) -> bool:
+        assert tag_nesting is not None
+        location = f"{relative_path} {operation} leaf {path}"
+        check = tag_nesting.for_input(source, config.logger, location)
+        return check is None or check.allows_saved(
+            answer, PROGRESS_ORIGIN_RESUME, logger=config.logger, location=location,
+        )
+
     return StageResumeSession(
         store=progress,
         source=input_data,
@@ -1111,6 +1128,7 @@ def _open_resume_session(
         save_interval=config.resume_save_interval,
         input_kind=input_kind,
         input_kinds=input_kinds,
+        accepts_unvisited=accepts_unvisited if tag_nesting is not None else None,
     )
 
 

@@ -12,13 +12,21 @@ from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
+from llm_conductor.cli.verification_input import VerificationInputReader
 from llm_conductor.constants import (
     EXIT_SUCCESS,
+    EXIT_USAGE_ERROR,
     STAGE_FINAL,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
-from llm_conductor.interfaces import ConfigProtocol, FileOperationsProtocol, Logger
+from llm_conductor.exceptions import FileOperationError
+from llm_conductor.interfaces import (
+    ConfigProtocol,
+    ContentRulesProtocol,
+    FileOperationsProtocol,
+    Logger,
+)
 
 
 def count_duplicate_json_keys(text: str) -> int:
@@ -233,17 +241,33 @@ def run_dry_run(
         *,
         default_options: RunOptions,
         bootstrap_llm: str,
+        content_rules_by_target: Mapping[int, ContentRulesProtocol],
+        continue_stage: bool = False,
 ) -> int:
     """
     Warn on duplicate keys and print the effective-settings table.
 
     Caller must already have run shared input preflight (``validate_target_inputs``).
     Does not call the API, acquire locks, write results, or touch the cache.
+    A resume audit checks verification inputs after applying accepted progress.
 
     Returns:
-        ``EXIT_SUCCESS`` when the plan is clean.
+        ``EXIT_SUCCESS`` when the plan is clean, otherwise ``EXIT_USAGE_ERROR``.
     """
     emit_duplicate_key_warnings(target, config.file_ops, config.logger)
+    if not continue_stage and config.validation.enabled and config.validation.check_tag_nesting:
+        reader = VerificationInputReader(config, layout)
+        try:
+            for entry in target.entries:
+                options = _options_for(entry, target, default_options)
+                if options.verifies and not options.translates and entry.draft_path is None:
+                    config.leaf_outcomes.set_active_file(entry.relative_path)
+                    reader.verification_input(
+                        entry, reader.original(entry), rules=content_rules_by_target[entry.index],
+                    )
+        except FileOperationError as exc:
+            config.logger.error(f"{exc}. Nothing was processed.")
+            return EXIT_USAGE_ERROR
     print_effective_table(
         target, layout, profile_paths, glossaries, contexts,
         default_options=default_options, bootstrap_llm=bootstrap_llm,

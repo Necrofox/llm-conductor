@@ -100,6 +100,12 @@ DEFAULT_FAIL_ON_ANY_ERROR = False
 
 # [validation]
 DEFAULT_VALIDATION_ENABLED = True
+DEFAULT_VALIDATION_CHECK_TAG_NESTING = False
+DEFAULT_VALIDATION_VOID_TAGS = (
+    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
+    'meta', 'source', 'track', 'wbr',
+)
+TAG_NESTING_SETTING_NAMES = ('check_tag_nesting', 'void_tags')
 DEFAULT_VALIDATION_MAX_LENGTH_RATIO = 3.0
 DEFAULT_VALIDATION_MAX_LENGTH_SLACK = 20
 DEFAULT_VALIDATION_LATIN_POLICY = 'warn'
@@ -291,6 +297,8 @@ FINISH_REASON_LENGTH = 'length'
 VALIDATION_REASON_NEWLINE_IN_REPLY = 'newline_in_reply'
 VALIDATION_REASON_TAG_MARKER_MISMATCH = 'tag_marker_mismatch'
 VALIDATION_REASON_FABRICATED_TAG = 'fabricated_tag'
+VALIDATION_REASON_INVALID_TAG_NESTING = 'invalid_tag_nesting'
+VALIDATION_WARNING_TAG_NESTING_SKIPPED = 'tag_nesting_skipped'
 VALIDATION_REASON_RESPONSE_TOO_LONG = 'response_too_long'
 VALIDATION_REASON_FOREIGN_SCRIPT = 'foreign_script'
 VALIDATION_REASON_UNEXPECTED_LATIN = 'unexpected_latin'

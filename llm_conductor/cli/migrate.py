@@ -121,7 +121,9 @@ class UpgradePlanner:
         self.environ = EnvironmentSnapshot(environ)
         self.conductor = self._toml(self.conductor_path)
         self.expanded_conductor = convert_legacy_conductor(self.conductor)
-        self.source_heartbeat = expand_legacy(self.conductor, 'conductor.toml')['heartbeat']
+        self.source_heartbeat = expand_legacy(
+            {'heartbeat': self.conductor.get('heartbeat', {})}, 'conductor.toml',
+        )['heartbeat']
         self.legacy_heartbeat = 'interval' in self.conductor.get('heartbeat', {})
         self.convert_conductor = False
         self.runtime_conductor = self.conductor
