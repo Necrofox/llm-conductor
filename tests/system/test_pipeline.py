@@ -51,9 +51,9 @@ def test_pipeline_keeps_results_and_cache_synced_except_heartbeat(workspace, mod
     writes = []
     original = FileOperations._write_atomic
 
-    def record_write(self, path, encoding, writer, *, sync=True, on_written=None):
+    def record_write(self, path, encoding, writer, *, sync=True, **kwargs):
         writes.append((Path(path), sync))
-        return original(self, path, encoding, writer, sync=sync, on_written=on_written)
+        return original(self, path, encoding, writer, sync=sync, **kwargs)
 
     monkeypatch.setattr(FileOperations, "_write_atomic", record_write)
     assert run_main(*RUN) == EXIT_SUCCESS

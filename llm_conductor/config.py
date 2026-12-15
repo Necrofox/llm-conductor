@@ -15,7 +15,7 @@ import time
 import tomllib
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
+from typing import IO, Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
 
 from llm_conductor.constants import (
     DEBUG_LOG_LEVELS,
@@ -212,7 +212,8 @@ class ConfigLogger(Logger):
     def create(log_level: str = DEFAULT_LOG_LEVEL, log_to_file: bool = True,
                log_dir: str = DEFAULT_LOG_DIR, log_name: Optional[str] = None,
                retention_days: int = DEFAULT_LOG_RETENTION_DAYS,
-               extended_diagnostic: bool = DEFAULT_LOG_EXTENDED_DIAGNOSTIC) -> 'ConfigLogger':
+               extended_diagnostic: bool = DEFAULT_LOG_EXTENDED_DIAGNOSTIC,
+               console_stream: Optional[IO[str]] = None) -> 'ConfigLogger':
         """
         Configure the process-wide 'conductor' logger and wrap it.
 
@@ -230,6 +231,7 @@ class ConfigLogger(Logger):
             log_name: Name of the run target, made part of the log file name.
             retention_days: Rotated log files kept, [logging].retention_days.
             extended_diagnostic: Also write the TRACE-level file, [logging].extended_diagnostic.
+            console_stream: Console diagnostics stream, stdout by default.
 
         Returns:
             The wrapping ConfigLogger.
@@ -264,7 +266,7 @@ class ConfigLogger(Logger):
                 logger.addHandler(trace_handler)
                 log_file_paths.append(trace_filename)
 
-        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler = logging.StreamHandler(sys.stdout if console_stream is None else console_stream)
         console_handler.setLevel(logging.INFO)
         console_handler.setFormatter(formatter)
         logger.addHandler(console_handler)
@@ -998,14 +1000,16 @@ class ConfigFileLoader:
 
     def __init__(self, logger: Optional[Logger] = None,
                  file_ops: Optional[FileOperationsProtocol] = None,
-                 environ: Optional[Mapping[str, str]] = None):
+                 environ: Optional[Mapping[str, str]] = None,
+                 *, console_stream: Optional[IO[str]] = None):
         """
         Args:
             logger: Logger for read errors; a console-only logger by default.
             file_ops: File operations for reading; default FileOperations.
             environ: Environment for key_env lookups; os.environ by default.
+            console_stream: Diagnostics stream used when a logger is not supplied.
         """
-        self._logger = logger or ConfigLogger.create(log_to_file=False)
+        self._logger = logger or ConfigLogger.create(log_to_file=False, console_stream=console_stream)
         self._file_ops = file_ops or FileOperations(logger=self._logger)
         self._environ = environ
 
@@ -1557,6 +1561,7 @@ class Config:
         environ: Optional[Mapping[str, str]] = None,
         overrides: Optional[RunOverrides] = None,
         log_name: Optional[str] = None,
+        *, console_stream: Optional[IO[str]] = None,
     ) -> 'Config':
         """
         Load both configuration files and build the run's Config.
@@ -1572,6 +1577,7 @@ class Config:
             environ: Environment for key_env lookups; os.environ by default.
             overrides: Command-line values applied on top of the files.
             log_name: Name of the run target, made part of the log file name.
+            console_stream: Console diagnostics stream, stdout by default.
 
         Returns:
             A fully initialized Config.
@@ -1580,12 +1586,14 @@ class Config:
             FileOperationError: If a file is missing or unreadable.
             ConfigValidationError: If a file or an overridden value is invalid.
         """
-        config_data = ConfigFileLoader(environ=environ).load(conductor_path, llm_path, overrides)
+        config_data = ConfigFileLoader(environ=environ, console_stream=console_stream).load(
+            conductor_path, llm_path, overrides)
 
         logger = ConfigLogger.create(log_level=config_data.log_level, log_to_file=log_to_file,
                                      log_dir=config_data.log_dir, log_name=log_name,
                                      retention_days=config_data.log_retention_days,
-                                     extended_diagnostic=config_data.log_extended_diagnostic)
+                                     extended_diagnostic=config_data.log_extended_diagnostic,
+                                     console_stream=console_stream)
 
         return Config(
             config_data,

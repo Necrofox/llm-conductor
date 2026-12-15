@@ -13,12 +13,13 @@ an exit code of the contract in llm_conductor.constants (EXIT_*).
 """
 import argparse
 import atexit
+import json
 import os
 import signal
 import sqlite3
 import sys
 from dataclasses import dataclass, replace
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import IO, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor import __version__
 from llm_conductor.cli.context_file import (
@@ -31,9 +32,19 @@ from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
 from llm_conductor.cli.migrate import UpgradePlanner
-from llm_conductor.cli.paths import validate_package_path, validate_preview_output
+from llm_conductor.cli.paths import (
+    host_relative_path,
+    validate_package_path,
+    validate_preview_output,
+)
 from llm_conductor.cli.preflight import validate_target_inputs
-from llm_conductor.cli.review import export_work, import_work, undo_work
+from llm_conductor.cli.review import (
+    export_work,
+    import_preview_document,
+    import_work,
+    report_import,
+    undo_work,
+)
 from llm_conductor.cli.run_manifest import is_legacy_list_path, is_run_manifest_path
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.runner import (
@@ -71,6 +82,9 @@ from llm_conductor.constants import (
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROFILE_MIGRATION_HINT,
+    REVIEW_PREVIEW_KIND,
+    REVIEW_PREVIEW_SCHEMA_VERSION,
+    REVIEW_STAGES,
     RUN_STAGE_ALL,
     TARGET_CACHE_DIR_NAME,
     VALID_LOG_LEVELS,
@@ -186,6 +200,17 @@ def _preview_selection_from_args(args: argparse.Namespace) -> PreviewSelection:
     )
 
 
+def _review_file_path(path: str) -> str:
+    """Accept only exact portable review file identities."""
+    if '\\' in path or not all(path.split('/')):
+        raise argparse.ArgumentTypeError('expected a non-empty relative file path with / separators')
+    try:
+        host_relative_path(path)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return path
+
+
 def _add_review_command(subcommands, name: str, help_text: str, *, package_help: str) -> None:
     """Register export or import. Neither command calls the model."""
     command = subcommands.add_parser(name, help=help_text)
@@ -195,8 +220,15 @@ def _add_review_command(subcommands, name: str, help_text: str, *, package_help:
     )
     command.add_argument('--package', required=True, metavar='PATH', help=package_help)
     if name == 'import':
-        command.add_argument('--dry-run', action='store_true', help='Preview changes without writing files')
+        command.add_argument('--dry-run', action='store_true', help='Preview changes without writing work state')
         command.add_argument('--details', action='store_true', help='Show every affected structural path')
+        command.add_argument('--json', action='store_true', help='Print the --dry-run result as JSON on stdout')
+        command.add_argument('--preview-output', metavar='PATH', help='Write a successful --dry-run plan as JSON')
+    else:
+        command.add_argument('--file', action='append', type=_review_file_path, default=[], metavar='PATH',
+                             help='Select an exact relative_path from the review package (repeatable)')
+        command.add_argument('--stage', action='append', choices=REVIEW_STAGES, default=[],
+                             help='Select an accepted progress stage (repeatable)')
     command.add_argument(
         '--strict', nargs=0, action=RemovedStrictAction, help=argparse.SUPPRESS,
     )
@@ -536,14 +568,14 @@ def _run_overrides(args: argparse.Namespace, *, cache2target: bool,
 
 
 def _load_profiles(conductor_path: str, llm_paths: Sequence[str],
-                   overrides: RunOverrides) -> Dict[str, ConfigData]:
+                   overrides: RunOverrides, *, console_stream: IO[str] | None = None) -> Dict[str, ConfigData]:
     """
     Load unique llm profiles against the same conductor.toml.
 
     Raises:
         FileOperationError, ConfigValidationError: On load failure.
     """
-    loader = ConfigFileLoader()
+    loader = ConfigFileLoader(console_stream=console_stream)
     profiles: Dict[str, ConfigData] = {}
     for llm_path in llm_paths:
         if llm_path in profiles:
@@ -565,7 +597,7 @@ class _PreparedTarget:
     cache2target: bool
 
 
-def _prepare_target(args: argparse.Namespace, app_dir: str) -> _PreparedTarget:
+def _prepare_target(args: argparse.Namespace, app_dir: str, *, console_stream: IO[str] | None = None) -> _PreparedTarget:
     """Resolve target/profile precedence shared by run, export, and import.
 
     Raises:
@@ -573,7 +605,7 @@ def _prepare_target(args: argparse.Namespace, app_dir: str) -> _PreparedTarget:
     """
     llm_override = None if is_run_manifest_path(args.target) else args.llm_config
     locations = ConfigLocations.resolve(app_dir, llm_override)
-    early_logger = ConfigLogger.create(log_to_file=False)
+    early_logger = ConfigLogger.create(log_to_file=False, console_stream=console_stream)
     early_ops = FileOperations(logger=early_logger)
     target = TargetResolver(
         early_ops, early_logger, conductor_dir=os.path.dirname(locations.conductor_path),
@@ -864,63 +896,58 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
         The exit code. A package, identity, or progress error is 2. A held
         work lock is 7. An interrupt before commit is 130.
     """
-    target_path = os.path.abspath(args.target)
-    if is_legacy_list_path(target_path):
-        print(
-            f"Error: {LEGACY_LIST_EXTENSION} manifests are no longer supported "
-            f"(target was {target_path}).",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE_ERROR
-    if is_run_manifest_path(target_path):
-        passed = _review_job_flags(args)
-        if passed:
-            print(
-                f"Error: Job flags {', '.join(passed)} are not allowed with a "
-                f"{MANIFEST_EXTENSION} run manifest (set them in the manifest instead; "
-                f"the session flag --verb still applies)",
-                file=sys.stderr,
-            )
-            return EXIT_USAGE_ERROR
-
-    try:
-        prepared = _prepare_target(args, app_dir)
-    except TargetError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return EXIT_USAGE_ERROR
-    locations, target = prepared.locations, prepared.target
-    llm_paths, result2target = prepared.llm_paths, prepared.result2target
-    bootstrap_llm = locations.llm_path
-
-    overrides = RunOverrides(
-        log_level=args.verb,
-        cache_enabled=False,
-        cache_dir=(os.path.join(target.directory, TARGET_CACHE_DIR_NAME)
-                   if prepared.cache2target else None),
-    )
-    try:
-        profiles = _load_profiles(locations.conductor_path, llm_paths, overrides)
-        config = Config.create_from_files(
-            locations.conductor_path, locations.llm_path,
-            log_to_file=not bool(getattr(args, 'dry_run', False)), overrides=overrides,
-            log_name=os.path.basename(args.target),
-        )
-    except (FileOperationError, ConfigValidationError) as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return EXIT_CONFIG_ERROR
-
-    if locations.llm_path not in profiles:
-        profiles[locations.llm_path] = profiles[llm_paths[0]]
-
-    _install_interrupt_signals(_raise_review_interrupted)
-
+    dry_run = getattr(args, 'dry_run', False)
+    json_stdout = getattr(args, 'json', False)
+    preview_output = getattr(args, 'preview_output', None)
+    console_stream = sys.stderr if json_stdout else None
+    config: Config | None = None
+    document: dict | None = None
+    error: str | None = None
     code = EXIT_INTERNAL_ERROR
     try:
+        if (json_stdout or preview_output is not None) and not dry_run:
+            raise TargetError('--json and --preview-output require --dry-run')
+        if preview_output == '':
+            raise TargetError('--preview-output requires a non-empty path')
+        if preview_output is not None:
+            preview_output = os.path.abspath(preview_output)
+        target_path = os.path.abspath(args.target)
+        if is_legacy_list_path(target_path):
+            raise TargetError(f"{LEGACY_LIST_EXTENSION} manifests are no longer supported (target was {target_path}).")
+        if is_run_manifest_path(target_path) and (passed := _review_job_flags(args)):
+            raise TargetError(
+                f"Job flags {', '.join(passed)} are not allowed with a "
+                f"{MANIFEST_EXTENSION} run manifest (set them in the manifest instead; "
+                f"the session flag --verb still applies)"
+            )
+        _install_interrupt_signals(_raise_review_interrupted)
+        prepared = _prepare_target(args, app_dir, console_stream=console_stream)
+        locations, target = prepared.locations, prepared.target
+        llm_paths = prepared.llm_paths
+        overrides = RunOverrides(
+            log_level=args.verb,
+            cache_enabled=False,
+            cache_dir=(os.path.join(target.directory, TARGET_CACHE_DIR_NAME)
+                       if prepared.cache2target else None),
+        )
+        try:
+            profiles = _load_profiles(locations.conductor_path, llm_paths, overrides, console_stream=console_stream)
+            config = Config.create_from_files(
+                locations.conductor_path, locations.llm_path,
+                log_to_file=not dry_run, overrides=overrides,
+                log_name=os.path.basename(args.target), console_stream=console_stream,
+            )
+        except FileOperationError as exc:
+            raise ConfigValidationError(str(exc)) from exc
+
+        if locations.llm_path not in profiles:
+            profiles[locations.llm_path] = profiles[llm_paths[0]]
+
         config.logger.info("=" * 70)
         config.logger.info(f"LLM-CONDUCTOR {__version__} - REVIEW {args.command.upper()}")
         config.logger.info("=" * 70)
         layout = ResultLayout.for_target(
-            target, os.path.dirname(locations.conductor_path), result2target,
+            target, os.path.dirname(locations.conductor_path), prepared.result2target,
         )
         _reject_overlapping_inputs(layout, target)
         layout.check_owner(target.path, config.file_ops, config.logger)
@@ -940,45 +967,68 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
             locations, target, profiles, glossaries, contexts,
             extra_paths=(args.glossary, args.context),
         )
-        validate_package_path(
-            package_path, input_paths=protected,
-            reserved_dirs=(layout.root, config.cache_dir, config.log_dir),
-        )
+        reserved_dirs = (layout.root, config.cache_dir, config.log_dir)
+        validate_package_path(package_path, input_paths=protected, reserved_dirs=reserved_dirs)
         if args.command == 'export':
-            export_work(config, target, layout, package_path)
+            export_work(config, target, layout, package_path, files=frozenset(args.file), stages=frozenset(args.stage))
         else:
+            validate_preview_output(preview_output, input_paths=[package_path, *protected], reserved_dirs=reserved_dirs)
             factories = {path: RuntimeConfigFactory(data) for path, data in profiles.items()}
-            import_work(
+            result = import_work(
                 config, target, layout, package_path,
                 factories=factories,
                 glossaries=glossaries,
                 contexts=contexts,
                 default_options=RunOptions(stage=RUN_STAGE_ALL),
-                bootstrap_llm=bootstrap_llm,
-                dry_run=bool(getattr(args, 'dry_run', False)),
-                details=bool(getattr(args, 'details', False)),
+                bootstrap_llm=locations.llm_path,
+                dry_run=dry_run,
+                preview_output=preview_output,
             )
+            if json_stdout or preview_output is not None:
+                document = import_preview_document(result)
+                if preview_output is not None:
+                    try:
+                        config.file_ops.create_directory(os.path.dirname(preview_output))
+                        config.file_ops.write_json_atomic(preview_output, document, sync=False, use_timeout=False)
+                    except (OSError, FileOperationError) as exc:
+                        raise FileOperationError(f'Cannot write import preview {preview_output}: {exc}') from exc
+            if not json_stdout:
+                report_import(result, dry_run=dry_run, details=args.details)
         code = EXIT_SUCCESS
     except (KeyboardInterrupt, RunInterrupted):
-        config.logger.warning(f"Review interrupted; exiting with code {EXIT_INTERRUPTED}")
+        error = f"Review interrupted; exiting with code {EXIT_INTERRUPTED}"
         code = EXIT_INTERRUPTED
     except LockUnavailableError as e:
-        config.logger.error(f"{e}; exiting - a later command will pick the work up.")
+        error = f"{e}; exiting - a later command will pick the work up."
         code = EXIT_TARGET_LOCKED
     except ConfigValidationError as e:
-        config.logger.error(f"Runtime configuration is invalid: {e}")
+        error = str(e) if config is None else f"Runtime configuration is invalid: {e}"
         code = EXIT_CONFIG_ERROR
     except (ReviewError, ProgressError, TargetError, FileOperationError) as e:
-        config.logger.error(f"{e}")
+        error = str(e)
         code = EXIT_USAGE_ERROR
     except Exception as e:  # noqa: BLE001 - last resort: log the traceback, exit with EXIT_INTERNAL_ERROR
-        config.logger.error("=" * 70)
-        config.logger.error(f"Unexpected failure: {type(e).__name__}: {e}")
-        config.logger.error("Full traceback:", include_traceback=True)
-        config.logger.error("=" * 70)
+        error = f"Unexpected failure: {type(e).__name__}: {e}"
+        if config is not None:
+            config.logger.error("Full traceback:", include_traceback=True)
         code = EXIT_INTERNAL_ERROR
     finally:
-        config.close_log_files(always_keep=code != EXIT_SUCCESS)
+        if error is not None:
+            if config is None:
+                print(f"Error: {error}", file=sys.stderr)
+            elif code == EXIT_INTERRUPTED:
+                config.logger.warning(error)
+            else:
+                config.logger.error(error)
+        if config is not None:
+            config.close_log_files(always_keep=code != EXIT_SUCCESS)
+    if json_stdout:
+        print(json.dumps(document if error is None else {
+            'kind': REVIEW_PREVIEW_KIND,
+            'schema_version': REVIEW_PREVIEW_SCHEMA_VERSION,
+            'status': 'error',
+            'error': {'exit_code': code, 'message': error},
+        }))
     return code
 
 

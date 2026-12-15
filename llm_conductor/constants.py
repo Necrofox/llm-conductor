@@ -430,6 +430,9 @@ PROGRESS_META_LEGACY_MIGRATED = 'legacy_migrated'
 # Explicit review interchange. Distinct from nested stage JSON.
 REVIEW_SCHEMA_VERSION = 2
 REVIEW_KIND = 'llm-conductor.review'
+REVIEW_PREVIEW_SCHEMA_VERSION = 1
+REVIEW_PREVIEW_KIND = 'llm-conductor.review-preview'
+REVIEW_STAGES = (STAGE_TRANSLATED, STAGE_REDACTED)
 RUN_REPORT_FILENAME = 'run_report.json'
 USAGE_REPORT_FILENAME = 'usage.json'
 LEAF_REPORT_SCHEMA_VERSION = 2

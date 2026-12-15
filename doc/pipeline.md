@@ -335,8 +335,8 @@ stays in the loaded count and is not a resume miss.
 
 ### Review package
 
-`export` writes `schema_version` 1, `kind` `llm-conductor.review`, and one
-record per accepted `translated` or `redacted` leaf. Identity fields are
+`export` writes `schema_version` 2, `kind` `llm-conductor.review`, and one
+record per selected accepted `translated` or `redacted` leaf. Identity fields are
 `relative_path`, `stage`, `leaf_path` (a JSON array of segments, the same
 compact form as the database), `cache_key`, `revision`, `input_digest`,
 `run_fingerprint`, `source`, `reference`, and `baseline`. Only `answer` is
@@ -374,9 +374,13 @@ digest must match this effective text; a stale view cannot override a newer
 accepted translation. Cache population skips incompatible inputs with a
 warning instead of indexing changed text under an old request key.
 
-Export includes the whole committed work, even files outside the selected
-target. Those source paths are resolved safely relative to the target
-directory and protected against package overwrite. Unknown drafts/profiles
+Unfiltered export includes the whole committed work, even files outside the
+selected target. File and stage selectors reduce the records serialized from
+that snapshot. Export resolves request text for selected records using the full
+snapshot for accepted translation overlays. The package uses the same schema
+for any subset, including an empty one. All committed source paths are resolved
+safely relative to the target directory and protected against package overwrite.
+Unknown drafts/profiles
 are not guessed. Export leaves unavailable or digest-mismatched request text
 as `source: null` and an unavailable original reference as `reference: null`,
 with a warning, preserving the record's identity and accepted answer. An old
@@ -398,7 +402,9 @@ retained; unknown input provenance is conservatively dependent. Cache and
 resume answers acquire the provenance of their current input. A
 verification edit does not invalidate translations. The plan is one SQLite
 transaction. Import does not open the LLM cache. Stage views catch up on
-the next `run --continue`. Standalone `--stage verify --continue` overlays
+the next `run --continue`. The [import preview](cli.md#import-preview-and-undo)
+reports this same plan from a read-only snapshot, including effects on accepted
+rows outside the exported subset. Standalone `--stage verify --continue` overlays
 accepted translation leaves from progress onto the `translated/` tree so
 imported translations are proofread without waiting for that view to be
 republished. The same reader supplies resume audit and processing with

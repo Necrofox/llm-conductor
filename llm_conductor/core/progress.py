@@ -344,9 +344,12 @@ def _work_leaf(row: Sequence[Any]) -> WorkLeaf:
     )
 
 
-def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
+def load_committed_work(root: str, file_ops: FileOperationsProtocol) -> tuple[List[WorkLeaf], tuple[str, ...]]:
     """
-    Read one committed snapshot. Does not create, migrate, or lock the work.
+    Read accepted leaves and file identities from the same committed snapshot.
+
+    Includes file headers with no remaining leaves. Does not create, migrate,
+    or lock the work.
 
     Raises:
         ProgressError: The database is missing, remote, corrupt, or unsupported.
@@ -362,13 +365,21 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
         connection.execute('BEGIN')
         try:
             rows = connection.execute(_work_sql(connection)).fetchall()
+            files = tuple(row[0] for row in connection.execute(
+                'SELECT DISTINCT relative_path FROM file_stage ORDER BY relative_path'))
         finally:
             connection.rollback()
     except sqlite3.Error as exc:
         raise ProgressError(f"Cannot read accepted work from {db_path}: {exc}") from exc
     finally:
         connection.close()
-    return [_work_leaf(row) for row in rows]
+    return [_work_leaf(row) for row in rows], files
+
+
+def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
+    """Read the accepted leaves of one committed work."""
+    leaves, _ = load_committed_work(root, file_ops)
+    return leaves
 
 
 def _cache_writes(connection: sqlite3.Connection) -> List[CacheWriteObligation]:

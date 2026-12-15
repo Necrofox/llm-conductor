@@ -7,8 +7,8 @@ llm-conductor init                          # create any missing conductor.toml,
 llm-conductor check                         # strict validate the TOML files that exist
 llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
-llm-conductor export --target PATH --package PATH
-llm-conductor import --target PATH --package PATH
+llm-conductor export --target PATH --package PATH [--file PATH ...] [--stage {translated,redacted} ...]
+llm-conductor import --target PATH --package PATH [--dry-run] [--details] [--json] [--preview-output PATH]
 llm-conductor undo-import --target PATH [--dry-run] [--details]
 llm-conductor migrate [--target PATH ...] [--dry-run] [--no-cache]
 llm-conductor --version
@@ -169,15 +169,33 @@ in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
 `--target` is a JSON file or a TOML manifest, resolved like `run`.
 `--result2target`, `--llm-config`, `--glossary`, `--context`
 are job flags and are forbidden with a manifest, the same way as on `run`.
-`--verb` is a session flag. `export` and `import` have no `--stage`,
-`--no-cache`, or `--cache2target`. The package always describes the whole
-work. `--package` must not alias an input, a draft, the manifest, a config,
+`--verb` is a session flag. `--package` must not alias an input, a draft, the manifest, a config,
 a glossary, or a context file, and it must not sit inside the result root,
 the cache directory, or the log directory.
 
-Export includes accepted records from the entire result root, including files
-outside the selected target. It protects those files' source paths against
-package overwrite too. For an unselected file it resolves only a safe relative
+```bash
+llm-conductor export --target job.toml --package dialogue.json \
+  --file locale/dialogue.json --file locale/tutorial.json --stage translated
+```
+
+Without filters, export includes accepted records from the entire result root,
+including files outside the selected target. Use repeatable `--file PATH` to
+match exact, case-sensitive `relative_path` values. Use `/` and a path relative
+to the manifest directory, or the basename for an individual JSON target.
+Selectors accept literal paths, including dotfiles. Empty paths and path
+components, roots, drive prefixes, backslashes, `.` and `..` are usage errors.
+Each file must occur in the current target or in accepted progress for this work.
+
+Repeat `--stage translated` or `--stage redacted` to select accepted stages.
+Any listed file can match any listed stage. With one dimension omitted, export
+includes all values in that dimension. A valid selection with zero accepted
+records writes a normal package with `records: []` and exits `0`. An invalid
+selector exits `2` and preserves any existing package. Import validates edits
+against current accepted progress and propagates by full cache key across the
+result root, including rows omitted from the package.
+
+Export protects the sources of all accepted files against package overwrite.
+For a file outside the selected target it resolves only a safe relative
 source path; it does not guess an external draft or profile. Unavailable or
 digest-mismatched request text is exported as `source: null` with a warning;
 an unavailable original reference is `reference: null`. Identity, revision and
@@ -199,21 +217,47 @@ Neither command starts the model, preflight, `usage.json`, or the heartbeat.
 
 ```bash
 llm-conductor import --target job.toml --package review.json --dry-run --details
+llm-conductor import --target job.toml --package review.json --dry-run --json
+llm-conductor import --target job.toml --package review.json --dry-run --preview-output preview.json
 llm-conductor import --target job.toml --package review.json --details
 llm-conductor undo-import --target job.toml --dry-run --details
 llm-conductor undo-import --target job.toml
 ```
 
-Import and undo show summary counts; `--details` lists every updated, reset,
+Import and undo show summary counts. `--details` lists every updated, reset,
 or restored structural path. Import distinguishes direct package edits from
 propagated answer updates and skipped unchanged records. All independently
 found validation errors are reported even without `--details`; any error
-rejects the entire package. There is no partial apply or JSON report.
+rejects the entire package.
 
 Preview uses one read-only database snapshot without taking work locks or
-creating logs, backups, migrations, cache writes, or output files. It can
-read an older supported database. Apply always validates current state again;
-a successful preview does not authorize applying against changed progress.
+writing logs, backups, migrations, cache files, or result views. It can read an
+older supported database. Apply validates current state again before committing.
+
+With `import --dry-run --json`, stdout contains one JSON document and diagnostics
+go to stderr. `--preview-output PATH` keeps the text report and atomically writes
+a UTF-8 JSON file after successful validation. Resolve `PATH` from the current
+directory. It must stay outside the result, cache and log directories and must
+not alias the package, any original in the work, or a loaded input or configuration
+file. Validation and write failures preserve a previous report at `PATH`. If both
+flags are used, write the file before emitting the same document on stdout.
+Both flags require `--dry-run`.
+
+The document has `kind` `llm-conductor.review-preview` and `schema_version` `1`.
+For `status: "ok"`, `direct_edits`, `propagated_updates`, `verification_resets`
+and `unchanged_records` contain sorted identities with `relative_path`, `stage`
+and a structural `leaf_path` array. `affected_views` lists the `relative_path`
+and `stage` of changed stage and final views. `counts` gives each record array's
+length and `answer_updates`, the total of direct and propagated updates. An
+unchanged package record has `answer == baseline` and can still receive a
+propagated update. An answer update followed by a verification reset appears in
+both operation lists. JSON contains all identities, regardless of `--details`.
+
+Failures after argument parsing emit `status: "error"` on the `--json` channel,
+with `error.exit_code` matching the process status and `error.message` carrying
+the English diagnostic. Invalid packages, protected report paths, and failed
+report writes use exit `2`. Argument syntax errors and `--help` use normal CLI
+output. A JSON error contains no partial plan.
 
 Only the last successful nonempty import can be undone. Empty, failed, and
 preview imports preserve that operation. Undo restores previous answers,

@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
-from llm_conductor.cli.paths import validate_package_path
+from llm_conductor.cli.paths import validate_package_path, validate_preview_output
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import validate_runtime_config
@@ -27,6 +27,8 @@ from llm_conductor.constants import (
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     PROGRESS_DB_FILENAME,
+    REVIEW_PREVIEW_KIND,
+    REVIEW_PREVIEW_SCHEMA_VERSION,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
@@ -35,7 +37,7 @@ from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.progress import (
     ProgressStore,
-    load_committed_leaves,
+    load_committed_work,
     load_review_snapshot,
 )
 from llm_conductor.core.progress_types import (
@@ -284,6 +286,9 @@ def export_work(
     target: RunTarget,
     layout: ResultLayout,
     package_path: str,
+    *,
+    files: frozenset[str] = frozenset(),
+    stages: frozenset[str] = frozenset(),
 ) -> None:
     """
     Write a review package for the committed progress of this work.
@@ -294,14 +299,20 @@ def export_work(
         LockUnavailableError: Another command holds this work.
     """
     with hold_work(target.path, layout.root):
-        leaves = load_committed_leaves(layout.root, config.file_ops)
+        leaves, committed_files = load_committed_work(layout.root, config.file_ops)
+        known_files = set(committed_files).union(entry.relative_path for entry in target.entries)
+        unknown = files - known_files
+        if unknown:
+            raise ReviewError('Unknown --file selector(s) for this work: ' + ', '.join(map(repr, sorted(unknown))))
         inputs = WorkInputs(target, layout, leaves, config.file_ops, config.logger)
         validate_package_path(
             package_path,
-            input_paths=[inputs.export_source_path(leaf.relative_path) for leaf in leaves],
+            input_paths=[inputs.export_source_path(path) for path in committed_files],
             reserved_dirs=(),
         )
-        records = _export_records(inputs, leaves)
+        selected = [leaf for leaf in leaves if (not files or leaf.relative_path in files)
+                    and (not stages or leaf.stage in stages)]
+        records = _export_records(inputs, selected)
         parent = os.path.dirname(package_path)
         if parent:
             config.file_ops.create_directory(parent)
@@ -309,10 +320,21 @@ def export_work(
     config.logger.info(f"Exported {len(records)} review record(s) to {package_path}")
 
 
-def _report_import(plan: ApplyPlan, edits: int, skipped: int, dry_run: bool, details: bool) -> None:
+@dataclass(frozen=True)
+class ImportResult:
+    """The validated apply plan and the classification of package records."""
+
+    plan: ApplyPlan
+    direct_edits: tuple[ReviewRecord, ...]
+    unchanged: tuple[ReviewRecord, ...]
+
+
+def report_import(result: ImportResult, *, dry_run: bool, details: bool) -> None:
+    """Print the human-readable import result."""
+    plan = result.plan
     action = 'Planned' if dry_run else 'Applied'
-    print(f'{action} import: {edits} direct edit(s), {len(plan.updates)} answer update(s), '
-          f'{len(plan.deletes)} verification reset(s), {skipped} unchanged record(s) skipped.')
+    print(f'{action} import: {len(result.direct_edits)} direct edit(s), {len(plan.updates)} answer update(s), '
+          f'{len(plan.deletes)} verification reset(s), {len(result.unchanged)} unchanged record(s) skipped.')
     print('Cache unchanged. Output views require publication with run --continue.'
           if plan.updates else 'Cache and output views unchanged.')
     for path, stage in affected_views(plan):
@@ -323,6 +345,32 @@ def _report_import(plan: ApplyPlan, edits: int, skipped: int, dry_run: bool, det
         for label, rows in groups:
             for row in sorted(rows, key=lambda r: (r.relative_path, r.stage, r.leaf_path)):
                 print(f'  {label}: {row.relative_path} stage {row.stage} leaf {row.leaf_path}')
+
+
+def import_preview_document(result: ImportResult) -> dict[str, Any]:
+    """Render the validated package and its planned SQLite operations as JSON data."""
+    direct = {(row.relative_path, row.stage, row.leaf_path_key) for row in result.direct_edits}
+    groups = {
+        'direct_edits': direct,
+        'propagated_updates': {(row.relative_path, row.stage, row.leaf_path) for row in result.plan.updates} - direct,
+        'verification_resets': {(row.relative_path, row.stage, row.leaf_path) for row in result.plan.deletes},
+        'unchanged_records': {(row.relative_path, row.stage, row.leaf_path_key) for row in result.unchanged},
+    }
+    return {
+        'kind': REVIEW_PREVIEW_KIND,
+        'schema_version': REVIEW_PREVIEW_SCHEMA_VERSION,
+        'status': 'ok',
+        **{
+            name: [{'relative_path': path, 'stage': stage, 'leaf_path': list(stored_segments(leaf))}
+                   for path, stage, leaf in sorted(identities)]
+            for name, identities in groups.items()
+        },
+        'affected_views': [{'relative_path': path, 'stage': stage} for path, stage in affected_views(result.plan)],
+        'counts': {
+            **{name: len(identities) for name, identities in groups.items()},
+            'answer_updates': len(result.plan.updates),
+        },
+    }
 
 
 def import_work(
@@ -337,8 +385,8 @@ def import_work(
     default_options: RunOptions,
     bootstrap_llm: str,
     dry_run: bool = False,
-    details: bool = False,
-) -> None:
+    preview_output: str | None = None,
+) -> ImportResult:
     """
     Apply edited answers from a review package.
 
@@ -358,13 +406,22 @@ def import_work(
         package = parse_review_package(loaded)
         snapshot = load_review_snapshot(layout.root, config.file_ops)
         leaves = snapshot.leaves
+        inputs = WorkInputs(target, layout, leaves, config.file_ops, config.logger)
+        if preview_output is not None:
+            committed_files = sorted({path for path, _stage in snapshot.headers})
+            validate_preview_output(
+                preview_output,
+                input_paths=[inputs.export_source_path(path) for path in committed_files],
+                reserved_dirs=(),
+            )
         context = ReviewValidationContext(
-            config, WorkInputs(target, layout, leaves, config.file_ops, config.logger),
+            config, inputs,
             factories, glossaries, contexts, default_options, bootstrap_llm, target.is_manifest,
         )
         validator = ReviewValidator(context)
         leaves_by_identity = index_leaves(leaves)
         edits: List[ReviewEdit] = []
+        unchanged: List[ReviewRecord] = []
         errors = []
         answers: Dict[str, str] = {}
         for record in package.records:
@@ -378,6 +435,8 @@ def import_work(
                         raise ReviewError('different edited answers for one full cache key')
                     answers[record.cache_key] = record.answer
                     edits.extend(candidates)
+                else:
+                    unchanged.append(record)
             except (ReviewError, FileOperationError) as exc:
                 errors.append(f'{record.relative_path} stage {record.stage} '
                               f'leaf {record.leaf_path_key}: {exc}')
@@ -385,6 +444,9 @@ def import_work(
             raise ReviewError('Package is entirely inapplicable; nothing was imported:\n' + '\n'.join(errors))
         try:
             plan = build_apply_plan(edits, leaves)
+            for rows in (plan.updates, plan.deletes):
+                for row in rows:
+                    stored_segments(row.leaf_path)
         except ReviewError as exc:
             raise ReviewError(f'Package is entirely inapplicable; nothing was imported:\n{exc}') from exc
         if not dry_run and (plan.updates or plan.deletes):
@@ -399,7 +461,7 @@ def import_work(
                 raise
             finally:
                 store.close()
-        _report_import(plan, len(edits), len(package.records) - len(edits), dry_run, details)
+        return ImportResult(plan, tuple(edit.record for edit in edits), tuple(unchanged))
 
 
 def undo_work(target: RunTarget, layout: ResultLayout, file_ops: FileOperationsProtocol, logger: Logger, *,

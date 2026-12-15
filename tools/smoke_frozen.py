@@ -359,11 +359,13 @@ def _review_smoke(exe: Path, directory: Path) -> int:
     target.write_text('{"a":"Hello"}', encoding='utf-8')
     package = directory / 'review.json'
 
-    def command(*args, expected=0):
+    def command(*args, expected=0, json_stdout=False):
         result = _run([str(exe), *args], cwd=directory)
         print(f'review smoke {args[0]} exit={result.returncode}')
         if result.returncode != expected:
             raise RuntimeError(result.stdout + result.stderr)
+        if json_stdout:
+            return json.loads(result.stdout)
         return result.stdout + result.stderr
 
     try:
@@ -381,14 +383,30 @@ def _review_smoke(exe: Path, directory: Path) -> int:
             connection.execute('ALTER TABLE leaf DROP COLUMN input_kind')
             connection.execute('PRAGMA user_version=1')
             connection.execute("UPDATE meta SET value='1' WHERE key='schema'")
-        command('export', '--target', str(target), '--package', str(package))
+        exported = ('export', '--target', str(target), '--package', str(package), '--file', target.name)
+        request_count = len(requests)
+        command(*exported, '--stage', 'redacted')
+        if json.loads(package.read_text(encoding='utf-8'))['records'] != []:
+            raise RuntimeError('frozen export ignored the empty stage selection')
+        command(*exported, '--stage', 'translated')
         document = json.loads(package.read_text(encoding='utf-8'))
+        identity = {'relative_path': target.name, 'stage': 'translated', 'leaf_path': ['a']}
+        if len(document['records']) != 1 or any(document['records'][0][k] != v for k, v in identity.items()):
+            raise RuntimeError('frozen export returned an incorrect review subset')
         document['records'][0]['answer'] = 'FIXED'
         package.write_text(json.dumps(document), encoding='utf-8')
         before = db.read_bytes()
-        command('import', '--target', str(target), '--package', str(package), '--dry-run', '--details')
-        if db.read_bytes() != before:
-            raise RuntimeError('preview changed the v1 database')
+        preview = directory / 'review-preview.json'
+        import_args = ('import', '--target', str(target), '--package', str(package))
+        report = command(*import_args, '--dry-run', '--json', '--preview-output', str(preview), json_stdout=True)
+        if report != json.loads(preview.read_text(encoding='utf-8')) or report['direct_edits'] != [identity]:
+            raise RuntimeError('frozen import stdout and file reports must agree on the direct edit')
+        rejected = command(*import_args, '--dry-run', '--json', '--preview-output', str(package),
+                           expected=2, json_stdout=True)
+        if rejected['status'] != 'error' or rejected['error']['exit_code'] != 2:
+            raise RuntimeError('frozen import preview omitted the JSON validation error')
+        if db.read_bytes() != before or len(requests) != request_count:
+            raise RuntimeError('review export or preview changed the v1 database or called the model')
         command('import', '--target', str(target), '--package', str(package))
         if not db.with_name('progress.sqlite.pre-migration').is_file():
             raise RuntimeError('migration did not preserve its backup')

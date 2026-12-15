@@ -230,7 +230,8 @@ class FileOperations:
 
 
     def _write_atomic(self, file_path: str, encoding: str, writer: Callable[[TextIO], object], *,
-                      sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None:
+                      sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
+                      use_timeout: bool = True) -> None:
         """
         Shared atomic write via a temporary file.
 
@@ -250,6 +251,7 @@ class FileOperations:
             on_written: Optional callback receiving the actual serialized byte
                 size after a successful write. May run in the IO worker thread.
                 Diagnostic callback failures are logged without failing the write.
+            use_timeout: Apply the configured IO deadline to the write.
 
         Raises:
             TimeoutError: If the write exceeds the timeout.
@@ -305,6 +307,9 @@ class FileOperations:
                     except OSError:
                         pass
 
+        if not use_timeout:
+            _do_write()
+            return
         try:
             run_with_timeout(_do_write, self.timeout, f"write({file_path})")
         finally:
@@ -312,7 +317,8 @@ class FileOperations:
                 cancelled = True
 
     def write_json_atomic(self, file_path: str, data: dict, encoding: str = 'utf-8', *,
-                          sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None:
+                          sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
+                          use_timeout: bool = True) -> None:
         """
         Atomically write a JSON file via a temporary file.
 
@@ -321,7 +327,9 @@ class FileOperations:
             data: JSON-serializable data.
             encoding: File encoding.
             sync: Synchronize contents and the Linux parent directory entry.
-            on_written: Optional byte-size callback after success (IO thread).
+            on_written: Optional byte-size callback after success.
+            use_timeout: Apply the configured IO deadline to the write. False
+                runs synchronously so a committed replacement cannot report a timeout.
 
         Raises:
             TimeoutError: If the write exceeds the timeout.
@@ -330,7 +338,7 @@ class FileOperations:
         """
         self._write_atomic(
             file_path, encoding, lambda f: json.dump(data, f, ensure_ascii=False, indent=JSON_FILE_INDENT),
-            sync=sync, on_written=on_written,
+            sync=sync, on_written=on_written, use_timeout=use_timeout,
         )
 
     def write_text_atomic(self, file_path: str, data: str, encoding: str = 'utf-8', *,

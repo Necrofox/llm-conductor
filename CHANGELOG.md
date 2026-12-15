@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Select review exports with repeatable `--file PATH` and `--stage translated`
+  / `--stage redacted` filters. Match exact, case-sensitive portable file
+  identities; combine listed files with listed stages, leaving omitted
+  dimensions unrestricted. Invalid selectors exit `2` and preserve the package;
+  valid empty selections write `records: []`. Subsets keep review-package
+  schema v2 and normal unchanged-record, stale-edit and all-or-nothing conflict
+  checks. Edited full keys still propagate across the whole accepted work and
+  reset dependent verification, including records omitted from the export (#46).
+- Add JSON schema v1 plans for `import --dry-run`: `--json` emits one document
+  on stdout with diagnostics on stderr, and `--preview-output PATH` atomically
+  writes a UTF-8 report after successful validation. Report direct edits,
+  propagated updates, verification resets, unchanged records, affected views
+  and counts; JSON errors include the exit code and diagnostic without a partial
+  plan. Both flags require `--dry-run` and can be combined. Preview uses the
+  real import plan without work locks, model calls, or progress/cache/log/view
+  writes. Reject report paths that alias the package, any work original or a
+  loaded input/configuration file, or sit inside result, cache or log directories.
+  Validation and write failures preserve previous reports. See
+  [import preview](doc/cli.md#import-preview-and-undo) (#46).
 - Add opt-in paired-tag nesting validation after unmasking in both stages.
   `init` generates `[validation].check_tag_nesting` (default off) and a
   configurable `void_tags` list in `conductor.toml`. Complete fragments can
