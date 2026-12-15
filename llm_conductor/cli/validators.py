@@ -20,7 +20,6 @@ from llm_conductor.constants import (
     USAGE_STAGE_PREFLIGHT,
     VALID_API_TYPES,
     VALID_MAX_TOKENS_PARAMS,
-    VALID_MODES,
 )
 from llm_conductor.core.api_client import (
     create_api_client,
@@ -82,7 +81,6 @@ def validate_runtime_config(runtime_config: Optional[dict], config: 'RuntimeVali
         'num_ctx': int,
         'stop': list,
         'api_url': str,
-        'mode': str,
         'keep_alive': str,
         'max_tokens_param': str,
         'omit_parameters': (list, tuple),
@@ -147,18 +145,15 @@ def validate_runtime_config(runtime_config: Optional[dict], config: 'RuntimeVali
                 f"Allowed: {', '.join(SAMPLING_OMITTABLE_PARAMETERS)}"
             )
 
-    if 'mode' in runtime_config and runtime_config['mode'] not in VALID_MODES:
-        config.logger.warning(
-            f"runtime_config['mode'] should be one of {VALID_MODES}, "
-            f"got '{runtime_config['mode']}'"
-        )
+    if 'mode' in runtime_config:
+        raise ConfigValidationError("runtime_config['mode'] was removed; select a translation profile instead")
 
     if config.is_debug_mode:
         config.logger.debug(
             f"Validated {operation_type} runtime_config: "
             f"model={runtime_config.get('model')}, "
             f"temp={runtime_config.get('temp')}, "
-            f"mode={runtime_config.get('mode')}"
+            ""
         )
 
     return runtime_config

@@ -9,14 +9,12 @@ import pytest
 
 from llm_conductor.cli.validators import validate_input_data, validate_runtime_config
 from llm_conductor.config import ConfigData, RuntimeConfigFactory
-from llm_conductor.constants import MODE_STRICT
 from llm_conductor.exceptions import ConfigValidationError
-from tests.support import StubConfig
+from tests.support import StubConfig, base_llm_doc
 
 
 def _runtime(**overrides):
-    runtime = RuntimeConfigFactory(ConfigData.from_toml({}, {}, environ={})).get_translation_config_for_mode(MODE_STRICT)
-    runtime['mode'] = MODE_STRICT
+    runtime = RuntimeConfigFactory(ConfigData.from_toml(base_llm_doc(), {}, environ={})).get_stage_config("translation")
     runtime.update(overrides)
     return runtime
 
@@ -29,6 +27,12 @@ def test_default_runtime_config_is_valid_and_returned_as_is():
     runtime = _runtime()
 
     assert validate_runtime_config(runtime, StubConfig(), "translation") is runtime
+
+
+@pytest.mark.parametrize("mode", ["strict", "style", "verification", None])
+def test_removed_runtime_mode_is_rejected_even_when_none(mode):
+    with pytest.raises(ConfigValidationError, match="mode.*was removed"):
+        validate_runtime_config(_runtime(mode=mode), StubConfig(), "translation")
 
 
 @pytest.mark.parametrize("runtime", [None, {}])
@@ -75,7 +79,6 @@ def test_invalid_max_tokens_param_is_rejected():
 @pytest.mark.parametrize("overrides, warning_fragment", [
     ({"temp": 2.5}, "temp"),
     ({"top_p": 1.5}, "top_p"),
-    ({"mode": "creative"}, "mode"),
     ({"api_type": "grpc"}, "api_type"),
 ])
 def test_soft_range_violations_only_warn(overrides, warning_fragment):

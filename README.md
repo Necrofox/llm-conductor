@@ -10,8 +10,8 @@ prompts; quality follows them. Think “batch orchestration for LLM
 localization,” not “install and translate offline.”
 
 **Language pair = prompt only.** The engine does not hard-code source or
-target languages. Name them in `llm.toml`. The default `init` profile is one
-working example (often English→another language), not a product limit.
+target languages. Name them in `llm.toml`. The `init` profile is language-neutral. Replace `<SOURCE_LANGUAGE>` and
+`<TARGET_LANGUAGE>` in its prompts before use; `check` reports unfilled markers.
 
 ## Features
 
@@ -53,21 +53,29 @@ python llm-conductor.py init
 ```
 
 Configs resolve **beside the entry point** (exe / wrapper / installed shim),
-not cwd. Edit `llm.toml` for your endpoint and prompts; set
+not cwd. Edit `llm.toml` for your endpoint and prompts; replace the language
+markers and set
 `[validation].allowed_scripts` for the target writing system (e.g.
 `["cyrillic"]`, `["latin"]`, `["cjk"]`). Prefer `key_env` over literal keys.
+The [explicit English-to-Russian example](examples/llm.en-ru.example.toml)
+shows a configured language pair with the same transport sampling defaults.
 
 ### 3. Run
 
 ```bash
+llm-conductor check
 llm-conductor run --target path/to/strings.json
-llm-conductor run --target path/to/strings.json --stage translate --strict
+llm-conductor run --target path/to/strings.json --stage translate
 llm-conductor run --target project/ui.toml
 llm-conductor run --target project/ui.toml --dry-run   # same resolver; no API
 ```
 
 For trial → review/edit → import → continue, see the
 [review workflow](doc/cli.md#review-package).
+To publish accepted answers without generating missing ones, use
+`llm-conductor publish --target path/to/strings.json`. Incomplete publication
+succeeds with explicit original/translation fallbacks and a separate
+[publication report](doc/cli.md#publish-accepted-results).
 
 Batch runs use a `.toml` run manifest (`[[targets]]`); `.list` is removed.
 Results land under `result/<target-name>/` (`translated/`, `redacted/`,

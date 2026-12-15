@@ -67,6 +67,9 @@ is a harness error. The copy includes `examples/` for template checks.
 setup/teardown, import, timeout, or runner failure). Fix the harness before
 interpreting mutation coverage. Harness errors fail the command even for an
 equivalent mutant and never count as kills.
+Each copied pytest invocation has a 600-second deadline, allowing the offline
+packaging baseline to finish on Windows. A deadline still fails as a harness
+error; it never counts as a detected mutation.
 The harness invalidates the changed module's bytecode before each mutation
 and after restoration, so same-size edits cannot reuse a stale mutant.
 
@@ -86,6 +89,21 @@ SQLite journals (Windows and Linux). OS transfers include cached IO and do
 not measure physical media writes. API, cache, preview and validation costs
 are excluded. The report records the baseline label and source digest; do not
 publish machine timings as general performance guarantees.
+
+For complete resumed CLI runs including heartbeat, use a checkout preceding
+the background writer change (with the same request/progress formats):
+
+```bash
+python tools/benchmark_heartbeat.py --baseline <checkout> --baseline-label <commit> --output history/heartbeat-benchmark.json
+```
+
+Each isolated worker seeds 10,000 nested leaves with an in-process HTTP stub,
+then measures three fully resumed runs with HTTP forbidden and cache disabled.
+Both use a 5-second heartbeat timer and checkpoint interval 10; the baseline
+also enables its old leaf publication interval of 1. The report checks output
+equality and terminal state, and records successful heartbeat write counts,
+bytes, elapsed time, fixture/source digests and environment. It measures the
+whole resumed CLI, not SQLite alone, and does not promise a fixed speedup.
 
 ## Conventions
 

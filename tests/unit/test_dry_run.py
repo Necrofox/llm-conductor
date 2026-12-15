@@ -31,7 +31,6 @@ def test_format_effective_table_includes_columns_and_paths(tmp_path):
         relative_path="a.json",
         index=1,
         stage=RUN_STAGE_TRANSLATE,
-        strict=True,
         llm_config_path=str(tmp_path / "llm.toml"),
         glossary_path=None,
     )
@@ -52,4 +51,4 @@ def test_format_effective_table_includes_columns_and_paths(tmp_path):
     assert "result_paths" in table
     assert original in table
     assert "translate" in table
-    assert "true" in table
+    assert "strict" not in table

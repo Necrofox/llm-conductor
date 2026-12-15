@@ -7,6 +7,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-15
+
+### Added
+
+- Add `publish --target PATH` to rebuild `final/` from compatible accepted
+  progress without generation, probes, API credentials or cache IO. Publish
+  complete JSON trees from incomplete work with accepted verification →
+  accepted translation → original fallbacks and exit `0`. Reuse JSON/manifest
+  target resolution, per-file profiles, stage selection, glossary, context and
+  frozen drafts. Check one consistent accepted snapshot against current source,
+  profile, full request and verification provenance; edited stage views and
+  unaccepted drafts never supply fallback answers. A separate
+  `publication_report.json` records completeness, stage/path omissions and
+  write outcomes; `--details` also prints missing paths. Distinguish ordinary
+  skips from missing answers and blocked verification. Preserve accepted state,
+  verification invalidation, inference usage evidence and import undo. See
+  [publication](doc/cli.md#publish-accepted-results) (#45).
+- Coordinate publication with target/result locks, result ownership and output
+  alias guards. Validate the entire selection before writes, replace JSON files
+  atomically and track partial write failures in the separate publication
+  report. The output set and report are not one transaction; operational errors
+  remain nonzero even when incomplete publication itself succeeds (#45).
+- Select review exports with repeatable `--file PATH` and `--stage translated`
+  / `--stage redacted` filters. Match exact, case-sensitive portable file
+  identities; combine listed files with listed stages, leaving omitted
+  dimensions unrestricted. Invalid selectors exit `2` and preserve the package;
+  valid empty selections write `records: []`. Subsets keep review-package
+  schema v2 and normal unchanged-record, stale-edit and all-or-nothing conflict
+  checks. Edited full keys still propagate across the whole accepted work and
+  reset dependent verification, including records omitted from the export (#46).
+- Add JSON schema v1 plans for `import --dry-run`: `--json` emits one document
+  on stdout with diagnostics on stderr, and `--preview-output PATH` atomically
+  writes a UTF-8 report after successful validation. Report direct edits,
+  propagated updates, verification resets, unchanged records, affected views
+  and counts; JSON errors include the exit code and diagnostic without a partial
+  plan. Both flags require `--dry-run` and can be combined. Preview uses the
+  real import plan without work locks, model calls, or progress/cache/log/view
+  writes. Reject report paths that alias the package, any work original or a
+  loaded input/configuration file, or sit inside result, cache or log directories.
+  Validation and write failures preserve previous reports. See
+  [import preview](doc/cli.md#import-preview-and-undo) (#46).
+- Add opt-in paired-tag nesting validation after unmasking in both stages.
+  `init` generates `[validation].check_tag_nesting` (default off) and a
+  configurable `void_tags` list in `conductor.toml`. Complete fragments can
+  move, and self-closing and standalone tags are supported. Crossed or
+  unbalanced replies report `invalid_tag_nesting` and use the usual leaf
+  fallback. Malformed stage inputs log `tag_nesting_skipped` for the affected
+  leaf while the other reply checks still run. See
+  [paired-tag configuration](doc/configuration.md#paired-tag-validation-global) (#31).
+- Recheck cached, deduplicated, and resumed answers and review edits under
+  the current nesting policy. Keep request keys and progress fingerprints,
+  preserve explicit tag settings during migration, and check saved candidates
+  in `--dry-run --continue` and before publishing partial results on a
+  graceful stop. Standalone verification checks the effective translation
+  only for leaves eligible for proofreading and reports when to rerun
+  translation. Explicit verification drafts follow the stage-input warning
+  policy.
+- Explicit `migrate` for released 1.1.4 configurations, manifests and compatible
+  accepted work. Preserve style and strict as separate profiles, effective
+  manifest selections, custom values and source-version defaults. Carry accepted
+  answers, progress and compatible response-cache entries; retain current files'
+  bytes on repeat migration. Prepare the selected set before per-file atomic
+  publication, with original backups, guards and interrupted-upgrade recovery.
+- Write-free `migrate --dry-run` with profile and assembled-request equivalence
+  reports and planned file actions. Report accepted and selected request coverage
+  separately, including unavailable future verification inputs. Migration does
+  not call models or print credential values. Write mode reports replacements,
+  restoration attempts and backup/journal paths.
+
+### Changed
+
+- Document offline migration credentials and extend regressions for missing or
+  blank key environments, accepted-state preservation and repeat migration.
+  Cover cp1251, cp1252, ASCII and UTF-8 console output; add two mutation checks
+  and frozen CLI checks for credential-free migration and redirected
+  publication details.
+- Share pure request identity, stage compatibility checks and offline work locks
+  between publication and existing cache/review/audit paths without changing
+  request keys or accepted-progress formats (#45).
+- Extend offline publication regressions, mutation coverage and frozen Windows
+  CLI checks. Give each mutation pytest invocation a 600-second deadline for
+  Windows packaging checks and retain harness-error classification. Run relevant
+  publication, request identity, cache and lock tests first while retaining the
+  full selected suite.
+- Publish heartbeat snapshots through one background writer with coalesced
+  updates, a timer (new default 5 seconds), and urgent start/stop/error/final
+  events. Remove the leaf-count publication trigger. Migration preserves the
+  effective 1.1.4 timer, including its omitted 30-second default; zero seconds
+  keeps urgent events only. Checkpoint intervals remain independent.
+- Replace built-in style/strict translation branches with one translation
+  behavior per model profile. Both stages use `prompts.system` / `prompts.user`
+  and independent `sampling.openai` / `sampling.ollama` tables. Legacy selectors
+  and settings are rejected with explicit migration guidance.
+- Generate language-neutral templates with checked language setup markers,
+  updated transport sampling defaults and empty stop lists. Existing sampling
+  controls remain available; default exclusions are configurable.
+- Use request-key version 6 without mode and review-package version 2. Migrate
+  compatible 1.1.4 work explicitly; old review packages require re-export.
+  Converting legacy accepted state resets last-import undo with a warning and
+  a recoverable original snapshot. See
+  [the upgrade contract](doc/configuration.md#upgrading-from-114).
+
+### Fixed
+
+- Allow offline `migrate` and `migrate --dry-run` without API credentials for
+  both legacy and current profiles, while retaining other configuration checks
+  and making no endpoint probes, even with preflight enabled.
+- Preserve console diagnostics in limited stream encodings, including redirected
+  Windows output, by escaping only unsupported characters such as
+  `publish --details` arrows and leaf paths. Keep the stream encoding and error
+  policy unchanged; UTF-8 log files retain the original text.
+- Reject orphaned accepted progress before publication writes, including readable
+  schemas without declared foreign keys. Preserve deeply nested subtrees beyond
+  the publication traversal limit without recursive copying (#45).
+- Count unusable cached replies as misses in cache statistics, including
+  replies rejected by the active nesting policy.
+- Resolve migration heartbeat defaults for the entire selected set and refuse
+  ambiguous mixed current/legacy defaults. Preserve explicit seconds and current
+  conductor bytes, and report removal of an active source-default leaf trigger
+  even when the conductor does not need rewriting.
+- Keep migration previews free of cache-directory creation and preserve released
+  provider-name normalization and credential fallback. Resolve both sides against
+  one environment snapshot, retaining case-insensitive Windows variable lookup.
+
 ## [1.1.4] - 2026-12-03
 
 ### Added

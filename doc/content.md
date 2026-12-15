@@ -125,6 +125,36 @@ remains available for processing. This recipe does not include placeholders,
 newlines, comments, CDATA, declarations, or processing instructions. It is a
 tag matcher, not a parser for complete XML/HTML documents.
 
+### Paired-tag syntax
+
+The [optional nesting check](configuration.md#paired-tag-validation-global)
+looks at the restored text. It recognizes the following forms.
+
+- `<name>…</name>` and `<name />`. Names start with a Unicode letter,
+  underscore or colon, followed by any number of word characters (`\w`),
+  colons, dots or hyphens. Names in a pair match exactly, including case and
+  any prefix. Spaces, tabs and line breaks can separate attributes, surround
+  their equals sign, or precede the end of the tag.
+- Named attributes use quotes, as in `<item id = 'a>b'>…</item>`. Quotes
+  delimit literal values. The localization form `<color="#f0c">…</color>`
+  takes one quoted argument in place of named attributes. This form also
+  allows a paired `<link="id">…</link>` even when ordinary `<link>` is
+  configured as a standalone tag.
+- Complete comments, CDATA sections and processing instructions are opaque
+  to the check. It covers the nesting of recognized tag tokens within one
+  string, with explicit closes for paired tags. Unquoted or valueless
+  attributes, implicit HTML closes and full-document rules are outside this
+  syntax. Well-formed fragments can move with the translation.
+
+The default mask ends a tag at its first `>`. For quoted values containing
+`>`, this optional mask preserves the whole tag, including the quoted
+argument form, alongside positional placeholders and newlines.
+
+```toml
+[processing]
+mask_pattern = '''(?:\{\d+\})|(?:\n)|(?:<(?:"[^"]*"|'[^']*'|[^<>"'])+>)'''
+```
+
 ### Positional and named brace placeholders
 
 ```toml

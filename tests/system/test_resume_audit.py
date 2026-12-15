@@ -253,7 +253,7 @@ def test_incompatible_prompt_names_the_component_for_every_file(
         '[[targets]]\noriginal = "two.json"\n'
     ))
     assert run_main("run", "--target", "batch.toml", "--no-cache") == EXIT_SUCCESS
-    workspace.write_configs(translation__prompts__style=TRANSLATE_PROMPT + " (revised)")
+    workspace.write_configs(translation__prompts__user=TRANSLATE_PROMPT + " (revised)")
     _watch(caplog)
     caplog.clear()
     model.requests.clear()
@@ -295,7 +295,7 @@ def test_legacy_index_without_components_does_not_guess_the_cause(
     })
     index_bytes = index.read_bytes()
     database.unlink()
-    workspace.write_configs(translation__prompts__style=TRANSLATE_PROMPT + " (revised)")
+    workspace.write_configs(translation__prompts__user=TRANSLATE_PROMPT + " (revised)")
     _watch(caplog)
     caplog.clear()
 

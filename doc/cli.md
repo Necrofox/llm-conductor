@@ -7,9 +7,11 @@ llm-conductor init                          # create any missing conductor.toml,
 llm-conductor check                         # strict validate the TOML files that exist
 llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
-llm-conductor export --target PATH --package PATH
-llm-conductor import --target PATH --package PATH
+llm-conductor export --target PATH --package PATH [--file PATH ...] [--stage {translated,redacted} ...]
+llm-conductor import --target PATH --package PATH [--dry-run] [--details] [--json] [--preview-output PATH]
+llm-conductor publish --target PATH [--stage {all,translate,verify}] [--details]
 llm-conductor undo-import --target PATH [--dry-run] [--details]
+llm-conductor migrate [--target PATH ...] [--dry-run] [--no-cache]
 llm-conductor --version
 ```
 
@@ -21,6 +23,114 @@ in that run. A write error exits 3. `check` validates the files that exist.
 
 From a checkout without install: `python llm-conductor.py …` (same configs
 layout as the frozen exe). After `pip install`: `llm-conductor …`.
+
+### Explicit upgrade
+
+`migrate` converts released 1.1.4 profiles and selected compatible work to the
+single-profile format. Start with `migrate --target job.toml --dry-run`, then
+repeat without `--dry-run`. Repeat `--target` to select multiple works in one
+operation. Include all inputs and profile bindings for every accepted file in
+each selected result root. A missing or incompatible accepted request blocks
+the entire set before originals are replaced. No endpoint availability check
+or inference is performed.
+
+JSON targets accept `--llm-config`, `--result2target`, `--cache2target`,
+`--glossary`, and `--context`; manifests carry those job settings themselves.
+`--no-cache` preserves progress without reading or writing response-cache
+files. Without `--target`, only configuration is converted: leaf requests and
+accumulated work are explicitly reported as unchecked.
+Include accumulated works on the first upgrade invocation. Selecting them later
+requires their matching original profile settings; current defaults cannot
+reconstruct the old requests.
+
+The original profile path becomes the preserved style profile; the sibling
+`<stem>.strict.toml` preserves strict. Existing sibling collisions are errors.
+Manifests select the converted profile for each effective legacy `strict`
+value, including an explicit `false`. For standalone strict work, use the
+reported strict path with `--llm-config` when continuing. A manifest-local
+profile copy is created if its converted reference would otherwise escape
+the manifest directory. Current files retain their bytes on repeat migration.
+A manifest may combine current profiles and legacy profiles awaiting conversion.
+Current accepted rows, revisions and stage generations are validated and retained;
+only legacy state is converted. Converting configuration for an unprocessed legacy
+file leaves an existing current database and its last-import undo unchanged. An
+actual legacy database conversion resets the work's undo with a warning and an
+original snapshot.
+Explicit current transport tables also identify the current format when its
+user prompts are omitted. An overlapping unversioned shape (for example an
+empty profile) requires `--source-version 1.1.4`; use that declaration only for
+known released source files. The running executable version is not used to
+guess the file format.
+
+The report distinguishes compatibility failures from unavailable inputs and
+conflicts, and counts selected works/files, converted stages/leaves, cache
+mappings and unmapped cache entries. Cache mappings do not predict API calls.
+Output contains paths and reasons, not prompts, text or credentials.
+
+The preview reports three independent kinds of evidence. `Profile proof`
+compares effective endpoint, prompts, sampling and validation/content settings
+for each output branch and stage. A `current` branch means the profile already
+uses the current format; it does not reconstruct a missing 1.1.4 profile.
+`Request proof (selected)` compares assembled provider payloads for selected
+file/profile/stage inputs. `Request proof (accepted)` separately checks inputs
+used by existing accepted records. The accepted-state summary and cache mapping
+counts describe conversion, not the number of proved future requests or API calls.
+
+For example, a fresh work can report `identical=1` for translation and
+`not checked=1; reasons: verification_input_unavailable` for verification.
+No translation is generated just to finish this preview. A frozen draft or an
+available verify-only translated view can supply a verification input. Missing
+future inputs permit migration with explicit incomplete coverage; a missing
+required resource, different request, or unprovable accepted record exits 2 and
+blocks the entire set. Config-only selection checks profiles and explicitly
+leaves leaf requests unchecked. Known differences are reported by field name,
+such as `api_timeout` or `provider_payload.messages`, without their values.
+
+`Migration file create`, `replace`, and `unchanged` describe the plan. Write mode
+uses the same checks before publication and reports actual replacements,
+restoration attempts and backup/journal paths, including on failure. A preview
+is not a reusable authorization: write mode replans and rechecks input hashes.
+
+Typical preview scenarios:
+
+- `migrate --target ready-job.toml --dry-run`: with matching accepted inputs or
+  a complete selected draft, the profile/request comparisons are identical and
+  verification coverage has no unavailable inputs. A compatible set exits 0.
+- `migrate --target fresh-job.toml --dry-run --no-cache`: original leaves can be
+  checked before any translation exists. Future verification inputs are reported
+  as not checked; equivalent profiles and no incompatible accepted state still
+  permit exit 0. No preview inference is performed to fill the missing inputs.
+- `migrate --target mixed-job.toml --dry-run`: mixed current/legacy profiles with
+  neither heartbeat key are refused with exit 2. Resolve the conductor's origin
+  or set explicit seconds before retrying. Similarly, changing the legacy model
+  before migrating its accepted work can make stored full keys incompatible;
+  migration refuses the set rather than substituting a request or losing work.
+
+Original snapshots and prepared copies remain in
+`.conductor-migrations/<operation>/` beside `conductor.toml`. Each replacement
+is individually atomic; there is no transaction spanning SQLite, profiles,
+manifests and response caches. On ordinary failure the coordinator attempts
+restoration. A first interrupt requests restoration at a safe boundary;
+a repeated interrupt stops further work and retains the journal and guards.
+
+Run the same `migrate` command with the same `LLMC_CONFIG` location to recover
+an interrupted operation. Recovery restores originals first and returns exit
+2; invoke migration again after reviewing the recovery report. Unexpected
+external changes are not overwritten. Original backups and the journal are
+retained for manual recovery if restoration cannot safely finish. Pending
+guards block normal use of affected configurations, progress and caches.
+This includes deferred cache cleanup initiated by another work. Cleanup of a
+protected historical cache directory is deferred without reading its cache files
+or retiring obligations; a protected selected cache fails required cleanup.
+Reconciliation resumes after recovery removes the guards.
+Use the upgrading executable for recovery; do not run the old release against
+a partially applied set. Do not edit or delete the recovery evidence while
+an operation is pending. A committed migration keeps its backups.
+
+Exit codes are 0 for a compatible preview or completed operation, 2 for an
+invalid/incompatible set, a failed operation or required recovery, 7 for a
+competing writer, and 130 for interruption. Dry-run creates no locks, logs,
+backups, journal, progress or output files.
 
 `--version` reports the version generated at build/install time. A fresh
 checkout without generated version metadata reports `0.0.0+unknown`.
@@ -49,7 +159,12 @@ ordinary run can use that cache. Editing a nested stage output alone does
 not update accepted progress. See the [package contract](pipeline.md#review-package)
 for identity, conflicts, and protected fragments.
 
-One work is one result root. Processing `run`, `export`, applying `import`,
+After import, `llm-conductor publish --target strings.json` rebuilds `final/`
+without processing residual misses or warming the cache. See
+[publish accepted results](#publish-accepted-results) for incomplete work and
+the separate publication report.
+
+One work is one result root. Processing `run`, `publish`, `export`, applying `import`,
 and applying `undo-import` exclude other writers. Preview commands take no
 work lock. For a manifest the work includes the whole manifest and its
 `progress.sqlite`, not one file inside `[[targets]]`. A second writer on
@@ -58,17 +173,35 @@ the same work also exclude each other. Two different result roots still run
 in parallel. `init`, `check`, and `run --dry-run` do not take this lock.
 
 `--target` is a JSON file or a TOML manifest, resolved like `run`.
-`--result2target`, `--llm-config`, `--glossary`, `--context`, and `--strict`
+`--result2target`, `--llm-config`, `--glossary`, `--context`
 are job flags and are forbidden with a manifest, the same way as on `run`.
-`--verb` is a session flag. `export` and `import` have no `--stage`,
-`--no-cache`, or `--cache2target`. The package always describes the whole
-work. `--package` must not alias an input, a draft, the manifest, a config,
+`--verb` is a session flag. `--package` must not alias an input, a draft, the manifest, a config,
 a glossary, or a context file, and it must not sit inside the result root,
 the cache directory, or the log directory.
 
-Export includes accepted records from the entire result root, including files
-outside the selected target. It protects those files' source paths against
-package overwrite too. For an unselected file it resolves only a safe relative
+```bash
+llm-conductor export --target job.toml --package dialogue.json \
+  --file locale/dialogue.json --file locale/tutorial.json --stage translated
+```
+
+Without filters, export includes accepted records from the entire result root,
+including files outside the selected target. Use repeatable `--file PATH` to
+match exact, case-sensitive `relative_path` values. Use `/` and a path relative
+to the manifest directory, or the basename for an individual JSON target.
+Selectors accept literal paths, including dotfiles. Empty paths and path
+components, roots, drive prefixes, backslashes, `.` and `..` are usage errors.
+Each file must occur in the current target or in accepted progress for this work.
+
+Repeat `--stage translated` or `--stage redacted` to select accepted stages.
+Any listed file can match any listed stage. With one dimension omitted, export
+includes all values in that dimension. A valid selection with zero accepted
+records writes a normal package with `records: []` and exits `0`. An invalid
+selector exits `2` and preserves any existing package. Import validates edits
+against current accepted progress and propagates by full cache key across the
+result root, including rows omitted from the package.
+
+Export protects the sources of all accepted files against package overwrite.
+For a file outside the selected target it resolves only a safe relative
 source path; it does not guess an external draft or profile. Unavailable or
 digest-mismatched request text is exported as `source: null` with a warning;
 an unavailable original reference is `reference: null`. Identity, revision and
@@ -90,21 +223,47 @@ Neither command starts the model, preflight, `usage.json`, or the heartbeat.
 
 ```bash
 llm-conductor import --target job.toml --package review.json --dry-run --details
+llm-conductor import --target job.toml --package review.json --dry-run --json
+llm-conductor import --target job.toml --package review.json --dry-run --preview-output preview.json
 llm-conductor import --target job.toml --package review.json --details
 llm-conductor undo-import --target job.toml --dry-run --details
 llm-conductor undo-import --target job.toml
 ```
 
-Import and undo show summary counts; `--details` lists every updated, reset,
+Import and undo show summary counts. `--details` lists every updated, reset,
 or restored structural path. Import distinguishes direct package edits from
 propagated answer updates and skipped unchanged records. All independently
 found validation errors are reported even without `--details`; any error
-rejects the entire package. There is no partial apply or JSON report.
+rejects the entire package.
 
 Preview uses one read-only database snapshot without taking work locks or
-creating logs, backups, migrations, cache writes, or output files. It can
-read an older supported database. Apply always validates current state again;
-a successful preview does not authorize applying against changed progress.
+writing logs, backups, migrations, cache files, or result views. It can read an
+older supported database. Apply validates current state again before committing.
+
+With `import --dry-run --json`, stdout contains one JSON document and diagnostics
+go to stderr. `--preview-output PATH` keeps the text report and atomically writes
+a UTF-8 JSON file after successful validation. Resolve `PATH` from the current
+directory. It must stay outside the result, cache and log directories and must
+not alias the package, any original in the work, or a loaded input or configuration
+file. Validation and write failures preserve a previous report at `PATH`. If both
+flags are used, write the file before emitting the same document on stdout.
+Both flags require `--dry-run`.
+
+The document has `kind` `llm-conductor.review-preview` and `schema_version` `1`.
+For `status: "ok"`, `direct_edits`, `propagated_updates`, `verification_resets`
+and `unchanged_records` contain sorted identities with `relative_path`, `stage`
+and a structural `leaf_path` array. `affected_views` lists the `relative_path`
+and `stage` of changed stage and final views. `counts` gives each record array's
+length and `answer_updates`, the total of direct and propagated updates. An
+unchanged package record has `answer == baseline` and can still receive a
+propagated update. An answer update followed by a verification reset appears in
+both operation lists. JSON contains all identities, regardless of `--details`.
+
+Failures after argument parsing emit `status: "error"` on the `--json` channel,
+with `error.exit_code` matching the process status and `error.message` carrying
+the English diagnostic. Invalid packages, protected report paths, and failed
+report writes use exit `2`. Argument syntax errors and `--help` use normal CLI
+output. A JSON error contains no partial plan.
 
 Only the last successful nonempty import can be undone. Empty, failed, and
 preview imports preserve that operation. Undo restores previous answers,
@@ -162,13 +321,130 @@ Without a draft, `--stage verify` without `--continue` reads `translated/` only.
 Review also supports verification-only work with an external draft or an
 existing `translated/` file, without translation rows in progress.
 
+With paired-tag validation enabled, standalone verification checks the
+effective translation after applying that overlay. The check uses the
+selected profile's content rules, the recursion limit, and the same
+translation-status gates as proofreading. If an eligible translation has
+broken nesting and the corresponding original has valid nesting, the file
+fails before proofreading. Re-run `run --target PATH --stage translate --continue`
+with validation enabled, then retry verification. For a manifest, select
+translation in the job settings. For explicit drafts, an inherited defect
+warns and skips nesting only for that string. Review
+import also rejects verification edits based on an unusable translation.
+
+### Publish accepted results
+
+```bash
+llm-conductor publish --target strings.json
+llm-conductor publish --target strings.json --stage translate --details
+llm-conductor publish --target job.toml
+```
+
+`publish` rebuilds `final/` from one consistent accepted-progress snapshot.
+It makes no model calls or endpoint probes, token attempts, inference-breaker
+checks, heartbeat updates or response-cache accesses. The endpoint may be
+offline and an OpenAI API key may be absent. Profiles and other request inputs
+must still be valid and compatible. `run_report.json`, `usage.json`,
+`progress_state.json`, stage views, sidecars and the import/undo boundary remain
+unchanged. Editing an output JSON alone does not change what is published.
+
+For JSON targets, `--stage` defaults to `all`; `--llm-config`, `--glossary`,
+`--context`, `--result2target` and `--verb` resolve as on `run`. TOML manifests
+use their existing per-target stages, profiles, drafts and layout. Job overrides
+are forbidden with a manifest; `--verb` and `--details` remain available.
+There are no cache, generation, arbitrary output-path or dry-run options.
+
+| Stage selection | Answer priority at each string leaf |
+| --- | --- |
+| `translate` | accepted translation → original |
+| `all` | accepted verification → accepted translation → original |
+| `verify` | accepted verification → compatible accepted translation → original |
+
+Only a local accepted row with matching file/stage/structural path and full
+request identity supplies an answer. Missing rows are never filled from another
+leaf's canonical correction or old output. Changed source/profile/request or
+unprovable existing verification provenance is an error, not a fallback. In
+`verify`, translation is checked when supplying an input or lower-priority
+answer. A frozen draft supplies verification request text; its unaccepted text
+does not enter the fallback chain. Accepted frozen verification is independent
+of translation-profile changes. An invalidated verification stays absent.
+
+The original JSON structure, keys and non-string values are preserved.
+Ordinary blank/content skips need no accepted row and do not make a publication
+incomplete. Missing required translation blocks dependent verification; it is
+not an ordinary skip. Current paired-tag checks can make a saved answer unusable
+without deleting it. Subtrees beyond `max_recursion_depth` stay unchanged and
+are reported separately; completeness covers the selected traversal.
+
+An existing healthy database with missing answers, including an empty database,
+can publish successfully with `complete: false`. A missing database is an error.
+Accepted rows without a matching stage header are a progress error, not missing
+answers; publication refuses them before replacing any final file or report.
+Success means all requested final files and the terminal publication report
+were written: exit `0` also applies to an incomplete publication. Input,
+progress, compatibility and IO errors exit `2`; configuration errors exit `3`;
+a busy target/result lock exits `7`; interruption exits `130`; unexpected
+failures exit `1`.
+
+The command takes target then result-root locks and validates all selected files
+before publishing any final file. It checks result ownership and rejects output
+aliases to protected inputs or internal work files. Final outputs stay inside
+the physical `final/` directory, including when stage views are missing; a
+junction or symlink cannot redirect them into another stage. Each JSON
+replacement is atomic; the whole manifest and output/report pair are not one transaction.
+Before final writes, the report is replaced with `status: in_progress`; after
+all writes it becomes `success`. On failure it is finalized as `error` when
+possible, with the written subset. A crash or report-write failure may leave
+`in_progress`; consult the exit status and diagnostics. Writes run synchronously
+under the locks. Repeating the command safely reconstructs the publication.
+Validation errors before publication preserve previous final files and do not
+promise a new report. A later `run` may overwrite views again.
+
+#### Publication report v1
+
+`{result}/publication_report.json` is separate from inference usage evidence.
+Console output always states complete/incomplete, missing counts by stage,
+fallback counts and report location. `--details` prints every missing path;
+the JSON report always includes all such paths.
+
+| Field | Meaning |
+| --- | --- |
+| `kind`, `schema_version` | `llm-conductor.publication`, `1` |
+| `publication_id`, `created_at` | Unique invocation ID and UTC timestamp |
+| `target`, `result_root` | Resolved absolute work locations |
+| `status`, `exit_code` | `in_progress`, `success` or `error`; terminal exit code |
+| `complete` | No missing required answers in the prepared selection, independent of write status |
+| `summary` | `files_total`, `files_written`, `accepted_translation`, `accepted_verification`, `skipped`, `missing`, `missing_by_stage`, `fallback_translation`, `fallback_original`, `output_origins`, `excluded_subtrees` |
+| `files[]` | Portable `relative_path`, selected `stage`, absolute `output_path`, `source_digest`, `output_digest`, optional `draft_digest`, `written`, `complete`, stage counts, file counts, `output_origins`, `issues`, `excluded_subtrees` |
+| `files[].stages` | Selected `translated`/`redacted` stages with `accepted`, `missing`, `skipped`, `blocked`; `blocked` is a subset of `missing` |
+| `files[].issues[]` | `relative_path`, `stage`, structural `leaf_path` array, `reason`, `output_origin` |
+| `files[].excluded_subtrees[]` | Subtree `leaf_path` and `reason: depth_limit` |
+| `errors[]` | Execution `category` (`io`/`interrupted`) and diagnostic `message` |
+
+Issue reasons are `accepted_missing`, `verification_input_missing` and
+`saved_answer_unusable`. Origins are `verification`, `translation`, `original`.
+Missing-answer counts use `(file, stage, leaf_path)`, whereas fallback counts
+use output leaves: one source fallback can correspond to two missing stages.
+Accepted counts cover selected stages; an unselected translation used by
+verify-only contributes to output origins/fallbacks. `output_origins` covers all
+output string leaves within the traversal, including ordinary skips. Fallback
+counts cover only missing required answers, excluding ordinary skips.
+
+For example, one accepted translation with missing verification in `all` yields
+`status: success`, `complete: false`, `missing: 1`, `fallback_translation: 1`.
+Original text remains for leaves missing both answers. Digests identify the
+read inputs and reconstructed output using the same canonical-tree digest as
+resume; they are not authentication signatures. The report contains no prompts,
+API keys or answer text. `written` means replacement completed, including a
+replacement whose directory synchronization failed; that failure still exits
+nonzero. A process killed during a write can leave an unfinished report.
+
 ### `run` options
 
 | Flag | Meaning |
 |---|---|
 | `--target PATH` | Required. `.json` file or `.toml` run manifest |
 | `--stage {all,translate,verify}` | Default `all` (JSON targets only) |
-| `--strict` | Translation in strict mode (JSON targets only) |
 | `--no-cache` | Disable persistent cache for this run |
 | `--continue` | Resume accepted leaves from `{result}/progress.sqlite` (session flag; explicit only — no silent auto-resume). Reuses leaves whose full `cache_key` still matches; a file-level fingerprint mismatch fails that file. A run without this flag replaces saved progress for each file and stage it enters |
 | `--dry-run` | Validate inputs and print effective settings; no API, locks, or result writes (session flag). Without `--continue`, warns when accepted progress exists and does not count matches. With `--continue`, counts which stored leaves can be resumed |
@@ -189,7 +465,7 @@ database (not manifests, locks, or live API). It prints the SQLite version.
 `run`, exit `0` on a clean plan, exit `2` on contract/path/JSON/glossary/draft
 errors, exit `3` when a resolved profile/config fails to load (same as a real
 `run`). On success it prints an effective-settings table (index, original,
-draft, stage, strict, llm_config, glossary, context, result paths). If
+draft, stage, llm_config, glossary, context, result paths). If
 accepted progress or an unimported pilot index is readable, it warns that a
 run without `--continue` replaces that progress. Without `--continue` it
 does not count matching leaves. It does not migrate, snapshot, or compact.
@@ -202,7 +478,9 @@ verification inputs, and skipped leaves. `loaded` counts local file/stage
 candidates; `confirmed` counts accepted answers whose full request key matches,
 including canonical imported answers elsewhere in the same result root, even
 outside the current manifest. An imported answer takes precedence over a local
-candidate. Thus `confirmed` can exceed `loaded`. Without a local header or an
+candidate if it passes the active paired-tag check. Thus `confirmed` can
+exceed `loaded`. If no valid resume answer remains at that path, the audit
+counts a resume miss. Without a local header or an
 applicable canonical answer, the stage is fresh and still exits `0`; a missing
 database is also fresh. A resume miss is further
 work, not an API call: cache or dedup may satisfy it, and the plan does not
@@ -262,7 +540,6 @@ verb = "INFO"
 result2target = true
 cache2target = false
 stage = "all"          # all | translate | verify
-strict = false
 llm_config = "llm.toml"
 glossary = "glossary.json"
 context = "context.toml"
@@ -273,7 +550,6 @@ original = "dialogs/ui.json"
 # llm_config = "profiles/editor-a.toml"
 # glossary = "glossaries/matrix.json"
 # context = "contexts/dialog.toml"
-# strict = true
 
 [[targets]]
 original = "mechanics.json"
@@ -282,7 +558,7 @@ llm_config = "profiles/mechanics.toml"
 
 ### Precedence B (manifest target)
 
-Job fields come **only** from the manifest: `stage`, `strict`, `llm_config`,
+Job fields come **only** from the manifest: `stage`, `llm_config`,
 `glossary`, `context`, `result2target`, `cache2target`, plus per-target `original` /
 `draft` / overrides. Any **passed** job CLI flag with a `.toml` target →
 **exit 2** (not quiet ignore). Session flags still apply: `--verb`,
@@ -365,6 +641,7 @@ target / manifest.
 | `{result}/final/{rel}` | Always (also partial on circuit-breaker abort) |
 | `{result}/run_report.json` | Per-leaf stage status + aggregates |
 | `{result}/usage.json` | Token attempts by provider / model / stage |
+| `{result}/publication_report.json` | Separate completeness, fallback and write report from `publish` |
 | `{result}/leaves/{rel}` | Translation sidecar used by later verify runs |
 | `{result}/progress.sqlite` | Accepted leaves for this result root. `--continue` reads this file, not the stage JSON |
 | `{result}/progress.sqlite.previous` | One snapshot taken before the first replace of a fresh run |
@@ -467,6 +744,15 @@ Heartbeat JSON: `{cache_dir}/progress_state.json` (written even with
 resume authority. Accepted progress is described under
 [Progress database](pipeline.md#progress-database).
 
+One background writer publishes coalesced snapshots. The timer is
+`[heartbeat].interval_sec` (default 5 seconds; 0 means urgent events only).
+Start, accepted stop, file/run errors and final state wake it immediately;
+ordinary file/stage/leaf updates can wait for the next snapshot. Urgent requests
+may coalesce too. Slow IO can delay publication. Normal finalization waits for
+the terminal attempt, including existing IO retries; a diagnosed write failure
+does not fail translation or prevent shutdown. Leaf processing never waits for
+heartbeat disk IO. There is no leaf-count publication trigger.
+
 Read `last_progress_at`, `progress.leaves_done`, and `activity` for work
 done. `updated_at` and `elapsed_sec` also move on
 `[heartbeat].interval_sec` while a request or retry is waiting
@@ -540,3 +826,16 @@ previews use the actual translation and are not marked preliminary. Previews
 are printed before cache/dedup lookup, so a printed candidate payload does
 not imply that an HTTP call will be needed. A path filter or limit stops
 only this output.
+
+### Single-profile translation
+
+Translation has no style/strict selector. Select another `llm.toml` with
+`--llm-config` for a JSON target, or `llm_config` in a run manifest.
+Removed `--strict` flags and manifest `strict` fields are errors, including
+`strict=false`; follow [the upgrade contract](configuration.md#upgrading-from-114).
+
+`init` writes a neutral template without overwriting existing files. `check`
+validates both stages and reports unresolved `<SOURCE_LANGUAGE>` and
+`<TARGET_LANGUAGE>` markers. Configure language names in prompts before running.
+Run and prompt-preview validate only the stages selected for each target, before
+preflight or processing any file. An unused stage may retain its template markers.

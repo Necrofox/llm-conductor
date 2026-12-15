@@ -1,0 +1,23 @@
+{
+  "configs": {
+    "normalization": {
+      "llm": {
+        "translation": {
+          "api": {"type": "OPENAI", "url": "https://fixture.invalid/v1/chat/completions", "model": "fixture", "key_env": "FIXTURE_ENV_KEY", "key": " unused literal "},
+          "prompts": {"system": "System", "style": "Style {GLOSSARY}{LINGUISTIC_CONTEXT} ", "strict": "Strict {GLOSSARY}{LINGUISTIC_CONTEXT} "}
+        },
+        "verification": {
+          "api": {"type": "OLLAMA", "url": "http://fixture.invalid/api/chat", "model": "fixture", "key_env": "FIXTURE_EMPTY_KEY", "key": " literal fallback "},
+          "prompts": {"system": "Edit", "edit": "Verify {ORIGINAL_TEXT} "}
+        }
+      },
+      "conductor": {},
+      "environ": {"FIXTURE_ENV_KEY": " environment key ", "FIXTURE_EMPTY_KEY": "   "}
+    }
+  },
+  "leaf": {
+    "original": " Hello <b>{0}</b> ", "draft": " Привет <b>{0}</b> ",
+    "path": ["a"], "glossary": {}, "context": {}
+  },
+  "manifests": {}, "invalid_configs": {}, "invalid_manifests": {}
+}

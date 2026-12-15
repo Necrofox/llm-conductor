@@ -3,7 +3,10 @@ import json
 import os
 from typing import Any, Dict, Iterable, Optional
 
-from llm_conductor.cli.draft_validate import compare_json_structure
+from llm_conductor.cli.draft_validate import (
+    compare_json_structure,
+    matching_string_leaves,
+)
 from llm_conductor.cli.targets import ResultLayout, TargetEntry
 from llm_conductor.constants import (
     INPUT_ACCEPTED_TRANSLATION,
@@ -11,6 +14,7 @@ from llm_conductor.constants import (
     INPUT_TRANSLATED_VIEW,
     LEAF_ERROR_KIND_SOURCE_STALE,
     STAGE_TRANSLATED,
+    VALIDATION_REASON_INVALID_TAG_NESTING,
 )
 from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.leaf_report import (
@@ -28,7 +32,27 @@ from llm_conductor.core.resume import (
 )
 from llm_conductor.core.review import string_at
 from llm_conductor.exceptions import FileOperationError
-from llm_conductor.interfaces import VerificationInputConfigProtocol
+from llm_conductor.interfaces import (
+    ContentRulesProtocol,
+    VerificationInputConfigProtocol,
+)
+from llm_conductor.l10n.leaf_gate import LeafDisposition, classify_leaf_gate
+from llm_conductor.l10n.tag_nesting import TagNestingRules
+
+
+def require_usable_translation(rules: TagNestingRules, original: str, translated: str,
+                               location: str) -> None:
+    """Reject nesting damage introduced by a previous translation.
+
+    Raises:
+        FileOperationError: The reusable translation introduced invalid nesting.
+    """
+    problem = rules.problem(translated)
+    if problem is not None and rules.problem(original) is None:
+        raise FileOperationError(
+            f"{location}: translated input has {VALIDATION_REASON_INVALID_TAG_NESTING}: {problem}. "
+            "Re-run --stage translate with tag nesting validation enabled before verification"
+        )
 
 
 class VerificationInputReader:
@@ -37,6 +61,7 @@ class VerificationInputReader:
     def __init__(self, config: VerificationInputConfigProtocol, layout: ResultLayout) -> None:
         self._config = config
         self._layout = layout
+        self._tag_nesting = TagNestingRules.from_config(config.validation)
 
     def _read_json(self, path: str, description: str) -> Any:
         return safe_read_file(
@@ -155,6 +180,7 @@ class VerificationInputReader:
         source: Any,
         saved: Optional[ResumeAuditStage] = None,
         *,
+        rules: ContentRulesProtocol,
         translated_stale: bool = False,
     ) -> Any:
         """
@@ -162,9 +188,11 @@ class VerificationInputReader:
 
         A draft is returned unchanged. Without a draft, accepted translations
         replace leaves and sidecar provenance when a committed stage is provided.
+        Eligible translated leaves are checked using the selected profile's rules.
 
         Raises:
-            FileOperationError: Input is unreadable, structurally stale, or uses a v1 sidecar.
+            FileOperationError: Input is unreadable, incompatible, or has invalid nesting
+                in a translated leaf eligible for verification.
         """
         if entry.draft_path is not None:
             return self._read_json(entry.draft_path, "draft data")
@@ -182,6 +210,19 @@ class VerificationInputReader:
             overlay = self._committed_translations(source, saved)
         if overlay:
             data = overlay_resume_values(data, overlay)
+        if self._tag_nesting is not None:
+            for path, original, translated in matching_string_leaves(
+                source, data, max_depth=self._config.max_recursion_depth,
+            ):
+                key = path.report_key()
+                disposition = classify_leaf_gate(
+                    value=translated, leaf_path=key, is_verification=True,
+                    original_data=original, rules=rules, outcomes=self._config.leaf_outcomes,
+                )
+                if disposition is not LeafDisposition.PROCEED:
+                    continue
+                location = f"{entry.relative_path} verification leaf {key}"
+                require_usable_translation(self._tag_nesting, original, translated, location)
         return data
 
 

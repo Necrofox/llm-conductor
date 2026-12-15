@@ -59,7 +59,6 @@ class TargetEntry:
     index: int = 1        # 1-based [[targets]] index (1 for a lone JSON)
     draft_path: Optional[str] = None
     stage: str = RUN_STAGE_ALL
-    strict: bool = False
     llm_config_path: Optional[str] = None  # absolute llm.toml; None → bootstrap Config
     glossary_path: Optional[str] = None    # absolute glossary; None → empty terms
     context_path: Optional[str] = None     # absolute context.toml; None → program file or empty

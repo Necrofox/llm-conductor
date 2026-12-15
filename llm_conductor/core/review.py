@@ -22,6 +22,7 @@ from llm_conductor.constants import (
     PROGRESS_ORIGIN_MODEL,
     REVIEW_KIND,
     REVIEW_SCHEMA_VERSION,
+    REVIEW_STAGES,
     STAGE_FINAL,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
@@ -45,7 +46,6 @@ _RECORD_FIELDS = frozenset({
     'relative_path', 'stage', 'leaf_path', 'cache_key', 'revision',
     'input_digest', 'run_fingerprint', 'source', 'reference', 'baseline', 'answer',
 })
-_STAGES = frozenset({STAGE_TRANSLATED, STAGE_REDACTED})
 _LeafKey = LeafIdentity
 
 
@@ -173,7 +173,7 @@ def _parse_record(raw: Any, index: int) -> ReviewRecord:
     if '\\' in relative_path:
         raise ReviewError(f"{label} relative_path must be a portable relative path")
     stage = raw['stage']
-    if not isinstance(stage, str) or stage not in _STAGES:
+    if not isinstance(stage, str) or stage not in REVIEW_STAGES:
         raise ReviewError(f"{label} stage must be translated or redacted")
     leaf_path = _parse_leaf_path(raw['leaf_path'], label)
     cache_key = _required_text(raw['cache_key'], f"{label} cache_key")
@@ -269,7 +269,8 @@ def parse_review_package(data: Any) -> ReviewPackage:
         )
     if type(data.get('schema_version')) is not int or data['schema_version'] != REVIEW_SCHEMA_VERSION:
         raise ReviewError(
-            f"review package schema_version must be {REVIEW_SCHEMA_VERSION}"
+            f"review package schema_version must be {REVIEW_SCHEMA_VERSION}; old packages cannot be migrated. "
+            "Import pending edits with the old release before upgrading, or re-export and transfer edits afterward."
         )
     if data.get('kind') != REVIEW_KIND:
         raise ReviewError(f"review package kind must be {REVIEW_KIND!r}")

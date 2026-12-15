@@ -66,7 +66,6 @@ original = "hud.json"
     assert settings.targets[0].index == 1
     assert settings.targets[1].original == os.path.join(base, "hud.json")
     assert settings.targets[0].stage == "all"
-    assert settings.targets[0].strict is False
     assert settings.targets[0].llm_config == os.path.join(conductor_dir, "llm.toml")
     assert settings.result2target is False
     assert settings.cache2target is False
@@ -80,14 +79,12 @@ verb = "DEBUG"
 result2target = true
 cache2target = true
 stage = "translate"
-strict = true
 llm_config = "profiles/base.toml"
 glossary = "glossaries/base.json"
 
 [[targets]]
 original = "a.json"
 stage = "verify"
-strict = false
 llm_config = "profiles/a.toml"
 glossary = "glossaries/a.json"
 
@@ -99,10 +96,10 @@ original = "b.json"
     assert settings.result2target is True
     assert settings.cache2target is True
     a, b = settings.targets
-    assert (a.stage, a.strict) == ("verify", False)
+    assert a.stage == "verify"
     assert a.llm_config == os.path.join(base, "profiles", "a.toml")
     assert a.glossary == os.path.join(base, "glossaries", "a.json")
-    assert (b.stage, b.strict) == ("translate", True)
+    assert b.stage == "translate"
     assert b.llm_config == os.path.join(base, "profiles", "base.toml")
     assert b.glossary == os.path.join(base, "glossaries", "base.json")
 
@@ -112,14 +109,12 @@ def test_target_override_wins_over_run_defaults(base, conductor_dir, parser_deps
     file_ops, logger = parser_deps
     settings = _parse(base, conductor_dir, """
 stage = "translate"
-strict = true
 
 [[targets]]
 original = "a.json"
 stage = "all"
-strict = false
 """, file_ops, logger)
-    assert (settings.targets[0].stage, settings.targets[0].strict) == ("all", False)
+    assert settings.targets[0].stage == "all"
 
 
 def test_inner_dot_dot_that_stays_inside_is_allowed(base, conductor_dir, parser_deps):
@@ -348,7 +343,6 @@ def test_bad_types_are_rejected(base, conductor_dir, parser_deps):
         _parse(base, conductor_dir, """
 verb = 1
 result2target = "yes"
-strict = "true"
 stage = "nope"
 
 [[targets]]
@@ -357,7 +351,6 @@ original = 5
     message = str(exc.value)
     assert "'verb' must be a string" in message
     assert "'result2target' must be a boolean" in message
-    assert "'strict' must be a boolean" in message
     assert "'stage' must be one of" in message
     assert "target 1:" in message
     assert "'original' must be a non-empty string" in message

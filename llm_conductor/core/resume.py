@@ -14,18 +14,21 @@ import hashlib
 import json
 import threading
 from dataclasses import dataclass, replace
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 from llm_conductor.constants import (
     CACHE_KEY_VERSION,
     DEFAULT_CONTENT_IDENTITY,
     INPUT_UNKNOWN,
-    MODE_STYLE,
+    PROFILE_MIGRATION_HINT,
+    PROGRESS_ORIGIN_IMPORT,
     PROGRESS_ORIGIN_MODEL,
+    PROGRESS_ORIGIN_RESUME,
 )
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
+from llm_conductor.core.review import string_at
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import (
     FileOperationsProtocol,
@@ -46,7 +49,6 @@ def build_run_fingerprint(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -65,7 +67,6 @@ def build_run_fingerprint(
         model,
         system_prompt,
         prompt_template,
-        mode,
         sampling_identity,
         api_url,
         sorted(set(allowed_scripts)),
@@ -82,7 +83,6 @@ def run_component_fingerprints(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -102,7 +102,6 @@ def run_component_fingerprints(
         'model': model,
         'system_prompt': system_prompt,
         'prompt_template': prompt_template,
-        'mode': mode,
         'sampling': sampling_identity,
         'api_url': api_url,
         'allowed_scripts': json.dumps(sorted(set(allowed_scripts)), ensure_ascii=False),
@@ -122,7 +121,6 @@ _COMPONENT_GROUPS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ('model-endpoint', ('model', 'api_url')),
     ('sampling', ('sampling',)),
     ('content', ('content_rules', 'allowed_scripts')),
-    ('mode', ('mode',)),
     ('operation', ('operation',)),
     ('cache_key_version', ('cache_key_version',)),
 )
@@ -157,7 +155,6 @@ def stage_resume_identity(
     model: str,
     system_prompt: str,
     prompt_template: str,
-    mode: str,
     sampling_identity: str,
     api_url: str,
     allowed_scripts: Tuple[str, ...],
@@ -172,7 +169,6 @@ def stage_resume_identity(
             model=model,
             system_prompt=system_prompt,
             prompt_template=prompt_template,
-            mode=mode,
             sampling_identity=sampling_identity,
             api_url=api_url,
             allowed_scripts=allowed_scripts,
@@ -184,7 +180,6 @@ def stage_resume_identity(
             model=model,
             system_prompt=system_prompt,
             prompt_template=prompt_template,
-            mode=mode,
             sampling_identity=sampling_identity,
             api_url=api_url,
             allowed_scripts=allowed_scripts,
@@ -194,16 +189,10 @@ def stage_resume_identity(
     )
 
 
-def stage_mode(runtime_config: Mapping[str, Any]) -> str:
-    """Mode string stored on the stage fingerprint and on each leaf key."""
-    return str(runtime_config.get('mode', MODE_STYLE))
-
-
 def stage_resume_identity_for_config(
     *,
     operation: str,
     runtime_config: Mapping[str, Any],
-    mode: str,
     input_data: Any,
     original_data: Any,
     default_processing: Any,
@@ -212,7 +201,7 @@ def stage_resume_identity_for_config(
     """
     Identity of one file and stage from the same fields ``--continue`` stores.
 
-    ``original_data`` wins when it is present so a changed English source
+    ``original_data`` wins when it is present so a changed source
     invalidates continue. Verification and translation both use that rule.
     """
     rules = runtime_config.get('processing', default_processing)
@@ -224,7 +213,6 @@ def stage_resume_identity_for_config(
         model=str(runtime_config['model']),
         system_prompt=str(runtime_config['system_prompt']),
         prompt_template=str(runtime_config['prompt']),
-        mode=mode,
         sampling_identity=build_sampling_identity(runtime_config),
         api_url=str(runtime_config.get('api_url', '')),
         allowed_scripts=allowed_scripts,
@@ -294,16 +282,55 @@ def describe_resume_fingerprint_mismatch(
     return f'changed: {names} ({details})'
 
 
+def compatibility_reason(
+    *,
+    header: Optional[FileStageHeader],
+    identity: StageResumeIdentity,
+    operation: str,
+    relative_path: str,
+    stage: str,
+) -> Optional[str]:
+    """
+    Return why a stored header cannot be reused.
+
+    None means the local header is absent or the fingerprint matches.
+    """
+    if header is None:
+        return None
+    if header.relative_path != relative_path or header.stage != stage:
+        return 'stored progress does not match this file and stage'
+    if header.operation != operation:
+        return (
+            f'stored operation {header.operation!r} does not match '
+            f'current operation {operation!r}'
+        )
+    if header.run_fingerprint != identity.run_fingerprint:
+        return describe_resume_fingerprint_mismatch(
+            header.components_json, identity.components,
+        )
+    return None
+
+
+
 def resolve_resume_value(
     cache_key: str,
     candidate: Optional[str],
     canonical_imports: Mapping[str, str],
+    *,
+    accepts: Optional[Callable[[str, str], bool]] = None,
 ) -> Optional[str]:
     """Prefer a canonical full-key answer over a matching local candidate.
 
     None means there is no accepted answer; an empty string is a valid answer.
     """
-    return canonical_imports.get(cache_key, candidate)
+    if accepts is None:
+        return canonical_imports.get(cache_key, candidate)
+    canonical = canonical_imports.get(cache_key)
+    if canonical is not None and accepts(canonical, PROGRESS_ORIGIN_IMPORT):
+        return canonical
+    if candidate is not None and candidate != canonical and accepts(candidate, PROGRESS_ORIGIN_RESUME):
+        return candidate
+    return None
 
 
 def _set_at_path(tree: Any, segments: list, value: str) -> bool:
@@ -422,6 +449,9 @@ class StageResumeSession:
                 f"current operation is {self.operation!r}"
             )
         if header.run_fingerprint != self.run_fingerprint:
+            diff = changed_resume_components(header.components_json, _parse_component_json(self._header.components_json) or {})
+            if 'cache_key_version' in diff.names:
+                raise FileOperationError(PROFILE_MIGRATION_HINT)
             raise FileOperationError(
                 f"--continue: progress database fingerprint does not match the current "
                 f"profile/source for {self.relative_path} (prompt, model, sampling, "
@@ -453,6 +483,7 @@ class StageResumeSession:
         save_interval: int = 0,
         input_kind: str = INPUT_UNKNOWN,
         input_kinds: Optional[Mapping[str, str]] = None,
+        accepts_unvisited: Optional[Callable[[str, str, str], bool]] = None,
     ) -> None:
         self._store = store
         self.source = source
@@ -467,6 +498,7 @@ class StageResumeSession:
         self.save_interval = max(0, save_interval)
         self._input_kind = input_kind
         self._input_kinds = input_kinds or {}
+        self._accepts_unvisited = accepts_unvisited
         self._header = FileStageHeader(
             relative_path=relative_path,
             stage=stage,
@@ -577,6 +609,24 @@ class StageResumeSession:
             leaves = {**self._prior, **self._completed}
         return {path: entry.value for path, entry in leaves.items()}
 
+    def _discard_invalid_unvisited(self) -> None:
+        """Check old priors before a partial view can publish them as answers."""
+        accepts = self._accepts_unvisited
+        if accepts is None:
+            return
+        with self._lock:
+            prior = dict(self._prior)
+        for path, entry in prior.items():
+            try:
+                segments = json.loads(path)
+            except ValueError:
+                continue
+            source = string_at(self.source, segments) if isinstance(segments, list) else None
+            if source is not None and not accepts(path, source, entry.value):
+                with self._lock:
+                    if self._prior.get(path) is entry:
+                        self._queue_delete_locked(path)
+
     def flush(self, *, stage_tree: Optional[Any] = None) -> bool:
         """
         Commit, then write the stage JSON view.
@@ -588,6 +638,8 @@ class StageResumeSession:
         Raises:
             FileOperationError: The commit or the stage file write failed.
         """
+        if stage_tree is None:
+            self._discard_invalid_unvisited()
         self.commit()
         tree = stage_tree if stage_tree is not None else overlay_resume_values(
             self.source, self.snapshot_values(),
@@ -605,6 +657,7 @@ class StageResumeSession:
     def flush_for_shutdown(self) -> bool:
         """Commit and publish the overlay, returning whether both succeeded."""
         try:
+            self._discard_invalid_unvisited()
             self.commit()
             tree = overlay_resume_values(self.source, self.snapshot_values())
             if not safe_write_file(

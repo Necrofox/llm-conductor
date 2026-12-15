@@ -12,7 +12,7 @@ quality is entirely a function of the model and the prompts in your profile.
 ## Two stages
 
 1. **Translation** — each string leaf is sent to the translation endpoint
-   (`strict` or `style` mode).
+   using the one user prompt of the selected profile.
 2. **Verification** — the translated leaf is proofread by a (possibly
    different) endpoint. Stages can run together (`run`) or separately
    (`--stage translate` / `--stage verify`).
@@ -33,7 +33,7 @@ cache key (see [pipeline.md](pipeline.md)).
 
 The engine does **not** know a source or target language. There is no
 `target_lang` (or similar) in the schema. Name the languages in the system
-and mode prompts inside `llm.toml`. Changing the pair means editing the
+and user prompts inside `llm.toml`. Changing the pair means editing the
 profile or passing another `--llm-config`.
 
 Linguistic hints derived from key names describe grammatical properties
@@ -76,7 +76,11 @@ still matches. A run without `--continue` replaces saved progress for each
 file and stage it enters. `translated/` and `redacted/` are views of
 committed rows. A review package (`export` / `import`) moves corrections
 between checkouts; it does not replace those views. The next
-`run --continue` republishes them. See [cli.md](cli.md).
+`run --continue` republishes them and processes remaining misses. Use
+`publish --target PATH` to rebuild only `final/` from compatible accepted
+answers, without generating anything. Missing required answers keep the work
+incomplete even though writing the publication succeeds. See
+[publication](cli.md#publish-accepted-results).
 
 The first Ctrl+C or SIGTERM during `run` lets the current model response
 finish or time out, then stops. Sending another signal abandons

@@ -16,8 +16,6 @@ from llm_conductor.constants import (
     FAILURE_KIND_PARSE,
     LEAF_STATUS_DEGRADED,
     LEAF_STATUS_VERIFY_SKIPPED,
-    MODE_STYLE,
-    MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     ORIGINAL_TEXT_BLOCK_NOTE,
@@ -74,8 +72,8 @@ class FakeModel:
         self.valid = valid
         self.fail_on = fail_on
 
-    def __call__(self, value, config, runtime_config, glossary_string="", mode=None):
-        self.calls.append({'value': value, 'prompt': runtime_config['prompt'], 'mode': mode})
+    def __call__(self, value, config, runtime_config, glossary_string=""):
+        self.calls.append({'value': value, 'prompt': runtime_config['prompt']})
         if self.fail_on is not None and self.fail_on in value:
             raise RuntimeError("model exploded")
         if not self.valid:
@@ -101,7 +99,7 @@ class BadReplyModel:
         self.reply = reply
         self.last_usage_attempt_id = None
 
-    def __call__(self, value, config, runtime_config, glossary_string="", mode=None):
+    def __call__(self, value, config, runtime_config, glossary_string=""):
         from llm_conductor.constants import (
             OPERATION_TRANSLATION,
             USAGE_OUTCOME_SUCCESS,
@@ -118,16 +116,15 @@ class BadReplyModel:
         return CallOutcome(self.reply, True, None, self.last_usage_attempt_id)
 
 
-def _run(config, data, model, mode=MODE_STYLE, glossary=None, original=None, verification=False):
+def _run(config, data, model, glossary=None, original=None, verification=False):
     processor = RecursiveProcessor(config, LinguisticContext(config, default_context_rules()))
-    runtime = config.get_verification_config() if verification else config.get_translation_config_for_mode(mode)
+    runtime = config.get_stage_config("verification") if verification else config.get_stage_config("translation")
     result = processor.traverse(
         data=data,
         current_path=KeyPath(()),
         process_func=model,
         glossary=glossary or {},
         runtime_config=runtime,
-        mode=MODE_VERIFICATION if verification else mode,
         original_data=original,
         is_verification=verification,
     )
@@ -609,7 +606,7 @@ def test_cache_survives_save_and_reload(make_config):
 @pytest.mark.parametrize("change", [
     {"translation__api__model": "another-model"},
     {"translation__prompts__system": "Be extremely formal."},
-    {"translation__prompts__style": "Render in pirate speak: "},
+    {"translation__prompts__user": "Render in pirate speak: "},
 ])
 def test_changing_model_or_prompt_invalidates_cache(make_config, change):
     first_config = make_config()
@@ -624,14 +621,14 @@ def test_changing_model_or_prompt_invalidates_cache(make_config, change):
     assert model.values == ["Hello"]
 
 
-def test_strict_and_style_have_separate_cache_entries(make_config):
-    config = make_config(translation__prompts__strict="Translate the text: ",
-                         translation__prompts__style="Translate the text: ")
-    _run(config, {"t": "Hello"}, FakeModel(), mode="strict")
+def test_different_translation_profiles_have_separate_cache_entries(make_config):
+    first = make_config(translation__prompts__user="First translation of the text: ")
+    _run(first, {"t": "Hello"}, FakeModel())
+    first.cache_manager.save(OPERATION_TRANSLATION)
+    second = make_config(translation__prompts__user="Second translation of the text: ")
+    second.cache_manager.load(OPERATION_TRANSLATION)
     model = FakeModel()
-
-    _run(config, {"t": "Hello"}, model, mode="style")
-
+    _run(second, {"t": "Hello"}, model)
     assert model.values == ["Hello"]
 
 
@@ -651,12 +648,12 @@ def test_cached_value_is_unmasked_original_text(make_config):
 # Cache sanitization
 # ============================================================================
 
-def _key_for_leaf(config, value, path=("t",), mode=MODE_STYLE):
+def _key_for_leaf(config, value, path=("t",)):
     """Replay the key computation from _process_leaf for a leaf with no hints/glossary."""
-    runtime = config.get_translation_config_for_mode(mode)
+    runtime = config.get_stage_config("translation")
     prompt = build_enhanced_prompt(runtime['prompt'], [], "", OPERATION_TRANSLATION)
     return config.cache_manager.create_cache_key(
-        OPERATION_TRANSLATION, runtime['model'], runtime['system_prompt'], prompt, mode, value,
+        OPERATION_TRANSLATION, runtime['model'], runtime['system_prompt'], prompt,  value,
         build_sampling_identity(runtime),
         api_url=runtime['api_url'], allowed_scripts=runtime['allowed_scripts'],
     )
@@ -892,9 +889,9 @@ def test_save_rejected_replies_keeps_distinct_dumps_for_colliding_labels(
     scripted = iter(("Открой.", "Закрой.", "Икс.", "Игрек."))
 
     class _Scripted(BadReplyModel):
-        def __call__(self, value, config, runtime_config, glossary_string="", mode=None):
+        def __call__(self, value, config, runtime_config, glossary_string=""):
             self.reply = next(scripted)
-            return super().__call__(value, config, runtime_config, glossary_string, mode)
+            return super().__call__(value, config, runtime_config, glossary_string)
 
     _run(config, source, _Scripted(""))
 
@@ -1002,8 +999,8 @@ def test_auto_save_ignores_cache_hits(make_config):
 def test_process_stage_recursive_writes_stage_file_and_reports(make_config, tmp_path):
     config = make_config()
     output_path = str(tmp_path / "translated.json")
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
-    runtime['mode'] = MODE_STYLE
+    runtime = config.get_stage_config("translation")
+
 
     result = process_stage_recursive(output_path, "translated", SAMPLE, SAMPLE, FakeModel(), False,
                                      config, {}, OPERATION_TRANSLATION, runtime)
@@ -1015,7 +1012,7 @@ def test_process_stage_recursive_writes_stage_file_and_reports(make_config, tmp_
 
 
 def test_resource_key_splits_cache_and_dedup_and_a_repeat_hits(make_config):
-    config = make_config(translation__prompts__style="Key {RESOURCE_KEY}\nText to translate:\n")
+    config = make_config(translation__prompts__user="Key {RESOURCE_KEY}\nText to translate:\n")
     model = FakeModel()
 
     result, processor = _run(config, {"a": "Hello", "b": "Hello"}, model)
@@ -1036,11 +1033,10 @@ def test_resource_key_splits_cache_and_dedup_and_a_repeat_hits(make_config):
 @pytest.mark.parametrize("verification", [False, True])
 def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, verification):
     """An entry hashed with the marker removed must not answer a keyed request."""
-    config = make_config(translation__prompts__style="Key {RESOURCE_KEY}\nText to translate:\n")
+    config = make_config(translation__prompts__user="Key {RESOURCE_KEY}\nText to translate:\n")
     processor = RecursiveProcessor(config, LinguisticContext(config, ()))
     operation = OPERATION_VERIFICATION if verification else OPERATION_TRANSLATION
-    mode = MODE_VERIFICATION if verification else MODE_STYLE
-    runtime = config.get_verification_config() if verification else config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("verification") if verification else config.get_stage_config("translation")
     runtime["prompt"] = "Key {RESOURCE_KEY}\nText to process:\n"
     enhanced = build_enhanced_prompt(
         runtime["prompt"], [], "", operation, "",
@@ -1051,7 +1047,6 @@ def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, ve
         model=runtime["model"],
         system_prompt=runtime["system_prompt"],
         enhanced_prompt=enhanced.replace("{RESOURCE_KEY}", ""),
-        mode=mode,
         value="Hello",
         sampling_identity=build_sampling_identity(runtime),
         api_url=runtime.get("api_url", ""),
@@ -1067,7 +1062,7 @@ def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, ve
     model = FakeModel()
     result = processor.traverse(
         data={leaf_key: "Hello"}, current_path=KeyPath(()), process_func=model, glossary={},
-        runtime_config=runtime, mode=mode, is_verification=verification,
+        runtime_config=runtime,  is_verification=verification,
     )
 
     assert result == {leaf_key: "RU(Hello)"}
@@ -1078,7 +1073,7 @@ def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, ve
     again = FakeModel()
     assert processor.traverse(
         data={leaf_key: "Hello"}, current_path=KeyPath(()), process_func=again, glossary={},
-        runtime_config=runtime, mode=mode, is_verification=verification,
+        runtime_config=runtime,  is_verification=verification,
     ) == result
     assert again.calls == []
 
@@ -1088,12 +1083,12 @@ def test_legacy_resource_key_cache_entry_is_not_reused(make_config, leaf_key, ve
 def test_keyed_requests_split_in_both_stages(make_config, verification, persistent):
     config = make_config(cache__enabled=persistent)
     operation = OPERATION_VERIFICATION if verification else OPERATION_TRANSLATION
-    runtime = config.get_verification_config() if verification else config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("verification") if verification else config.get_stage_config("translation")
     runtime["prompt"] = "Key {RESOURCE_KEY}\nText to process:\n"
     model = FakeModel()
     args = {
         "data": {"a": "Hello", "b": "Hello"}, "current_path": KeyPath(()), "process_func": model,
-        "glossary": {}, "runtime_config": runtime, "mode": MODE_VERIFICATION if verification else MODE_STYLE,
+        "glossary": {}, "runtime_config": runtime,
         "is_verification": verification,
     }
     result = RecursiveProcessor(config, LinguisticContext(config, ())).traverse(**args)
@@ -1121,11 +1116,11 @@ def test_preview_only_prints_the_prompt_and_skips_the_model(make_config, capsys)
     )
     model = FakeModel()
     data = {"greeting_female": "Welcome."}
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
 
     result = processor.traverse(
         data=data, current_path=KeyPath(()), process_func=model, glossary={},
-        runtime_config=runtime, mode=MODE_STYLE,
+        runtime_config=runtime,
     )
 
     assert result == data
@@ -1150,11 +1145,11 @@ def test_preview_limit_and_path_do_not_limit_model_calls(make_config, tmp_path, 
     )
     model = FakeModel()
     data = {"flat.key": "Literal.", "flat": {"key": "Nested."}, "items": ["Indexed."]}
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
 
     result = processor.traverse(
         data=data, current_path=KeyPath(()), process_func=model, glossary={},
-        runtime_config=runtime, mode=MODE_STYLE,
+        runtime_config=runtime,
     )
 
     assert result == {
@@ -1181,10 +1176,10 @@ def test_preview_limit_caps_output_only(make_config, capsys):
         preview_prompts=True, preview=selection,
     )
     model = FakeModel()
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
     result = processor.traverse(
         data={"a": "One", "b": "Two"}, current_path=KeyPath(()), process_func=model,
-        glossary={}, runtime_config=runtime, mode=MODE_STYLE,
+        glossary={}, runtime_config=runtime,
     )
 
     assert result == {"a": "RU(One)", "b": "RU(Two)"}
@@ -1212,10 +1207,10 @@ def test_preview_export_distinguishes_structural_paths(make_config, tmp_path):
         config, LinguisticContext(config, ()), preview=selection,
     )
     data = {"flat.key": "Literal.", "flat": {"key": "Nested."}, "items": ["Indexed."]}
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
     processor.traverse(
         data=data, current_path=KeyPath(()), process_func=FakeModel(), glossary={},
-        runtime_config=runtime, mode=MODE_STYLE,
+        runtime_config=runtime,
     )
 
     assert selection.write(config.file_ops, config.logger)
@@ -1234,11 +1229,11 @@ def test_preview_prompts_on_a_live_leaf_still_calls_the_model(make_config, capsy
         preview_prompts=True,
     )
     model = FakeModel()
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
 
     result = processor.traverse(
         data={"greeting_male": "Welcome."}, current_path=KeyPath(()), process_func=model,
-        glossary={}, runtime_config=runtime, mode=MODE_STYLE,
+        glossary={}, runtime_config=runtime,
     )
 
     assert result == {"greeting_male": "RU(Welcome.)"}

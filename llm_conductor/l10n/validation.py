@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Dict, List, NamedTuple, Optional, Set, Tuple
 from llm_conductor.constants import (
     VALIDATION_REASON_FABRICATED_TAG,
     VALIDATION_REASON_FOREIGN_SCRIPT,
+    VALIDATION_REASON_INVALID_TAG_NESTING,
     VALIDATION_REASON_NEWLINE_IN_REPLY,
     VALIDATION_REASON_RESPONSE_TOO_LONG,
     VALIDATION_REASON_TAG_MARKER_MISMATCH,
@@ -24,6 +25,7 @@ from llm_conductor.utils import mask_tags
 
 if TYPE_CHECKING:
     from llm_conductor.interfaces import ContentRulesProtocol, ProcessorConfigProtocol
+    from llm_conductor.l10n.tag_nesting import TagNestingRules
 
 # Unicode general-category prefixes always allowed regardless of script:
 # punctuation, symbol (incl. emoji), number, separator (whitespace), control.
@@ -229,6 +231,7 @@ def validate_model_reply(
     *,
     allowed_scripts: Optional[Tuple[str, ...]] = None,
     content_rules: Optional['ContentRulesProtocol'] = None,
+    tag_nesting: Optional['TagNestingRules'] = None,
 ) -> ReplyValidationResult:
     """
     Run the sanity checks of [validation] on one accepted model reply.
@@ -253,6 +256,7 @@ def validate_model_reply(
             the default allowed_scripts.
         allowed_scripts: Writing systems allowed by the active profile.
         content_rules: Active profile rules; defaults to config.processing.
+        tag_nesting: Active nesting policy after checking the stage input.
 
     Returns:
         A ReplyValidationResult.
@@ -271,6 +275,9 @@ def validate_model_reply(
 
     if _has_fabricated_fragments(masked_reply, unmasked_reply, tag_map, rules):
         return ReplyValidationResult(False, VALIDATION_REASON_FABRICATED_TAG, None)
+
+    if tag_nesting is not None and (problem := tag_nesting.problem(unmasked_reply)) is not None:
+        return ReplyValidationResult(False, VALIDATION_REASON_INVALID_TAG_NESTING, None, problem)
 
     max_allowed_length = config.validation.max_length_ratio * len(original_value) + config.validation.max_length_slack
     if len(unmasked_reply) > max_allowed_length:

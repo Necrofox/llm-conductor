@@ -36,7 +36,6 @@ PIPELINE_RUNS = ["full", "full_cached", "strict", "verify_only"]
 FRESH_RUNS = ["full", "strict", "verify_only"]
 
 MODEL_BEHAVIOUR = pytest.mark.xfail(
-    strict=False,
     reason=(
         "residual model instability (tags/chatter/scripts/length) "
         "after content validation — replies are non-deterministic"

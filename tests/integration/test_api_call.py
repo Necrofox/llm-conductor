@@ -20,9 +20,6 @@ from llm_conductor.constants import (
     DEFAULT_OPENAI_PREFLIGHT_MAX_TOKENS,
     HTTP_WAIT_POLL_SEC,
     MAX_RETRY_AFTER_SECONDS,
-    MODE_STRICT,
-    MODE_STYLE,
-    MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     SAMPLING_OMITTABLE_PARAMETERS,
@@ -43,7 +40,7 @@ from tests.support import OLLAMA_URL, OPENAI_URL, ollama_reply, openai_reply
 
 
 def _runtime(config, **overrides):
-    runtime = config.get_translation_config_for_mode(MODE_STYLE)
+    runtime = config.get_stage_config("translation")
     runtime.update(overrides)
     return runtime
 
@@ -61,7 +58,7 @@ def _openai_config(make_config, **overrides):
                        translation__api__key="sk-test", **overrides)
 
 
-@pytest.mark.parametrize('mode', [MODE_STRICT, MODE_STYLE, MODE_VERIFICATION])
+@pytest.mark.parametrize('stage_name', ["translation", "verification"])
 @pytest.mark.parametrize('field, before, after, before_omit, after_omit, calls', [
     ('max_tokens_param', 'max_tokens', 'max_completion_tokens', (), (), 2),
     ('top_k', 40, 60, (), (), 1),
@@ -73,34 +70,32 @@ def _openai_config(make_config, **overrides):
     ('temperature', 0.3, 0.7, (), (), 2),
 ])
 def test_openai_warm_cache_tracks_only_effective_sampling(
-        make_config, http, mode, field, before, after, before_omit, after_omit, calls):
-    stage = OPERATION_VERIFICATION if mode == MODE_VERIFICATION else OPERATION_TRANSLATION
-    operation = verify_key if mode == MODE_VERIFICATION else translate_key
+        make_config, http, stage_name, field, before, after, before_omit, after_omit, calls):
+    stage = OPERATION_VERIFICATION if stage_name == "verification" else OPERATION_TRANSLATION
+    operation = verify_key if stage_name == "verification" else translate_key
     if field == 'max_tokens_param':
         setting = f'{stage}__api__{field}'
-    elif field == 'stop' or mode == MODE_VERIFICATION:
-        setting = f'{stage}__sampling__{field}'
     else:
-        setting = f'{stage}__sampling__{mode}__{field}'
+        setting = f'{stage}__sampling__openai__{field}'
 
     def configured(value, omitted):
         return make_config(**{
             f'{stage}__api__type': 'openai', f'{stage}__api__url': OPENAI_URL,
             f'{stage}__api__key': 'test-key',
-            f'{stage}__sampling__omit_parameters': list(omitted),
+            f'{stage}__sampling__openai__omit_parameters': list(omitted),
             setting: value, 'validation__enabled': False,
         })
 
     def process(config):
         preview = PreviewSelection(output_path='preview.jsonl')
         processor = RecursiveProcessor(config, LinguisticContext(config, ()), preview=preview)
-        runtime = (config.get_verification_config() if mode == MODE_VERIFICATION
-                   else config.get_translation_config_for_mode(mode))
+        runtime = (config.get_stage_config("verification") if stage_name == "verification"
+                   else config.get_stage_config("translation"))
         result = processor.traverse(
             data={'title': 'Hello'}, current_path=KeyPath(()), process_func=operation,
-            glossary={}, runtime_config=runtime, mode=mode,
-            original_data={'title': 'Hello'} if mode == MODE_VERIFICATION else None,
-            is_verification=mode == MODE_VERIFICATION,
+            glossary={}, runtime_config=runtime,
+            original_data={'title': 'Hello'} if stage_name == "verification" else None,
+            is_verification=stage_name == "verification",
         )
         assert result == {'title': 'Привет'}
         return json.loads(preview.jsonl_text())['payload']
@@ -126,26 +121,26 @@ def test_openai_warm_cache_tracks_only_effective_sampling(
     assert len(http.calls) == calls
 
 
-@pytest.mark.parametrize('mode', [MODE_STRICT, MODE_STYLE])
+@pytest.mark.parametrize('stage_name', ["translation"])
 @pytest.mark.parametrize('field, changed_value, omitted, calls', [
     ('max_tokens_param', 'max_completion_tokens', False, 2),
     ('top_k', 60, False, 1),
     ('max_tokens_param', 'max_completion_tokens', True, 1),
 ])
 def test_openai_in_run_dedup_uses_the_same_effective_sampling(
-        make_config, http, mode, field, changed_value, omitted, calls):
+        make_config, http, stage_name, field, changed_value, omitted, calls):
     config = _openai_config(
         make_config, cache__enabled=False, validation__enabled=False,
-        translation__sampling__omit_parameters=['num_predict'] if omitted else [],
+        translation__sampling__openai__omit_parameters=['num_predict'] if omitted else [],
     )
     processor = RecursiveProcessor(config, LinguisticContext(config, ()))
-    runtime = config.get_translation_config_for_mode(mode)
+    runtime = config.get_stage_config("translation")
     http.post(OPENAI_URL, json=openai_reply('Привет'))
 
     def process(key, effective):
         return processor.traverse(
             data={key: 'Hello'}, current_path=KeyPath(()), process_func=translate_key,
-            glossary={}, runtime_config=effective, mode=mode,
+            glossary={}, runtime_config=effective,
         )
 
     assert process('first', runtime) == {'first': 'Привет'}
@@ -193,7 +188,7 @@ def test_claude_request_sends_temperature_and_omits_top_p(make_config, http):
     """Claude-compatible endpoints reject top_p; the profile drops it itself."""
     config = _openai_config(
         make_config, logging__level="DEBUG",
-        translation__sampling__omit_parameters=["top_p"],
+        translation__sampling__openai__omit_parameters=["top_p"],
     )
     http.post(OPENAI_URL, json=openai_reply("Привет"))
 
@@ -207,7 +202,7 @@ def test_claude_request_sends_temperature_and_omits_top_p(make_config, http):
 
 @pytest.mark.parametrize("provider", ["ollama", "openai"])
 def test_omitted_num_predict_drops_the_transport_reply_limit(make_config, http, provider):
-    overrides = {"translation__sampling__omit_parameters": ["num_predict"]}
+    overrides = {f"translation__sampling__{provider}__omit_parameters": ["num_predict"]}
     if provider == "openai":
         config = _openai_config(
             make_config, translation__api__max_tokens_param="max_completion_tokens", **overrides,
@@ -233,13 +228,13 @@ def test_omitted_num_predict_drops_the_transport_reply_limit(make_config, http, 
 
 
 def test_verification_omission_does_not_change_the_translation_request(make_config, http):
-    config = make_config(verification__sampling__omit_parameters=["top_p"])
+    config = make_config(verification__sampling__ollama__omit_parameters=["top_p"])
     http.post(OLLAMA_URL, json=ollama_reply("Привет"))
 
     translate_key("Hello", config, _runtime(config))
 
     assert "top_p" in _sent_json(http)["options"]
-    assert config.get_verification_config()["omit_parameters"] == ["top_p"]
+    assert config.get_stage_config("verification")["omit_parameters"] == ["top_p"]
     assert _runtime(config)["omit_parameters"] == []
 
 
@@ -249,7 +244,7 @@ def test_openai_request_uses_max_completion_tokens_from_api_section(make_config,
 
     assert translate_key("Hello", config, _runtime(config)).success is True
     body = _sent_json(http)
-    assert body["max_completion_tokens"] == config.get_translation_config_for_mode(MODE_STYLE)["num_predict"]
+    assert body["max_completion_tokens"] == config.get_stage_config("translation")["num_predict"]
     assert "max_tokens" not in body
 
 
@@ -277,7 +272,7 @@ def test_verification_returns_call_outcome(make_config, http):
     config = make_config()
     http.post(OLLAMA_URL, json=ollama_reply("Проверено"))
 
-    outcome = verify_key("Проверить", config, config.get_verification_config())
+    outcome = verify_key("Проверить", config, config.get_stage_config("verification"))
     assert outcome.text == "Проверено"
     assert outcome.success is True
     assert outcome.failure_kind is None
@@ -822,7 +817,7 @@ def test_preview_payload_equals_the_submitted_request(make_config, http, capsys,
     from llm_conductor.l10n.processor import RecursiveProcessor
 
     config = make_config(cache__enabled=False, validation__enabled=False)
-    runtime = config.get_verification_config() if verification else _runtime(config)
+    runtime = config.get_stage_config("verification") if verification else _runtime(config)
     runtime.update(api_type=provider, api_url=OPENAI_URL if provider == "openai" else OLLAMA_URL,
                    api_key="fixture-secret", system_prompt="System instruction",
                    prompt="Key {RESOURCE_KEY}\n{LINGUISTIC_CONTEXT}{GLOSSARY}Text to process:\n")
@@ -830,9 +825,8 @@ def test_preview_payload_equals_the_submitted_request(make_config, http, capsys,
     data = {"title": "  Hello <b>world</b>  "}
     original = {"title": "Hello <b>source</b>"} if verification else None
     operation = verify_key if verification else translate_key
-    mode = "verification" if verification else MODE_STYLE
     args = {"data": data, "current_path": KeyPath(()), "process_func": operation,
-                "glossary": {"Hello": "Bonjour"}, "runtime_config": runtime, "mode": mode,
+                "glossary": {"Hello": "Bonjour"}, "runtime_config": runtime,
                 "original_data": original, "is_verification": verification}
     offline = RecursiveProcessor(config, LinguisticContext(config, rules),
                                  preview_prompts=True, preview_only=True)
@@ -860,7 +854,7 @@ def test_preview_and_request_both_drop_an_omitted_parameter(make_config, http, c
         cache__enabled=False, validation__enabled=False,
         translation__api__type="openai", translation__api__url=OPENAI_URL,
         translation__api__key="sk-test",
-        translation__sampling__omit_parameters=["top_p"],
+        translation__sampling__openai__omit_parameters=["top_p"],
     )
     runtime = _runtime(config)
     runtime.update(system_prompt="System instruction", prompt="Text to process:\n")
@@ -870,7 +864,6 @@ def test_preview_and_request_both_drop_an_omitted_parameter(make_config, http, c
         "process_func": translate_key,
         "glossary": {},
         "runtime_config": runtime,
-        "mode": MODE_STYLE,
         "original_data": None,
         "is_verification": False,
     }
@@ -890,7 +883,7 @@ def test_preview_and_request_both_drop_an_omitted_parameter(make_config, http, c
 
 
 def test_ollama_request_drops_an_omitted_top_p(make_config, http):
-    config = make_config(translation__sampling__omit_parameters=["top_p"])
+    config = make_config(translation__sampling__ollama__omit_parameters=["top_p"])
     http.post(OLLAMA_URL, json=ollama_reply("Привет"))
 
     assert translate_key("Hello", config, _runtime(config)).success is True
@@ -900,18 +893,18 @@ def test_ollama_request_drops_an_omitted_top_p(make_config, http):
 
 
 @pytest.mark.parametrize('provider', ['ollama', 'openai'])
-@pytest.mark.parametrize('mode', [MODE_STRICT, MODE_STYLE, MODE_VERIFICATION])
+@pytest.mark.parametrize('stage_name', ["translation", "verification"])
 @pytest.mark.parametrize('name', SAMPLING_OMITTABLE_PARAMETERS)
-def test_all_sampling_omissions_reach_both_transports_and_every_mode(
-        make_config, http, provider, mode, name):
-    stage = OPERATION_VERIFICATION if mode == MODE_VERIFICATION else OPERATION_TRANSLATION
+def test_all_sampling_omissions_reach_both_transports_and_every_stage(
+        make_config, http, provider, stage_name, name):
+    stage = OPERATION_VERIFICATION if stage_name == "verification" else OPERATION_TRANSLATION
     url = OPENAI_URL if provider == 'openai' else OLLAMA_URL
     config = make_config(**{
         f'{stage}__api__type': provider, f'{stage}__api__url': url,
-        f'{stage}__api__key': 'test-key', f'{stage}__sampling__omit_parameters': [name],
+        f'{stage}__api__key': 'test-key', f'{stage}__sampling__{provider}__omit_parameters': [name],
     })
-    runtime = (config.get_verification_config() if stage == OPERATION_VERIFICATION
-               else config.get_translation_config_for_mode(mode))
+    runtime = (config.get_stage_config("verification") if stage == OPERATION_VERIFICATION
+               else config.get_stage_config("translation"))
     preview = build_model_payload('Hello', runtime)
     reply = openai_reply('Привет') if provider == 'openai' else ollama_reply('Привет')
     http.post(url, json=reply)

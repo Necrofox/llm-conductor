@@ -10,12 +10,56 @@ import responses
 
 from llm_conductor.cli.heartbeat import HeartbeatWriter
 from llm_conductor.cli.runner import TargetRunner
-from llm_conductor.constants import EXIT_INTERRUPTED, EXIT_SUCCESS, EXIT_USAGE_ERROR
+from llm_conductor.constants import (
+    EXIT_API_UNAVAILABLE,
+    EXIT_INTERRUPTED,
+    EXIT_SUCCESS,
+    EXIT_USAGE_ERROR,
+)
 from llm_conductor.core import shutdown
 from llm_conductor.core.resume import StageResumeSession
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.l10n.processor import RecursiveProcessor
 from tests.support import OLLAMA_URL, ollama_reply
+
+
+def test_run_error_publishes_before_finalization_in_event_only_mode(workspace, model, run_main, monkeypatch):
+    workspace.write_configs(heartbeat__interval_sec=0)
+    published = threading.Event()
+    original_publish = HeartbeatWriter._publish
+    original_finalize = TargetRunner._finalize_run
+
+    def publish(self, snapshot):
+        if snapshot['status'] == 'running' and any(
+                problem['code'] == EXIT_API_UNAVAILABLE for problem in snapshot['problems']):
+            published.set()
+        return original_publish(self, snapshot)
+
+    def finalize(self, status):
+        assert published.wait(3), 'run error waited for terminal publication'
+        return original_finalize(self, status)
+
+    monkeypatch.setattr(HeartbeatWriter, '_publish', publish)
+    monkeypatch.setattr(TargetRunner, '_endpoints_available', lambda self: False)
+    monkeypatch.setattr(TargetRunner, '_finalize_run', finalize)
+    assert run_main('run', '--target', 'sample.json', '--stage', 'translate') == EXIT_API_UNAVAILABLE
+
+
+def test_heartbeat_write_failure_keeps_accepted_progress_and_resume(workspace, model, run_main, monkeypatch):
+    workspace.write_json('pair.json', {'a': 'Hello', 'b': 'World'})
+
+    def fail(*args, **kwargs):
+        raise OSError('controlled heartbeat disk failure')
+
+    monkeypatch.setattr('llm_conductor.cli.heartbeat.safe_write_file', fail)
+    args = ('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache')
+    assert run_main(*args) == EXIT_SUCCESS
+    first = workspace.read_json('result/pair.json/translated/pair.json')
+    assert first['a'] != 'Hello' and first['b'] != 'World'
+    model.requests.clear()
+    assert run_main(*args, '--continue') == EXIT_SUCCESS
+    assert model.model_calls == []
+    assert workspace.read_json('result/pair.json/translated/pair.json') == first
 
 
 def test_export_whole_shared_work(workspace, model, run_main):
@@ -75,7 +119,7 @@ def test_schema_error_has_usage_exit(workspace, model, run_main):
 def test_export_after_new_translation(workspace, model, run_main):
     workspace.write_json('pair.json', {'a': 'Hello'})
     assert run_main('run', '--target', 'pair.json', '--no-cache') == EXIT_SUCCESS
-    workspace.write_configs(translation__prompts__style='Translate in a new style the text: ')
+    workspace.write_configs(translation__prompts__user='Translate in a new style the text: ')
     with responses.RequestsMock(assert_all_requests_are_fired=False) as http:
         http.add(responses.POST, OLLAMA_URL, json=ollama_reply('Changed'))
         assert run_main('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache') == EXIT_SUCCESS
@@ -89,7 +133,7 @@ def test_export_after_new_translation(workspace, model, run_main):
 def test_force_skips_remaining_saves(workspace, model, run_main, monkeypatch):
     workspace.write_json('pair.json', {'a': 'Hello'})
     writes_after_force = []
-    original_flush = HeartbeatWriter._flush_unlocked
+    original_publish = HeartbeatWriter._publish
     original_init = HeartbeatWriter.__init__
     writers = []
     entered = threading.Event()
@@ -106,10 +150,10 @@ def test_force_skips_remaining_saves(workspace, model, run_main, monkeypatch):
             if not release.wait(2):
                 timed_out.append(True)
 
-    def flush(self):
+    def publish(self, snapshot):
         if shutdown.is_forced_stop():
             writes_after_force.append(self.path)
-        return original_flush(self)
+        return original_publish(self, snapshot)
 
     def force(self):
         threading.Thread(target=busy_writer, daemon=True).start()
@@ -118,7 +162,7 @@ def test_force_skips_remaining_saves(workspace, model, run_main, monkeypatch):
         shutdown.signal_handler(signal.SIGINT, None)
 
     monkeypatch.setattr(HeartbeatWriter, '__init__', initialize)
-    monkeypatch.setattr(HeartbeatWriter, '_flush_unlocked', flush)
+    monkeypatch.setattr(HeartbeatWriter, '_publish', publish)
     monkeypatch.setattr(TargetRunner, '_save_caches', force)
     try:
         assert run_main('run', '--target', 'pair.json', '--stage', 'translate', '--no-cache') == EXIT_INTERRUPTED

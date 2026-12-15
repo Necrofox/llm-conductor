@@ -41,7 +41,6 @@ KEY_PARTS = {
     'model': "qwen",
     'system_prompt': "SYS",
     'enhanced_prompt': "Translate: ",
-    'mode': "style",
     'value': "Hello",
     'sampling_identity': SAMPLE_IDENTITY,
 }
@@ -54,7 +53,6 @@ FINGERPRINT_PARTS = {
     'prompt_template': "Translate: ",
     'hints_text': "",
     'glossary_string': "",
-    'mode': "style",
     'sampling_identity': SAMPLE_IDENTITY,
 }
 
@@ -100,8 +98,8 @@ def test_cache_key_is_deterministic_md5(manager):
     assert len(key) == 32 and int(key, 16) >= 0
 
 
-def test_unkeyed_cache_hash_keeps_the_legacy_format(manager):
-    assert manager.create_cache_key(**KEY_PARTS) == "da74cf4833137071cdbfba2578601a37"
+def test_unkeyed_cache_hash_uses_the_new_format(manager):
+    assert manager.create_cache_key(**KEY_PARTS) == "3401011594332664cfc98c56b76b7466"
     assert manager.create_cache_key(**KEY_PARTS, resource_key=None) == manager.create_cache_key(**KEY_PARTS)
 
 
@@ -232,7 +230,7 @@ def test_fingerprints_cover_all_components_with_fixed_length(manager):
 
     assert set(fingerprints) == {
         'cache_key_version', 'operation_type', 'model', 'system_prompt',
-        'prompt_template', 'hints', 'glossary', 'mode', 'sampling',
+        'prompt_template', 'hints', 'glossary', 'sampling',
         'api_url', 'allowed_scripts', 'content_rules',
     }
     assert {len(fp) for fp in fingerprints.values()} == {12}

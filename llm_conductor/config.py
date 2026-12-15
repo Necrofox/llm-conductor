@@ -15,7 +15,7 @@ import time
 import tomllib
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
+from typing import IO, Any, Callable, Dict, List, Mapping, Optional, Tuple, cast
 
 from llm_conductor.constants import (
     DEBUG_LOG_LEVELS,
@@ -24,6 +24,10 @@ from llm_conductor.constants import (
     DEFAULT_LOG_LEVEL,
     DEFAULT_LOG_RETENTION_DAYS,
     DEFAULT_MAX_TOKENS_PARAM,
+    DEFAULT_VALIDATION_CHECK_TAG_NESTING,
+    DEFAULT_VALIDATION_VOID_TAGS,
+    LANGUAGE_SETUP_MARKERS,
+    LLM_CONFIG_FILENAME,
     LOG_FILE_PREFIX,
     LOG_TIMESTAMP_FORMAT,
     MAX_OPENAI_STOP_SEQUENCES,
@@ -31,9 +35,9 @@ from llm_conductor.constants import (
     MAX_TOP_P,
     MIN_TEMPERATURE,
     MIN_TOP_P,
-    MODE_STRICT,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
+    PROFILE_MIGRATION_HINT,
     RESOURCE_KEY_MARKER,
     SAMPLING_OMITTABLE_NAMES,
     SAMPLING_OMITTABLE_PARAMETERS,
@@ -51,6 +55,7 @@ from llm_conductor.core.circuit_breaker import ConsecutiveFailureTracker
 from llm_conductor.core.io import FileOperations, safe_read_file
 from llm_conductor.core.leaf_report import LeafOutcomeRecorder
 from llm_conductor.core.metrics import MetricsCollector
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.usage import UsageLedger
 from llm_conductor.exceptions import ConfigValidationError
 from llm_conductor.interfaces import (
@@ -64,11 +69,24 @@ from llm_conductor.interfaces import (
     UsageLedgerProtocol,
 )
 from llm_conductor.l10n.content import ContentRules
+from llm_conductor.l10n.tag_nesting import validate_void_tag_names
 from llm_conductor.schema import CONDUCTOR_SCHEMA, LLM_SCHEMA
 
 SectionValues = Mapping[str, Any]
 
 logging.addLevelName(TRACE_LOG_LEVEL, TRACE_LOG_LEVEL_NAME)
+
+
+class _ConsoleHandler(logging.StreamHandler):
+    """Keep diagnostics writable in the console's existing encoding."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Escape unsupported characters without changing the shared log record."""
+        message = super().format(record)
+        encoding = getattr(self.stream, 'encoding', None)
+        if encoding:
+            return message.encode(encoding, errors='backslashreplace').decode(encoding)
+        return message
 
 
 class _ErrorTrackingHandler(logging.Handler):
@@ -206,7 +224,8 @@ class ConfigLogger(Logger):
     def create(log_level: str = DEFAULT_LOG_LEVEL, log_to_file: bool = True,
                log_dir: str = DEFAULT_LOG_DIR, log_name: Optional[str] = None,
                retention_days: int = DEFAULT_LOG_RETENTION_DAYS,
-               extended_diagnostic: bool = DEFAULT_LOG_EXTENDED_DIAGNOSTIC) -> 'ConfigLogger':
+               extended_diagnostic: bool = DEFAULT_LOG_EXTENDED_DIAGNOSTIC,
+               console_stream: Optional[IO[str]] = None) -> 'ConfigLogger':
         """
         Configure the process-wide 'conductor' logger and wrap it.
 
@@ -224,6 +243,7 @@ class ConfigLogger(Logger):
             log_name: Name of the run target, made part of the log file name.
             retention_days: Rotated log files kept, [logging].retention_days.
             extended_diagnostic: Also write the TRACE-level file, [logging].extended_diagnostic.
+            console_stream: Console diagnostics stream, stdout by default.
 
         Returns:
             The wrapping ConfigLogger.
@@ -258,7 +278,7 @@ class ConfigLogger(Logger):
                 logger.addHandler(trace_handler)
                 log_file_paths.append(trace_filename)
 
-        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler = _ConsoleHandler(sys.stdout if console_stream is None else console_stream)
         console_handler.setLevel(logging.INFO)
         console_handler.setFormatter(formatter)
         logger.addHandler(console_handler)
@@ -336,9 +356,12 @@ class APIConfig:
 
         return headers
 
-    def validate(self) -> None:
+    def validate(self, *, require_api_key: bool = True) -> None:
         """
         Check the endpoint invariants.
+
+        Args:
+            require_api_key: Require OpenAI credentials; false for offline commands.
 
         Raises:
             ConfigValidationError: On an empty URL or model, an unknown
@@ -362,7 +385,7 @@ class APIConfig:
         if not self.model:
             raise ConfigValidationError("model cannot be empty")
 
-        if self.api_type == 'openai' and not self.api_key:
+        if require_api_key and self.api_type == 'openai' and not self.api_key:
             source = (f"environment variable '{self.key_env}' is unset or empty and key is empty"
                       if self.key_env else "set key_env or key")
             raise ConfigValidationError(
@@ -378,10 +401,9 @@ class APIConfig:
 
 
 @dataclass(frozen=True)
-class TranslationConfig:
-    """Prompt and sampling parameters of one mode (strict, style or verification)."""
+class SamplingConfig:
+    """Sampling parameters of one transport, shared structurally by both stages."""
 
-    prompt: str
     temp: float
     num_predict: int
     num_ctx: int
@@ -394,32 +416,20 @@ class TranslationConfig:
     omit_parameters: Tuple[str, ...] = ()
 
     @classmethod
-    def from_sections(cls, prompt: str, mode: SectionValues, shared: SectionValues) -> 'TranslationConfig':
-        """
-        Build a mode from its own sampling table and the table shared between modes.
+    def from_section(cls, values: SectionValues) -> 'SamplingConfig':
+        """Build sampling from one resolved transport table.
 
         Args:
-            prompt: User prompt of the mode.
-            mode: Resolved per-mode sampling (temperature, top_p, top_k,
-                repeat_penalty, num_predict, num_ctx).
-            shared: Resolved shared sampling (frequency_penalty,
-                presence_penalty, stop, omit_parameters); may be the same table as mode.
+            values: Schema-resolved sampling values.
 
         Returns:
-            The mode configuration (not yet validated).
+            An immutable sampling configuration.
         """
         return cls(
-            prompt=prompt,
-            temp=mode["temperature"],
-            num_predict=mode["num_predict"],
-            num_ctx=mode["num_ctx"],
-            top_p=mode["top_p"],
-            top_k=mode["top_k"],
-            repeat_penalty=mode["repeat_penalty"],
-            frequency_penalty=shared["frequency_penalty"],
-            presence_penalty=shared["presence_penalty"],
-            stop=shared["stop"],
-            omit_parameters=tuple(shared["omit_parameters"]),
+            temp=values["temperature"], num_predict=values["num_predict"], num_ctx=values["num_ctx"],
+            top_p=values["top_p"], top_k=values["top_k"], repeat_penalty=values["repeat_penalty"],
+            frequency_penalty=values["frequency_penalty"], presence_penalty=values["presence_penalty"],
+            stop=tuple(values["stop"]), omit_parameters=tuple(values["omit_parameters"]),
         )
 
     def validate(self) -> None:
@@ -456,6 +466,60 @@ class TranslationConfig:
             raise ConfigValidationError(
                 f"omit_parameters has unknown sampling names: {', '.join(unknown)}. "
                 f"Allowed: {allowed}"
+            )
+
+
+@dataclass(frozen=True)
+class StageConfig:
+    """One stage's endpoint, user prompt and independent transport sampling."""
+
+    api: APIConfig
+    user_prompt: str
+    openai: SamplingConfig
+    ollama: SamplingConfig
+
+    @classmethod
+    def from_sections(cls, stage: str, values: Mapping[str, Mapping[str, Any]],
+                      environ: Mapping[str, str]) -> 'StageConfig':
+        """Build a stage from schema-resolved sections.
+
+        Args:
+            stage: Translation or verification section prefix.
+            values: Resolved model-profile sections.
+            environ: Environment used to resolve endpoint credentials.
+
+        Returns:
+            An immutable stage with independent transport sampling.
+        """
+        return cls(
+            api=APIConfig.from_section(values[f"{stage}.api"], values[f"{stage}.prompts"]["system"], environ),
+            user_prompt=values[f"{stage}.prompts"]["user"],
+            openai=SamplingConfig.from_section(values[f"{stage}.sampling.openai"]),
+            ollama=SamplingConfig.from_section(values[f"{stage}.sampling.ollama"]),
+        )
+
+    @property
+    def sampling(self) -> SamplingConfig:
+        """Sampling selected by the endpoint's explicit transport type."""
+        return self.openai if self.api.api_type == 'openai' else self.ollama
+
+    def require_ready(self, operation: str) -> None:
+        """Reject unresolved template language markers before any HTTP request.
+
+        Args:
+            operation: Stage name used to identify incomplete prompt fields.
+
+        Raises:
+            ConfigValidationError: A prompt contains a language setup marker.
+        """
+        missing = [
+            f"{operation}.prompts.{key}: {marker}"
+            for key, prompt in (("system", self.api.system_prompt), ("user", self.user_prompt))
+            for marker in LANGUAGE_SETUP_MARKERS if marker in prompt
+        ]
+        if missing:
+            raise ConfigValidationError(
+                "Configure language names in prompts before use: " + "; ".join(missing)
             )
 
 
@@ -518,18 +582,13 @@ class ResumeConfig:
 class HeartbeatConfig:
     """Progress-state rewrite cadence ([heartbeat] of conductor.toml)."""
 
-    interval: int
     interval_sec: int
 
     def validate(self) -> None:
         """
         Raises:
-            ConfigValidationError: If either interval is negative.
+            ConfigValidationError: If the timer interval is negative.
         """
-        if self.interval < 0:
-            raise ConfigValidationError(
-                f"heartbeat.interval must be non-negative, got {self.interval}"
-            )
         if self.interval_sec < 0:
             raise ConfigValidationError(
                 f"heartbeat.interval_sec must be non-negative, got {self.interval_sec}"
@@ -576,13 +635,15 @@ class ValidationConfig:
     latin_text_policy: str
     save_rejected_replies: bool = False
     allowed_scripts: Tuple[str, ...] = ()
+    check_tag_nesting: bool = DEFAULT_VALIDATION_CHECK_TAG_NESTING
+    void_tags: Tuple[str, ...] = DEFAULT_VALIDATION_VOID_TAGS
 
     def validate(self) -> None:
         """
         Raises:
             ConfigValidationError: If max_length_ratio or max_length_slack
                 is negative, latin_text_policy is not a recognized value, or
-                allowed_scripts contains an unknown writing-system name.
+                allowed_scripts or void_tags contains an invalid name.
         """
         if self.max_length_ratio < 0:
             raise ConfigValidationError(
@@ -602,6 +663,26 @@ class ValidationConfig:
                 f"allowed_scripts contains unknown name(s) {unknown!r}; "
                 f"known: {VALID_ALLOWED_SCRIPTS}"
             )
+        validate_void_tag_names(self.void_tags)
+
+
+def _reject_legacy_profile(document: Mapping[str, Any], source: str) -> None:
+    """Reject removed profile fields without interpreting or exposing their values."""
+    paths = []
+    for stage in ("translation", "verification"):
+        raw = document.get(stage)
+        if not isinstance(raw, Mapping):
+            continue
+        prompts = raw.get("prompts")
+        if isinstance(prompts, Mapping):
+            for key in (("strict", "style") if stage == "translation" else ("edit",)):
+                if key in prompts:
+                    paths.append(f"{stage}.prompts.{key}")
+        sampling = raw.get("sampling")
+        if isinstance(sampling, Mapping):
+            paths.extend(f"{stage}.sampling.{key}" for key in sampling if key not in VALID_API_TYPES)
+    if paths:
+        raise ConfigValidationError(f"Invalid {source}: removed legacy settings: {', '.join(paths)}. {PROFILE_MIGRATION_HINT}")
 
 
 @dataclass(frozen=True)
@@ -613,11 +694,8 @@ class ConfigData:
     turned into objects by from_toml().
     """
 
-    translation_api: APIConfig
-    verification_api: APIConfig
-    translation_strict: TranslationConfig
-    translation_style: TranslationConfig
-    verification: TranslationConfig
+    translation: StageConfig
+    verification: StageConfig
     preflight: PreflightConfig
     limits: LimitsConfig
     heartbeat: HeartbeatConfig
@@ -640,6 +718,27 @@ class ConfigData:
     value_deduplication_enabled: bool
 
     @property
+    def translation_api(self) -> APIConfig:
+        """Endpoint selected for translation."""
+        return self.translation.api
+
+    @property
+    def verification_api(self) -> APIConfig:
+        """Endpoint selected for verification."""
+        return self.verification.api
+
+    def require_ready(self) -> None:
+        """Check both stages of a profile without contacting their endpoints."""
+        errors = []
+        for name, stage in ((OPERATION_TRANSLATION, self.translation), (OPERATION_VERIFICATION, self.verification)):
+            try:
+                stage.require_ready(name)
+            except ConfigValidationError as exc:
+                errors.append(str(exc))
+        if errors:
+            raise ConfigValidationError("\n".join(errors))
+
+    @property
     def is_debug_mode(self) -> bool:
         """True when the log level enables debug diagnostics."""
         return self.log_level in DEBUG_LOG_LEVELS
@@ -653,6 +752,7 @@ class ConfigData:
         environ: Optional[Mapping[str, str]] = None,
         llm_source: Optional[str] = None,
         conductor_source: Optional[str] = None,
+        *, require_api_key: bool = True,
     ) -> 'ConfigData':
         """
         Build a validated configuration from the two parsed TOML documents.
@@ -669,6 +769,7 @@ class ConfigData:
             environ: Environment for key_env lookups; os.environ by default.
             llm_source: File name of llm_doc for error messages.
             conductor_source: File name of conductor_doc for error messages.
+            require_api_key: Require credentials; false for offline commands.
 
         Returns:
             The validated configuration.
@@ -676,25 +777,15 @@ class ConfigData:
         Raises:
             ConfigValidationError: On a schema violation or a broken invariant.
         """
+        _reject_legacy_profile(llm_doc, llm_source or LLM_CONFIG_FILENAME)
         llm = LLM_SCHEMA.resolve(llm_doc, llm_source)
         conductor = CONDUCTOR_SCHEMA.resolve(conductor_doc, conductor_source)
         env = os.environ if environ is None else environ
 
         cache = conductor["cache"]
         data = cls(
-            translation_api=APIConfig.from_section(
-                llm["translation.api"], llm["translation.prompts"]["system"], env),
-            verification_api=APIConfig.from_section(
-                llm["verification.api"], llm["verification.prompts"]["system"], env),
-            translation_strict=TranslationConfig.from_sections(
-                llm["translation.prompts"]["strict"], llm["translation.sampling.strict"],
-                llm["translation.sampling"]),
-            translation_style=TranslationConfig.from_sections(
-                llm["translation.prompts"]["style"], llm["translation.sampling.style"],
-                llm["translation.sampling"]),
-            verification=TranslationConfig.from_sections(
-                llm["verification.prompts"]["edit"], llm["verification.sampling"],
-                llm["verification.sampling"]),
+            translation=StageConfig.from_sections(OPERATION_TRANSLATION, llm, env),
+            verification=StageConfig.from_sections(OPERATION_VERIFICATION, llm, env),
             preflight=PreflightConfig(**llm["preflight"]),
             limits=LimitsConfig(**conductor["limits"]),
             heartbeat=HeartbeatConfig(**conductor["heartbeat"]),
@@ -719,7 +810,7 @@ class ConfigData:
             glossary_patterns_cache_max_size=cache["glossary_patterns_max_size"],
             value_deduplication_enabled=conductor["dedup"]["enabled"],
         )
-        data.validate()
+        data.validate(require_api_key=require_api_key)
         return data
 
     @staticmethod
@@ -729,23 +820,27 @@ class ConfigData:
             return path
         return os.path.normpath(os.path.join(base_dir, path))
 
-    def validate(self) -> None:
+    def validate(self, *, require_api_key: bool = True) -> None:
         """
         Check every invariant of the configuration.
+
+        Args:
+            require_api_key: Require credentials for commands that may use endpoints.
 
         Raises:
             ConfigValidationError: On the first broken invariant.
         """
         for endpoint in (self.translation_api, self.verification_api):
-            endpoint.validate()
+            endpoint.validate(require_api_key=require_api_key)
             if RESOURCE_KEY_MARKER in endpoint.system_prompt:
                 raise ConfigValidationError(
                     f"{RESOURCE_KEY_MARKER} belongs in the user prompt; "
                     f"the system prompt is shared by every leaf"
                 )
 
-        for mode in (self.translation_strict, self.translation_style, self.verification):
-            mode.validate()
+        for stage in (self.translation, self.verification):
+            stage.openai.validate()
+            stage.ollama.validate()
 
         self._validate_stop_limits()
         self.preflight.validate()
@@ -790,7 +885,7 @@ class ConfigData:
         Reject stop lists longer than the OpenAI API accepts.
 
         The cap is a property of the endpoint type, so it is checked here
-        rather than in TranslationConfig, which does not know its endpoint.
+        rather than in SamplingConfig, which does not know its endpoint.
         Ollama has no such limit.
 
         Raises:
@@ -798,9 +893,8 @@ class ConfigData:
                 than MAX_OPENAI_STOP_SEQUENCES stop sequences.
         """
         pairs = (
-            (self.translation_api, 'translation stop', self.translation_strict),
-            (self.translation_api, 'translation stop', self.translation_style),
-            (self.verification_api, 'verification stop', self.verification),
+            (self.translation_api, 'translation stop', self.translation.sampling),
+            (self.verification_api, 'verification stop', self.verification.sampling),
         )
         for api, key, translation_config in pairs:
             if api.api_type == 'openai' and len(translation_config.stop) > MAX_OPENAI_STOP_SEQUENCES:
@@ -823,12 +917,13 @@ class RunOverrides:
     cache_enabled: Optional[bool] = None
     cache_dir: Optional[str] = None
 
-    def apply(self, data: ConfigData) -> ConfigData:
+    def apply(self, data: ConfigData, *, require_api_key: bool = True) -> ConfigData:
         """
         Build a configuration with the overridden values.
 
         Args:
             data: Configuration loaded from the files.
+            require_api_key: Preserve credential validation except for offline commands.
 
         Returns:
             A new validated ConfigData; data itself when nothing is overridden.
@@ -847,7 +942,7 @@ class RunOverrides:
             return data
 
         overridden = replace(data, **changes)
-        overridden.validate()
+        overridden.validate(require_api_key=require_api_key)
         return overridden
 
 
@@ -855,8 +950,7 @@ class RuntimeConfigFactory:
     """
     Turns ConfigData into the flat runtime dictionaries of the API call.
 
-    Every call returns a new dictionary, so callers may extend it (the
-    entry point adds 'mode') without touching shared state.
+    Every call returns a new dictionary without touching shared state.
     """
 
     def __init__(self, config_data: ConfigData):
@@ -867,8 +961,9 @@ class RuntimeConfigFactory:
         """Content rules of this model profile, shared by both stages."""
         return self.config_data.processing
 
-    def _build(self, api: APIConfig, sampling: TranslationConfig) -> dict:
-        """Flatten one endpoint and one mode into the runtime_config contract of call_model_api()."""
+    def _build(self, stage: StageConfig) -> dict:
+        """Flatten a stage into the runtime dictionary used by the shared leaf pipeline."""
+        api, sampling = stage.api, stage.sampling
         return {
             'api_url': api.url,
             'api_type': api.api_type,
@@ -882,7 +977,7 @@ class RuntimeConfigFactory:
             'system_prompt': api.system_prompt,
             'keep_alive': api.keep_alive,
             'max_tokens_param': api.max_tokens_param,
-            'prompt': sampling.prompt,
+            'prompt': stage.user_prompt,
             'temp': sampling.temp,
             'num_predict': sampling.num_predict,
             'num_ctx': sampling.num_ctx,
@@ -895,30 +990,25 @@ class RuntimeConfigFactory:
             'omit_parameters': list(sampling.omit_parameters),
         }
 
-    def get_translation_config_for_mode(self, mode: str) -> dict:
-        """
-        Runtime configuration of the translation stage.
+    def get_stage_config(self, operation: str) -> dict:
+        """Build a fresh runtime dictionary for a configured stage.
 
         Args:
-            mode: MODE_STRICT; any other value selects the style mode.
+            operation: Translation or verification operation constant.
 
         Returns:
-            A new runtime_config dictionary.
-        """
-        if mode == MODE_STRICT:
-            trans_config = self.config_data.translation_strict
-        else:
-            trans_config = self.config_data.translation_style
-        return self._build(self.config_data.translation_api, trans_config)
+            The selected stage and transport's runtime dictionary.
 
-    def get_verification_config(self) -> dict:
+        Raises:
+            ConfigValidationError: The operation is unknown or language markers remain.
         """
-        Runtime configuration of the verification stage.
-
-        Returns:
-            A new runtime_config dictionary.
-        """
-        return self._build(self.config_data.verification_api, self.config_data.verification)
+        stages = {OPERATION_TRANSLATION: self.config_data.translation,
+                  OPERATION_VERIFICATION: self.config_data.verification}
+        if operation not in stages:
+            raise ConfigValidationError(f"Unknown pipeline operation: {operation}")
+        stage = stages[operation]
+        stage.require_ready(operation)
+        return self._build(stage)
 
 
 class ConfigFileLoader:
@@ -931,14 +1021,16 @@ class ConfigFileLoader:
 
     def __init__(self, logger: Optional[Logger] = None,
                  file_ops: Optional[FileOperationsProtocol] = None,
-                 environ: Optional[Mapping[str, str]] = None):
+                 environ: Optional[Mapping[str, str]] = None,
+                 *, console_stream: Optional[IO[str]] = None):
         """
         Args:
             logger: Logger for read errors; a console-only logger by default.
             file_ops: File operations for reading; default FileOperations.
             environ: Environment for key_env lookups; os.environ by default.
+            console_stream: Diagnostics stream used when a logger is not supplied.
         """
-        self._logger = logger or ConfigLogger.create(log_to_file=False)
+        self._logger = logger or ConfigLogger.create(log_to_file=False, console_stream=console_stream)
         self._file_ops = file_ops or FileOperations(logger=self._logger)
         self._environ = environ
 
@@ -958,6 +1050,7 @@ class ConfigFileLoader:
             ConfigValidationError: If the file is not valid TOML.
         """
         # critical=True: safe_read_file either returns the text or raises.
+        require_no_migration(path)
         text = cast(str, safe_read_file(path, description, self._file_ops, self._logger,
                                         critical=True, as_text=True))
         try:
@@ -966,7 +1059,8 @@ class ConfigFileLoader:
             raise ConfigValidationError(f"Invalid {path}: not valid TOML ({e})") from e
 
     def load(self, conductor_path: str, llm_path: str,
-             overrides: Optional[RunOverrides] = None) -> ConfigData:
+             overrides: Optional[RunOverrides] = None, *,
+             require_api_key: bool = True) -> ConfigData:
         """
         Load both files into a validated configuration.
 
@@ -976,6 +1070,7 @@ class ConfigFileLoader:
             conductor_path: Path to conductor.toml.
             llm_path: Path to the model profile.
             overrides: Command-line values applied on top of the files.
+            require_api_key: Require credentials; false for offline commands.
 
         Returns:
             The validated configuration.
@@ -992,8 +1087,9 @@ class ConfigFileLoader:
             environ=self._environ,
             llm_source=llm_path,
             conductor_source=conductor_path,
+            require_api_key=require_api_key,
         )
-        return overrides.apply(data) if overrides is not None else data
+        return overrides.apply(data, require_api_key=require_api_key) if overrides is not None else data
 
 
 MetricsFactory = Callable[[], MetricsProtocol]
@@ -1264,11 +1360,6 @@ class Config:
         return self.data.preflight
 
     @property
-    def heartbeat_interval(self) -> int:
-        """Delegates to ConfigData.heartbeat."""
-        return self.data.heartbeat.interval
-
-    @property
     def heartbeat_interval_sec(self) -> int:
         """Time-based rewrite cadence, in seconds. Zero disables it."""
         return self.data.heartbeat.interval_sec
@@ -1298,13 +1389,10 @@ class Config:
         """Delegates to ConfigData."""
         return self.data.verification_api
 
-    def get_translation_config_for_mode(self, mode: str) -> dict:
-        """Delegates to RuntimeConfigFactory."""
-        return self.runtime_factory.get_translation_config_for_mode(mode)
+    def get_stage_config(self, operation: str) -> dict:
+        """Build one stage through the common runtime factory."""
+        return self.runtime_factory.get_stage_config(operation)
 
-    def get_verification_config(self) -> dict:
-        """Delegates to RuntimeConfigFactory."""
-        return self.runtime_factory.get_verification_config()
 
     def print_api_metrics(self) -> None:
         """
@@ -1497,6 +1585,7 @@ class Config:
         environ: Optional[Mapping[str, str]] = None,
         overrides: Optional[RunOverrides] = None,
         log_name: Optional[str] = None,
+        *, console_stream: Optional[IO[str]] = None,
     ) -> 'Config':
         """
         Load both configuration files and build the run's Config.
@@ -1512,6 +1601,7 @@ class Config:
             environ: Environment for key_env lookups; os.environ by default.
             overrides: Command-line values applied on top of the files.
             log_name: Name of the run target, made part of the log file name.
+            console_stream: Console diagnostics stream, stdout by default.
 
         Returns:
             A fully initialized Config.
@@ -1520,12 +1610,14 @@ class Config:
             FileOperationError: If a file is missing or unreadable.
             ConfigValidationError: If a file or an overridden value is invalid.
         """
-        config_data = ConfigFileLoader(environ=environ).load(conductor_path, llm_path, overrides)
+        config_data = ConfigFileLoader(environ=environ, console_stream=console_stream).load(
+            conductor_path, llm_path, overrides)
 
         logger = ConfigLogger.create(log_level=config_data.log_level, log_to_file=log_to_file,
                                      log_dir=config_data.log_dir, log_name=log_name,
                                      retention_days=config_data.log_retention_days,
-                                     extended_diagnostic=config_data.log_extended_diagnostic)
+                                     extended_diagnostic=config_data.log_extended_diagnostic,
+                                     console_stream=console_stream)
 
         return Config(
             config_data,

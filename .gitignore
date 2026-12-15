@@ -27,6 +27,9 @@ translation_cache.json
 verification_cache.json
 # Файл блокировки кэша между процессами (FileLock, llm_conductor/core/locking.py)
 .llmc.lock
+# Recoverable upgrades can contain original credentials and accepted text.
+.conductor-migrations/
+*.migration.json
 # Heartbeat snapshot (HeartbeatWriter → {cache_dir}/progress_state.json)
 progress_state.json
 

@@ -5,6 +5,20 @@ rationale kept locally, see `history/` on a maintainer checkout.
 
 ## Leaf processing (order)
 
+`publish` has a separate path from this inference walk: it reads one accepted
+SQLite snapshot under the target/result-root locks and reconstructs `final/`.
+Stage fingerprints and assembled full request keys prove each local accepted
+answer. Current source, profile, glossary, context and verification input must
+match; changed inputs fail rather than becoming silent fallbacks. Frozen-draft
+provenance is independent of translation. Stage views, sidecars and cache are
+never authority. Missing/invalidated rows stay missing, including when another
+leaf has a canonical answer for the same key. Ordinary content skips remain
+separate from missing required answers and blocked verification. Saved answers
+follow the current nesting checks. Publication never creates accepted rows,
+changes revisions/generations/stale flags, consumes undo, warms caches, records
+token attempts, starts heartbeat or invokes the breaker. See the
+[CLI and publication report](cli.md#publish-accepted-results).
+
 1. Blank / whitespace-only → return as-is.
 2. Content rule: peel boundaries for an eligibility view, replace each
    protected match with one space, and search `required_content_pattern`.
@@ -48,7 +62,7 @@ client (not trusted to the model or reply `strip()`); the cache stores the
 Full-request identity (see `CACHE_KEY_VERSION` / `CACHE_SAMPLING_IDENTITY_FIELDS`
 in `llm_conductor/constants.py`) includes the operation type, API URL, model name,
 system prompt, assembled user prompt (hints/glossary/original, and
-`{RESOURCE_KEY}` when that marker is used), mode, leaf value,
+`{RESOURCE_KEY}` when that marker is used), leaf value,
 the active profile's allowed writing systems, both content-rule expressions,
 and generation-affecting sampling that is actually sent. For OpenAI-compatible
 APIs the cache and HTTP body share one sampling serializer: unsupported
@@ -105,8 +119,15 @@ ordering still records the replacement so an older snapshot cannot overwrite it.
 
 Heartbeat `progress_state.json` keeps atomic replacement but skips storage
 synchronization: losing its latest update after a system crash is acceptable.
-`updated_at` and `elapsed_sec` advance on the time pulse and on leaf, file,
-and stage boundaries. `last_progress_at` and `progress.leaves_done` advance
+One background writer takes a detached snapshot under the state lock and
+serializes and writes it outside that lock. Frequent updates coalesce without
+a queue of snapshots. Leaf processing updates memory without waiting for IO.
+Start, accepted stop, file/run errors and final state request urgent publication;
+ordinary file/stage changes wait for the next snapshot. The timer delay
+(`[heartbeat].interval_sec`, default 5 seconds) starts after an attempt finishes;
+zero keeps urgent events only. Slow IO can delay publication without accumulating
+missed timer ticks. `updated_at` and `elapsed_sec` advance when a snapshot is
+published. `last_progress_at` and `progress.leaves_done` advance
 only when a leaf finishes. `activity` is `waiting_api` during the model call,
 including retry backoff and preflight, and `processing` otherwise. A snapshot
 whose `updated_at` moved while `last_progress_at` and `leaves_done` did not
@@ -126,7 +147,7 @@ after a successful write, without a second JSON serialization.
 
 When enabled, checks (first failure wins) include: literal protected newlines
 in the masked reply; marker mismatches; fabricated protected fragments;
-abnormal length; foreign scripts
+optional paired-tag nesting; abnormal length; foreign scripts
 outside `allowed_scripts` / source / glossary (Latin may warn or reject per
 `latin_text_policy`). Soft Latin warnings do not reject.
 
@@ -138,6 +159,26 @@ and a nanosecond stamp) plus a matching `.meta.json` attribution sidecar.
 Human-readable filename labels are shortened by UTF-8 byte length to fit
 filesystem limits; the metadata retains the complete file and leaf identities.
 Diagnostic write failures are logged and never interrupt leaf fallback.
+
+### Paired-tag validation
+
+With `[validation].check_tag_nesting = true`, the validator checks the actual
+stage input before checking a restored answer. If that input already
+has crossed or unbalanced supported tags, the log reports
+`tag_nesting_skipped` for that leaf. The other reply checks still run.
+Otherwise broken nesting produces `invalid_tag_nesting` with the first
+problem and its character position in the peeled text, and uses the regular
+rejection and fallback path. The check covers tag structure. Highlighted
+words and the order of complete fragments can vary with the translation.
+
+Enabling the setting or editing `void_tags` keeps existing cache keys and
+progress fingerprints. On reuse, the current nesting policy checks restored
+answers from progress, canonical imports, the response cache, and deduplication.
+A bad stored candidate is skipped and the lookup tries the next source.
+An unusable cached answer counts as a miss in cache statistics. Only reused
+answers count as cache or resume hits in the usage ledger.
+`--dry-run --continue` reports unusable progress candidates without writing
+to progress or cache. Review import applies the same check to edited answers.
 
 ## Resilience
 
@@ -308,8 +349,8 @@ stays in the loaded count and is not a resume miss.
 
 ### Review package
 
-`export` writes `schema_version` 1, `kind` `llm-conductor.review`, and one
-record per accepted `translated` or `redacted` leaf. Identity fields are
+`export` writes `schema_version` 2, `kind` `llm-conductor.review`, and one
+record per selected accepted `translated` or `redacted` leaf. Identity fields are
 `relative_path`, `stage`, `leaf_path` (a JSON array of segments, the same
 compact form as the database), `cache_key`, `revision`, `input_digest`,
 `run_fingerprint`, `source`, `reference`, and `baseline`. Only `answer` is
@@ -347,9 +388,13 @@ digest must match this effective text; a stale view cannot override a newer
 accepted translation. Cache population skips incompatible inputs with a
 warning instead of indexing changed text under an old request key.
 
-Export includes the whole committed work, even files outside the selected
-target. Those source paths are resolved safely relative to the target
-directory and protected against package overwrite. Unknown drafts/profiles
+Unfiltered export includes the whole committed work, even files outside the
+selected target. File and stage selectors reduce the records serialized from
+that snapshot. Export resolves request text for selected records using the full
+snapshot for accepted translation overlays. The package uses the same schema
+for any subset, including an empty one. All committed source paths are resolved
+safely relative to the target directory and protected against package overwrite.
+Unknown drafts/profiles
 are not guessed. Export leaves unavailable or digest-mismatched request text
 as `source: null` and an unavailable original reference as `reference: null`,
 with a warning, preserving the record's identity and accepted answer. An old
@@ -371,7 +416,9 @@ retained; unknown input provenance is conservatively dependent. Cache and
 resume answers acquire the provenance of their current input. A
 verification edit does not invalidate translations. The plan is one SQLite
 transaction. Import does not open the LLM cache. Stage views catch up on
-the next `run --continue`. Standalone `--stage verify --continue` overlays
+the next `run --continue`. The [import preview](cli.md#import-preview-and-undo)
+reports this same plan from a read-only snapshot, including effects on accepted
+rows outside the exported subset. Standalone `--stage verify --continue` overlays
 accepted translation leaves from progress onto the `translated/` tree so
 imported translations are proofread without waiting for that view to be
 republished. The same reader supplies resume audit and processing with
@@ -473,3 +520,45 @@ Preflight stays in its own bucket. Resume adds no tokens and is not a cache
 hit. Leaf-call timing and the failure-ratio threshold stay on the leaf-call
 counts. Token banners and stage summaries are English. Clean log-file retention depends on
 `[logging].level` (see schema / `init` comments).
+
+### Profile identity transition
+
+Current leaf and resume identities use cache-key version 6, without a mode
+component. The operation still separates translation and verification. Only the
+active transport table contributes effective sampling. Profile names and paths
+are not request-key ingredients. See [the upgrade contract](configuration.md#upgrading-from-114)
+for explicit migration of compatible accepted work and review-package changes.
+
+Upgrade planning uses the same leaf request assembler and provider payload
+builder as processing. It compares old/new payloads and endpoint, authorization,
+content and boundary/masking semantics without submitting HTTP requests. Profile
+settings and actual leaf coverage are reported separately from accepted-state
+key validation. Coverage aggregates retain no leaf text or payload and are
+bounded by selected work/file/profile/stage groups. Accepted and selected scopes
+are separate, so proving an accepted row and checking its selected source does
+not imply two future calls. Missing future verification input is explicitly
+unchecked; missing evidence for an existing accepted row blocks publication.
+Profile-only selection cannot claim actual leaf-request coverage. See
+[the preview report](cli.md#explicit-upgrade) for statuses and recovery behavior.
+
+The explicit migrator reconstructs v5 requests using the pinned 1.1.4 defaults
+and verifies the stored full leaf keys and file fingerprints before constructing
+v6 identities. Both stages use the same request assembly as normal processing.
+Every accepted file in a selected work must have a recoverable source/profile
+binding. Equal strings and diagnostic component hashes are insufficient.
+
+SQL conversion runs on a private copy of a consistent SQLite backup. It retains
+accepted values, provenance, input dependencies, revision high-water marks and
+stale-view bookkeeping. Changed keys raise revisions through existing triggers;
+changed stage identities raise generations. The old last-import journal resets,
+but persistent cache obligations remain independent of it. Backups are retained
+outside the ordinary progress-snapshot rotation. Output views are published by
+the next normal continue, without inference for compatible accepted leaves.
+
+Distinct legacy keys may collapse after removal of mode. Equal effective
+requests and compatible answers permit a shared new key while preserving
+separate leaf rows. Conflicting accepted/cached values reject the selected
+operation. Existing different model answers within a single old key group stay
+separate; imported canonical-answer precedence remains unchanged. Frozen-draft
+verification retains its external dependency, and invalidated verification
+rows are never reconstructed from historical undo or cache state.

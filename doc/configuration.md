@@ -12,6 +12,13 @@ The full key list, types, defaults, and descriptions live in
 `llm_conductor/schema.py`. `llm-conductor init` writes commented templates
 from that schema.
 
+`publish` uses the same profile/resource/layout resolution as `run`, but it
+needs no API key and makes no endpoint probes, even with preflight enabled.
+It ignores cache, inference-breaker and heartbeat activity settings. Other
+profile/schema checks and selected-stage prompt readiness still apply.
+See [publication](cli.md#publish-accepted-results) for request compatibility,
+frozen drafts and the separate completeness report.
+
 ## Where files live
 
 - `conductor.toml` — next to the entry point (frozen exe → next to
@@ -80,7 +87,8 @@ is silently created or merged during a run.
 
 Prefer `[*.api].key_env` (environment variable name). `[*.api].key` is a
 literal fallback. An API key is required for `type = "openai"`; ignored for
-`ollama`. Version example profiles without literals as `*.example.toml`
+`ollama`. Offline `migrate` (including `--dry-run`) and `publish` do not require
+credentials. Version example profiles without literals as `*.example.toml`
 (see `.gitignore`).
 
 ## Validation scripts (profile)
@@ -101,6 +109,42 @@ content-validator rejection’s full masked reply under
 across input files, leaf paths, and repeated attempts; a `.meta.json` sidecar
 records the source file, leaf `report_key`, operation, and usage attempt id.
 
+## Paired-tag validation (global)
+
+To check the nesting of supported tags in both stages, add this setting in
+`conductor.toml`. It defaults to `false` and requires
+`[validation].enabled = true`.
+
+```toml
+[validation]
+check_tag_nesting = true
+```
+
+By default, ordinary openings named `area`, `base`, `br`, `col`, `embed`, `hr`,
+`img`, `input`, `link`, `meta`, `source`, `track`, and `wbr` need no closing
+tag. To customize them, edit the `void_tags` array under `[validation]` in
+`conductor.toml`. The array replaces the whole default list.
+
+```toml
+[validation]
+enabled = true
+check_tag_nesting = true
+void_tags = ["br", "ui:separator"]
+```
+
+In this example, `<br>`, `<BR>`, and `<ui:separator size="small">` can stand
+alone. Names outside the list require a closing tag or an explicit `/>`, as
+in `<wbr/>`. Enter bare names such as `ui:separator`, including any prefix.
+Standalone names match ASCII letters without regard to case. Paired names
+match exactly.
+
+To keep the defaults and add a name, append it to the full array generated
+by `init`. Omit `void_tags` to use the defaults, or set `void_tags = []` to
+require pairs or explicit self-closing tags for every name.
+
+See [supported tag syntax and masking](content.md#paired-tag-syntax) and
+[validation and reuse](pipeline.md#paired-tag-validation).
+
 ## Overrides
 
 **JSON `--target`:** priority **CLI > files > defaults**. There are no CLI
@@ -108,7 +152,7 @@ flags to override model URL or name — use another `--llm-config`. Run flags
 that affect `conductor.toml` (`--verb`, `--no-cache`, `--cache2target`) apply
 via immutable `RunOverrides` on a copy of the loaded data.
 
-**Run manifest `.toml`:** job fields (`stage`, `strict`, `llm_config`,
+**Run manifest `.toml`:** job fields (`stage`, `llm_config`,
 `glossary`, `context`, `result2target`, `cache2target`) come only from the manifest;
 passed job CLI flags → exit 2. Session flags `--verb` / `--no-cache` /
 `--dry-run` / `--preview-prompts` / `--preview-path` / `--preview-limit` /
@@ -117,47 +161,59 @@ fields win over run-level defaults (`target ?? run ?? default`).
 Each entry's effective `llm_config` supplies its allowed writing systems for
 both translation and verification.
 
-## Sampling parameters
+## Stage profiles and sampling
 
-`[translation.sampling].omit_parameters` and
-`[verification.sampling].omit_parameters` are independent lists of logical
-sampling names. Allowed names: `temperature`, `top_p`, `num_predict`,
-`stop`, `top_k`, `repeat_penalty`, `num_ctx`, `frequency_penalty`,
-`presence_penalty`. An unknown name, including `model`, `keep_alive`, or
-`max_tokens_param`, fails `check` and load before any request.
+Translation and verification have the same layout: `[<stage>.api]`,
+`[<stage>.prompts]` with `system` and `user`, and independent
+`[<stage>.sampling.openai]` / `[<stage>.sampling.ollama]` tables.
+`api.type` selects one sampling table. A missing setting takes that table's
+schema default; values are never inherited from the other transport or stage.
+The profile has one translation behavior, with no style/strict selector.
+An OpenAI-compatible endpoint can be local or remote; its location does not
+select or change sampling.
 
-A listed name is range-checked with the rest of the profile, then left out
-of the preview, the HTTP body, and the cache identity. The configured value
-stays in the file. `num_predict` also drops the OpenAI reply-length field
-(`max_tokens` or `max_completion_tokens`). An empty list, and a profile
-that does not have the key, retains the transport's normal parameter selection.
+Both stages default to temperature `0.1`, reply limit `1024`, and `stop=[]`.
+Ollama additionally sends `top_p=0.9`, `top_k=40`, `repeat_penalty=1.05` and
+`num_ctx=4096`. OpenAI defaults omit `top_p`, `frequency_penalty` and
+`presence_penalty`; Ollama defaults omit the latter two penalties.
+Every existing logical sampling control remains available in both tables.
+The stored defaults of excluded controls remain editable: `top_p=0.9`,
+`top_k=40`, `repeat_penalty=1.05`, `num_ctx=4096`, and frequency/presence
+penalties `0.0`. OpenAI always filters Ollama-only fields before serialization.
 
-OpenAI cache identity uses the actual sent sampling fields: switching
-`max_tokens_param` misses the cache when the reply limit is sent; editing
-`top_k`, `repeat_penalty`, or `num_ctx` does not. When `num_predict` is
-omitted, changing the selector or its stored limit also keeps the cache hit.
-Older OpenAI entries are rebuilt on demand because their logical-field
-identity did not distinguish reply-limit field names. Ollama cache keys
-remain compatible; no global cache version bump or manual cleanup is needed.
-
-The preflight availability probe respects the same stage's exclusions:
-omitting `num_predict` also removes the probe's reply-length field. Stages
-with different effective probe settings are checked independently, even
-when they use the same endpoint and model.
-
-An endpoint that accepts `temperature` and rejects `top_p` needs no
-adapter:
+Each table's `omit_parameters` accepts `temperature`, `top_p`, `num_predict`,
+`stop`, `top_k`, `repeat_penalty`, `num_ctx`, `frequency_penalty`, and
+`presence_penalty`. Listed values remain type/range checked but are absent
+from the HTTP payload, prompt preview and effective sampling identity.
+An empty list enables the transport's normal selection. Unknown names fail
+configuration loading. This is a per-table choice, not a removal of a parameter.
 
 ```toml
-[translation.sampling]
-omit_parameters = ["top_p"]
+[translation.sampling.openai]
+temperature = 0.1
+num_predict = 1024
+omit_parameters = ["top_p", "frequency_penalty", "presence_penalty"]
+
+[translation.sampling.ollama]
+temperature = 0.1
+num_predict = 1024
+top_p = 0.9
+top_k = 40
+repeat_penalty = 1.05
+num_ctx = 4096
+omit_parameters = ["frequency_penalty", "presence_penalty"]
 ```
 
-`temperature` in `[translation.sampling.strict]` or
-`[translation.sampling.style]` is still sent. Verification uses its own
-list under `[verification.sampling]` and does not inherit the translation
-list. One info line per stage names each omitted parameter and the value
-that will not be sent.
+The logical reply-limit name is `num_predict` for both tables. OpenAI sends
+it as `max_tokens` or `max_completion_tokens`, selected by
+`[<stage>.api].max_tokens_param`. Ollama sends it in `options.num_predict`.
+OpenAI drops `top_k`, `repeat_penalty` and `num_ctx`; editing these stored
+values does not change its request identity. Changing the inactive table
+also leaves request identity unchanged. Actual transmitted values decide hits.
+
+The preflight probe respects exclusions from the active table of each selected
+stage. Different effective probe settings are checked independently, even
+when endpoint and model are equal.
 
 ## Resume
 
@@ -173,10 +229,19 @@ again. Failed writes invalidate any fixed bound on unsaved progress. See
 
 ## Heartbeat
 
-`[heartbeat].interval` is how many completed string leaves pass between
-rewrites of `{cache_dir}/progress_state.json` (`0` rewrites only on file,
-stage, and run boundaries). `[heartbeat].interval_sec` is a separate timer
-in seconds (default `30`, `0` disables it). The timer refreshes
+`[heartbeat].interval_sec` controls background publication of
+`{cache_dir}/progress_state.json` (default `5` seconds). Zero disables the
+timer, retaining urgent events only. Start, accepted stop, file/run errors
+and final state wake the single writer. Ordinary leaf, file, stage and
+activity updates stay in memory and coalesce into the next snapshot.
+Urgent requests can also coalesce; this file is a snapshot, not an event log.
+There is no leaf-count publication setting.
+
+The timer delay starts after the previous publication attempt finishes.
+Slow IO and retries can delay publication; missed periods do not accumulate.
+Heartbeat IO runs outside the state lock and leaf processing does not wait
+for it. `[resume].save_interval` independently controls accepted-progress
+checkpoints. The timer refreshes
 `updated_at` and `elapsed_sec` while a request is outstanding, including
 retry backoff and the preflight probe. It does not move `leaves_done` or
 `last_progress_at`.
@@ -184,13 +249,16 @@ retry backoff and the preflight probe. It does not move `leaves_done` or
 `last_progress_at` is the UTC time of the last completed leaf, or `null`
 before the first one. `activity` is `processing` or `waiting_api`.
 `schema_version` stays `1`. A `conductor.toml` without `interval_sec`
-loads the default of 30 seconds.
+loads the current default of 5 seconds. Migration of released 1.1.4 inputs
+resolves omitted seconds against the source default of 30 instead.
 
 A newer `updated_at` means the process wrote a snapshot. Progress is
 `last_progress_at`, `progress.leaves_done`, and `activity`. After the run
 finishes or is interrupted the file stops changing. A failed run still
 ends as `completed` with a non-zero `exit_code`. A write error is a
-warning; the run continues.
+warning; the run continues. Normal completion waits for the final publication
+attempt, including the existing IO retries, then stops the writer even if the
+write failed. Forced repeated stop can skip remaining publication and waiting.
 
 ## Related
 
@@ -264,3 +332,80 @@ speaker hints instead; role labels are authored text, not inferred semantics.
 The final context texts affect cache/dedup identity; exact map paths do not.
 A resource path joins that identity only when `{RESOURCE_KEY}` substitutes it
 into the user prompt.
+
+## Upgrading from 1.1.4
+
+Use `migrate --target PATH --dry-run` to check the selected upgrade, then repeat
+without `--dry-run`. The command converts configurations/manifests together with
+compatible accepted progress and reconstructible cache entries. Do not manually
+clear caches or replace accepted progress to upgrade.
+`init` creates missing current templates; it does not convert existing files.
+Both migration modes work without API credentials and make no endpoint probes,
+even with preflight enabled. Other profile and schema checks still apply.
+
+The explicit migrator preserves each legacy branch as a separate profile:
+`translation.prompts.style` or `.strict` becomes `translation.prompts.user`;
+`verification.prompts.edit` becomes `verification.prompts.user`. Combine the
+old branch sampling with its shared values into both transport tables, resolving
+missing settings against released 1.1.4 defaults. Preserve old `stop` and
+`omit_parameters`, including an absent old exclusion list resolving to `[]`.
+Never apply the new-init sampling, language markers or empty writing-system
+example to migrated profiles. Resolve manifest `strict` per target (including
+explicit `false`) before removing the field and rewriting `llm_config`.
+
+Request-key version 6 removes mode from leaf and file identities for both
+stages. Compatible state requires explicit mapping using full old and new
+request contexts, with collision/conflict checks; equal input strings or short
+fingerprints do not prove compatibility. SQLite remains authoritative and old
+copies must be retained for recovery. No automatic old-key fallback is provided.
+
+Review-package version 2 uses the new identities. Old packages are not migrated:
+import pending edits with the old release before upgrading, or re-export and
+transfer edits afterward. Accepted corrections must be carried by state migration;
+last-import undo is reset with a warning and a recoverable original snapshot when
+legacy accepted state is converted. A mixed current/legacy manifest that only
+converts configuration retains the current database and its existing undo.
+Pending cache cleanup obligations survive the undo reset. The selected cache
+documents are checked for revoked writes before conversion; obligations for
+other or unavailable directories retain their original identities for later
+reconciliation. See [selection, profiles and recovery](cli.md#explicit-upgrade).
+
+Supported accumulated work is the SQLite v2 format used by released 1.1.4,
+including rows previously imported from pilot indexes. Prepare older SQLite
+schemas and standalone pilot indexes with the old release first. Unchanged
+source inputs and recoverable effective requests are required; missing optional
+component digests do not prevent migration when full keys can still be proved.
+Unprovable accepted work blocks the entire selected set. Cache-only entries
+without matching selected request inputs are reported and retained in original
+backups. Enabled-cache conversion retains their original entries too; a later
+ordinary cache load/save may discard old-version entries under normal cache
+policy. Disabling the cache skips its files entirely.
+
+Source heartbeat seconds are preserved explicitly (omitted seconds resolve to
+30, not the new default 5). Migration removes `heartbeat.interval` and reports
+the removal of an active leaf publication trigger, including an omitted legacy
+trigger that used its source default. Zero seconds always becomes urgent-event-only
+publication, even for an old leaf-only setup; no period is selected interactively.
+This conversion also applies when the LLM profile has already been upgraded.
+The conductor decision is made for the complete selected set before runtime
+profiles are constructed; target order does not select defaults. An explicit
+legacy `interval` identifies a conductor to convert. Without it, an explicit
+`interval_sec` is preserved, including the conductor's bytes, even while legacy
+LLM profiles are converted. If both keys are absent, all-legacy profiles select
+the source default 30; all-current profiles retain the current default 5 and
+the conductor's bytes. A mixed set with neither key is ambiguous and exits 2
+before writes. Declare `--source-version 1.1.4` only for a legacy conductor, or
+set its intended `interval_sec` explicitly. The source declaration resolves
+omitted legacy seconds to 30 without converting current LLM profiles backward.
+An all-legacy profile selection or explicit source declaration also reports
+the removed source-default leaf trigger when seconds are explicit and the
+conductor's bytes remain unchanged.
+
+Provider type case and credential fallback follow the released loader. An
+environment key containing non-whitespace characters takes precedence; a blank
+environment key falls back to the literal key. Stored values are preserved and
+the OpenAI Authorization value is stripped only when constructing the header,
+as before. One command-local environment snapshot is used for both sides of
+the comparison. No credential values or hashes are included in diagnostics.
+Windows environment-variable lookup remains case insensitive in that snapshot.
+See [release coordination](https://github.com/Necrofox/llm-conductor/issues/41).

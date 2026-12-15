@@ -12,6 +12,7 @@ from typing import Any, List, Optional, Tuple
 
 from llm_conductor.constants import CONTEXT_FILENAME
 from llm_conductor.core.io import FileOperations, safe_write_file
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import FileOperationsProtocol
 from llm_conductor.schema import (
@@ -182,6 +183,8 @@ def create_config_files(conductor_path: str, llm_path: str,
     )
 
     writer = file_ops or FileOperations()
+    for path, _ in targets:
+        require_no_migration(path)
     created_llm = False
     for path, schema in targets:
         if os.path.exists(path):

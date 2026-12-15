@@ -9,24 +9,26 @@ in one SQLite transaction; undo reconciles caches after restoration.
 from __future__ import annotations
 
 import os
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.context_file import ContextSource
 from llm_conductor.cli.glossary import GlossarySource
-from llm_conductor.cli.paths import validate_package_path
+from llm_conductor.cli.paths import validate_package_path, validate_preview_output
 from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import validate_runtime_config
+from llm_conductor.cli.verification_input import require_usable_translation
 from llm_conductor.cli.work_inputs import WorkInputs, stored_segments
+from llm_conductor.cli.work_lock import hold_work
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
-    MODE_VERIFICATION,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
-    PROGRESS_DB_FILENAME,
+    REVIEW_PREVIEW_KIND,
+    REVIEW_PREVIEW_SCHEMA_VERSION,
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
@@ -35,7 +37,7 @@ from llm_conductor.core.io import safe_read_file
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.progress import (
     ProgressStore,
-    load_committed_leaves,
+    load_committed_work,
     load_review_snapshot,
 )
 from llm_conductor.core.progress_types import (
@@ -74,6 +76,7 @@ from llm_conductor.interfaces import (
 )
 from llm_conductor.l10n.context import KeyPath, LinguisticContext
 from llm_conductor.l10n.request import assemble_leaf_request
+from llm_conductor.l10n.tag_nesting import TagNestingRules
 from llm_conductor.l10n.validation import mask_review_answer, validate_model_reply
 from llm_conductor.utils import split_boundary_whitespace, unmask_tags
 
@@ -114,17 +117,14 @@ def _export_records(inputs: WorkInputs, leaves: Sequence[WorkLeaf]) -> List[Revi
 
 def _runtime_for_edit(context: ReviewValidationContext, entry: TargetEntry,
                       stage: str) -> Tuple[Dict[str, Any], str]:
-    options = RunOptions.for_entry(entry) if context.is_manifest else context.default_options
     profile_path = entry.llm_config_path or context.bootstrap_llm
     factory = context.factories[profile_path]
     if stage == STAGE_TRANSLATED:
         operation = OPERATION_TRANSLATION
-        runtime = dict(factory.get_translation_config_for_mode(options.translation_mode))
-        runtime['mode'] = options.translation_mode
+        runtime = dict(factory.get_stage_config(OPERATION_TRANSLATION))
     else:
         operation = OPERATION_VERIFICATION
-        runtime = dict(factory.get_verification_config())
-        runtime['mode'] = MODE_VERIFICATION
+        runtime = dict(factory.get_stage_config(OPERATION_VERIFICATION))
     return validate_runtime_config(runtime, context.config, operation), operation
 
 
@@ -134,10 +134,14 @@ def _validate_answer(
     record: ReviewRecord,
     current: str,
     glossary: Mapping[str, str],
+    tag_nesting: Optional[TagNestingRules],
 ) -> None:
     rules = runtime['processing']
     _, source_core, _ = split_boundary_whitespace(current)
     _, answer_core, _ = split_boundary_whitespace(record.answer)
+    if tag_nesting is not None:
+        location = f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
+        tag_nesting = tag_nesting.for_input(source_core, config.logger, location)
     try:
         masked_answer, answer_map = mask_review_answer(source_core, answer_core, rules)
     except ValueError as exc:
@@ -159,6 +163,7 @@ def _validate_answer(
         config,
         allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
         content_rules=rules,
+        tag_nesting=tag_nesting,
     )
     if not validation.accepted:
         reason = validation.reason or "rejected"
@@ -178,6 +183,7 @@ class ReviewValidator:
         self._analyzers: Dict[Optional[str], LinguisticContext] = {}
         self._source_digests: Dict[str, str] = {}
         self._prepared: Dict[Tuple[str, str], Tuple[Dict[str, Any], str]] = {}
+        self._tag_nesting = TagNestingRules.from_config(context.config.validation)
 
     def _analyzer_for(self, entry: TargetEntry) -> LinguisticContext:
         if entry.context_path not in self._analyzers:
@@ -198,7 +204,6 @@ class ReviewValidator:
                 model=runtime['model'],
                 system_prompt=runtime['system_prompt'],
                 prompt_template=runtime['prompt'],
-                mode=runtime['mode'],
                 sampling_identity=build_sampling_identity(runtime),
                 api_url=runtime.get('api_url', ''),
                 allowed_scripts=tuple(runtime.get('allowed_scripts', config.validation.allowed_scripts)),
@@ -242,7 +247,6 @@ class ReviewValidator:
             original_data=original,
             glossary=glossary.terms,
             runtime_config=runtime,
-            mode=runtime['mode'],
             rules=runtime['processing'],
             context_analyzer=self._analyzer_for(entry),
             cache_manager=config.cache_manager,
@@ -253,22 +257,15 @@ class ReviewValidator:
                 f"request identity no longer matches the exported review for "
                 f"{record.relative_path} stage {record.stage} leaf {record.leaf_path_key}"
             )
-        _validate_answer(config, runtime, record, current, glossary.terms)
+        if (self._tag_nesting is not None and record.stage == STAGE_REDACTED
+                and entry.draft_path is None and original is not None):
+            require_usable_translation(
+                self._tag_nesting, original, current,
+                f"{record.relative_path} verification leaf {record.leaf_path_key}",
+            )
+        _validate_answer(config, runtime, record, current, glossary.terms, self._tag_nesting)
 
 
-@contextmanager
-def hold_work(target_path: str, result_root: str) -> Iterator[None]:
-    """Hold the target and result-root locks for one review command."""
-    if not os.path.isdir(result_root):
-        raise ProgressError(
-            f"no accepted progress at {os.path.join(result_root, PROGRESS_DB_FILENAME)}"
-        )
-    with ExitStack() as locks:
-        locks.enter_context(FileLock(target_path))
-        locks.enter_context(FileLock(
-            os.path.join(result_root, CACHE_LOCK_FILENAME), create=True,
-        ))
-        yield
 
 
 def export_work(
@@ -276,6 +273,9 @@ def export_work(
     target: RunTarget,
     layout: ResultLayout,
     package_path: str,
+    *,
+    files: frozenset[str] = frozenset(),
+    stages: frozenset[str] = frozenset(),
 ) -> None:
     """
     Write a review package for the committed progress of this work.
@@ -286,14 +286,20 @@ def export_work(
         LockUnavailableError: Another command holds this work.
     """
     with hold_work(target.path, layout.root):
-        leaves = load_committed_leaves(layout.root, config.file_ops)
+        leaves, committed_files = load_committed_work(layout.root, config.file_ops)
+        known_files = set(committed_files).union(entry.relative_path for entry in target.entries)
+        unknown = files - known_files
+        if unknown:
+            raise ReviewError('Unknown --file selector(s) for this work: ' + ', '.join(map(repr, sorted(unknown))))
         inputs = WorkInputs(target, layout, leaves, config.file_ops, config.logger)
         validate_package_path(
             package_path,
-            input_paths=[inputs.export_source_path(leaf.relative_path) for leaf in leaves],
+            input_paths=[inputs.export_source_path(path) for path in committed_files],
             reserved_dirs=(),
         )
-        records = _export_records(inputs, leaves)
+        selected = [leaf for leaf in leaves if (not files or leaf.relative_path in files)
+                    and (not stages or leaf.stage in stages)]
+        records = _export_records(inputs, selected)
         parent = os.path.dirname(package_path)
         if parent:
             config.file_ops.create_directory(parent)
@@ -301,10 +307,21 @@ def export_work(
     config.logger.info(f"Exported {len(records)} review record(s) to {package_path}")
 
 
-def _report_import(plan: ApplyPlan, edits: int, skipped: int, dry_run: bool, details: bool) -> None:
+@dataclass(frozen=True)
+class ImportResult:
+    """The validated apply plan and the classification of package records."""
+
+    plan: ApplyPlan
+    direct_edits: tuple[ReviewRecord, ...]
+    unchanged: tuple[ReviewRecord, ...]
+
+
+def report_import(result: ImportResult, *, dry_run: bool, details: bool) -> None:
+    """Print the human-readable import result."""
+    plan = result.plan
     action = 'Planned' if dry_run else 'Applied'
-    print(f'{action} import: {edits} direct edit(s), {len(plan.updates)} answer update(s), '
-          f'{len(plan.deletes)} verification reset(s), {skipped} unchanged record(s) skipped.')
+    print(f'{action} import: {len(result.direct_edits)} direct edit(s), {len(plan.updates)} answer update(s), '
+          f'{len(plan.deletes)} verification reset(s), {len(result.unchanged)} unchanged record(s) skipped.')
     print('Cache unchanged. Output views require publication with run --continue.'
           if plan.updates else 'Cache and output views unchanged.')
     for path, stage in affected_views(plan):
@@ -315,6 +332,32 @@ def _report_import(plan: ApplyPlan, edits: int, skipped: int, dry_run: bool, det
         for label, rows in groups:
             for row in sorted(rows, key=lambda r: (r.relative_path, r.stage, r.leaf_path)):
                 print(f'  {label}: {row.relative_path} stage {row.stage} leaf {row.leaf_path}')
+
+
+def import_preview_document(result: ImportResult) -> dict[str, Any]:
+    """Render the validated package and its planned SQLite operations as JSON data."""
+    direct = {(row.relative_path, row.stage, row.leaf_path_key) for row in result.direct_edits}
+    groups = {
+        'direct_edits': direct,
+        'propagated_updates': {(row.relative_path, row.stage, row.leaf_path) for row in result.plan.updates} - direct,
+        'verification_resets': {(row.relative_path, row.stage, row.leaf_path) for row in result.plan.deletes},
+        'unchanged_records': {(row.relative_path, row.stage, row.leaf_path_key) for row in result.unchanged},
+    }
+    return {
+        'kind': REVIEW_PREVIEW_KIND,
+        'schema_version': REVIEW_PREVIEW_SCHEMA_VERSION,
+        'status': 'ok',
+        **{
+            name: [{'relative_path': path, 'stage': stage, 'leaf_path': list(stored_segments(leaf))}
+                   for path, stage, leaf in sorted(identities)]
+            for name, identities in groups.items()
+        },
+        'affected_views': [{'relative_path': path, 'stage': stage} for path, stage in affected_views(result.plan)],
+        'counts': {
+            **{name: len(identities) for name, identities in groups.items()},
+            'answer_updates': len(result.plan.updates),
+        },
+    }
 
 
 def import_work(
@@ -329,8 +372,8 @@ def import_work(
     default_options: RunOptions,
     bootstrap_llm: str,
     dry_run: bool = False,
-    details: bool = False,
-) -> None:
+    preview_output: str | None = None,
+) -> ImportResult:
     """
     Apply edited answers from a review package.
 
@@ -350,13 +393,22 @@ def import_work(
         package = parse_review_package(loaded)
         snapshot = load_review_snapshot(layout.root, config.file_ops)
         leaves = snapshot.leaves
+        inputs = WorkInputs(target, layout, leaves, config.file_ops, config.logger)
+        if preview_output is not None:
+            committed_files = sorted({path for path, _stage in snapshot.headers})
+            validate_preview_output(
+                preview_output,
+                input_paths=[inputs.export_source_path(path) for path in committed_files],
+                reserved_dirs=(),
+            )
         context = ReviewValidationContext(
-            config, WorkInputs(target, layout, leaves, config.file_ops, config.logger),
+            config, inputs,
             factories, glossaries, contexts, default_options, bootstrap_llm, target.is_manifest,
         )
         validator = ReviewValidator(context)
         leaves_by_identity = index_leaves(leaves)
         edits: List[ReviewEdit] = []
+        unchanged: List[ReviewRecord] = []
         errors = []
         answers: Dict[str, str] = {}
         for record in package.records:
@@ -370,6 +422,8 @@ def import_work(
                         raise ReviewError('different edited answers for one full cache key')
                     answers[record.cache_key] = record.answer
                     edits.extend(candidates)
+                else:
+                    unchanged.append(record)
             except (ReviewError, FileOperationError) as exc:
                 errors.append(f'{record.relative_path} stage {record.stage} '
                               f'leaf {record.leaf_path_key}: {exc}')
@@ -377,6 +431,9 @@ def import_work(
             raise ReviewError('Package is entirely inapplicable; nothing was imported:\n' + '\n'.join(errors))
         try:
             plan = build_apply_plan(edits, leaves)
+            for rows in (plan.updates, plan.deletes):
+                for row in rows:
+                    stored_segments(row.leaf_path)
         except ReviewError as exc:
             raise ReviewError(f'Package is entirely inapplicable; nothing was imported:\n{exc}') from exc
         if not dry_run and (plan.updates or plan.deletes):
@@ -391,7 +448,7 @@ def import_work(
                 raise
             finally:
                 store.close()
-        _report_import(plan, len(edits), len(package.records) - len(edits), dry_run, details)
+        return ImportResult(plan, tuple(edit.record for edit in edits), tuple(unchanged))
 
 
 def undo_work(target: RunTarget, layout: ResultLayout, file_ops: FileOperationsProtocol, logger: Logger, *,

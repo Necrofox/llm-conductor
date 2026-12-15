@@ -48,10 +48,10 @@ def _reject_reserved_output(output_path: str, *, flag: str,
 
 def validate_preview_output(output_path: Optional[str], *,
                             input_paths: Iterable[str], reserved_dirs: Iterable[str]) -> None:
-    """Reject a preview destination that could overwrite run data.
+    """Reject a preview destination that could overwrite work data.
 
     Args:
-        output_path: JSONL destination, or None when export is disabled.
+        output_path: JSON or JSONL destination, or None when export is disabled.
         input_paths: Original, draft, manifest, and loaded configuration files.
         reserved_dirs: Result, cache, and log directories used by this run.
 

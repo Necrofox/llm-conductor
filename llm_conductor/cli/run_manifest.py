@@ -24,6 +24,7 @@ from llm_conductor.constants import (
     LEGACY_LIST_EXTENSION,
     LLM_CONFIG_FILENAME,
     MANIFEST_EXTENSION,
+    PROFILE_MIGRATION_HINT,
     RESULT_DIR_NAME,
     RUN_MANIFEST_RUN_KEYS,
     RUN_MANIFEST_TARGET_KEYS,
@@ -34,6 +35,7 @@ from llm_conductor.constants import (
     VALID_RUN_STAGES,
 )
 from llm_conductor.core.io import safe_read_file
+from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.exceptions import FileOperationError, TargetError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
@@ -47,7 +49,6 @@ class ResolvedTarget:
     relative_path: str  # portable (POSIX) identity under result/<stage>/
     draft: Optional[str]
     stage: str
-    strict: bool
     llm_config: str
     glossary: Optional[str]
     context: Optional[str]
@@ -61,7 +62,6 @@ class ResolvedTarget:
             index=self.index,
             draft_path=self.draft,
             stage=self.stage,
-            strict=self.strict,
             llm_config_path=self.llm_config,
             glossary_path=self.glossary,
             context_path=self.context,
@@ -97,7 +97,6 @@ class _RawTarget:
     original: Optional[Any]
     draft: Optional[Any]
     stage: Optional[Any]
-    strict: Optional[Any]
     llm_config: Optional[Any]
     glossary: Optional[Any]
     context: Optional[Any]
@@ -111,7 +110,6 @@ class _RawManifest:
     result2target: Optional[Any]
     cache2target: Optional[Any]
     stage: Optional[Any]
-    strict: Optional[Any]
     llm_config: Optional[Any]
     glossary: Optional[Any]
     context: Optional[Any]
@@ -173,6 +171,7 @@ class RunManifestParser:
             TargetError: On IO, TOML decode, schema or path faults.
         """
         try:
+            require_no_migration(self.manifest_path)
             text = cast(str, safe_read_file(
                 self.manifest_path, f"run manifest {self.manifest_path}",
                 self._file_ops, self._logger, critical=True, as_text=True))
@@ -217,7 +216,7 @@ class RunManifestParser:
         """Pull typed-ish fields; record unknown keys and wrong container shapes."""
         unknown = sorted(set(document) - RUN_MANIFEST_RUN_KEYS)
         for key in unknown:
-            self._violations.append(ManifestViolation(f"unknown key '{key}'"))
+            self._violations.append(ManifestViolation(f"removed legacy key 'strict'. {PROFILE_MIGRATION_HINT}" if key == "strict" else f"unknown key '{key}'"))
 
         targets_value = document.get('targets')
         raw_targets: List[_RawTarget] = []
@@ -236,13 +235,12 @@ class RunManifestParser:
                 unknown_t = sorted(set(item) - RUN_MANIFEST_TARGET_KEYS)
                 for key in unknown_t:
                     self._violations.append(ManifestViolation(
-                        f"unknown key '{key}'", target_index=index))
+                        f"removed legacy key 'strict'. {PROFILE_MIGRATION_HINT}" if key == "strict" else f"unknown key '{key}'", target_index=index))
                 raw_targets.append(_RawTarget(
                     index=index,
                     original=item.get('original'),
                     draft=item.get('draft'),
                     stage=item.get('stage'),
-                    strict=item.get('strict'),
                     llm_config=item.get('llm_config'),
                     glossary=item.get('glossary'),
                     context=item.get('context'),
@@ -253,7 +251,6 @@ class RunManifestParser:
             result2target=document.get('result2target'),
             cache2target=document.get('cache2target'),
             stage=document.get('stage'),
-            strict=document.get('strict'),
             llm_config=document.get('llm_config'),
             glossary=document.get('glossary'),
             context=document.get('context'),
@@ -268,7 +265,6 @@ class RunManifestParser:
         result2target = self._optional_bool(raw.result2target, 'result2target')
         cache2target = self._optional_bool(raw.cache2target, 'cache2target')
         run_stage = self._optional_string(raw.stage, 'stage', allowed=VALID_RUN_STAGES)
-        run_strict = self._optional_bool(raw.strict, 'strict')
         run_llm = self._optional_string(raw.llm_config, 'llm_config')
         run_glossary = self._optional_string(raw.glossary, 'glossary')
 
@@ -290,7 +286,6 @@ class RunManifestParser:
             target = self._resolve_target(
                 raw_target,
                 run_stage=run_stage,
-                run_strict=run_strict,
                 run_llm_path=run_llm_path,
                 run_glossary_path=run_glossary_path,
                 run_context_path=run_context_path,
@@ -356,7 +351,6 @@ class RunManifestParser:
             raw: _RawTarget,
             *,
             run_stage: Optional[str],
-            run_strict: Optional[bool],
             run_llm_path: Optional[str],
             run_glossary_path: Optional[str],
             run_context_path: Optional[str],
@@ -387,7 +381,6 @@ class RunManifestParser:
 
         target_stage = self._optional_string(
             raw.stage, 'stage', allowed=VALID_RUN_STAGES, target_index=index)
-        target_strict = self._optional_bool(raw.strict, 'strict', target_index=index)
         target_llm = self._optional_string(raw.llm_config, 'llm_config', target_index=index)
         target_glossary = self._optional_string(raw.glossary, 'glossary', target_index=index)
         target_context = self._optional_string(raw.context, 'context', target_index=index)
@@ -404,10 +397,6 @@ class RunManifestParser:
             stage = target_stage if target_stage is not None else (
                 run_stage if run_stage is not None else RUN_STAGE_ALL
             )
-
-        strict = target_strict if target_strict is not None else (
-            run_strict if run_strict is not None else False
-        )
 
         if target_llm is not None:
             llm_config = self._resolve_optional_path(
@@ -441,7 +430,6 @@ class RunManifestParser:
             relative_path=manifest_relative_identity(original, self.base_dir),
             draft=draft,
             stage=stage,
-            strict=strict,
             llm_config=llm_config,
             glossary=glossary,
             context=context,

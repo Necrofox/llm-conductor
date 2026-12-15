@@ -7,23 +7,22 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Callable, Dict, FrozenSet, Mapping, Optional, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Mapping, Optional, Set
 
 from llm_conductor.constants import (
     CACHE_FILENAME_TEMPLATE,
-    CACHE_FINGERPRINT_LENGTH,
     CACHE_KEY_VERSION,
     CACHE_REVIEW_OPERATION,
     CACHE_SAMPLING_IDENTITY_FIELDS,
-    DEFAULT_CONTENT_IDENTITY,
     DEFAULT_GLOSSARY_CACHE_MAX_SIZE,
     DEFAULT_MAX_TOKENS_PARAM,
     OPENAI_SAMPLING_CACHE_NAMESPACE,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
-    RESOURCE_KEY_CACHE_NAMESPACE,
 )
 from llm_conductor.core.io import safe_read_file
+from llm_conductor.core.migration_guard import require_no_migration
+from llm_conductor.core.request_identity import RequestIdentity
 from llm_conductor.core.sampling import build_openai_sampling_payload
 from llm_conductor.exceptions import FileDurabilityError
 from llm_conductor.interfaces import CacheConfigProtocol, CacheWriteObserverProtocol
@@ -34,7 +33,7 @@ def omitted_sampling_names(runtime_config: Mapping[str, Any]) -> FrozenSet[str]:
     Logical sampling names the effective request must not send.
 
     Args:
-        runtime_config: Flattened mode config. A missing ``omit_parameters``
+        runtime_config: Flattened stage config. A missing ``omit_parameters``
             key means nothing is excluded.
 
     Returns:
@@ -49,7 +48,7 @@ def format_sampling_omission(runtime_config: Mapping[str, Any]) -> Optional[str]
     One diagnostic line naming each excluded parameter and its configured value.
 
     Args:
-        runtime_config: Flattened mode config.
+        runtime_config: Flattened stage config.
 
     Returns:
         The line, or None when the omission list is empty.
@@ -78,7 +77,7 @@ def build_sampling_identity(runtime_config: Mapping[str, Any]) -> str:
     object keys are sorted. See ``doc/pipeline.md`` for cache migration.
 
     Args:
-        runtime_config: Flattened mode config from ConfigBuilder (``temp``,
+        runtime_config: Flattened stage config from ConfigBuilder (``temp``,
             ``top_p``, …, ``stop``, ``omit_parameters``, ``api_type``,
             ``max_tokens_param``). Missing ``api_type`` means Ollama.
 
@@ -469,7 +468,7 @@ class _OperationCache:
         }
 
 
-class CacheManager:
+class CacheManager(RequestIdentity):
     """
     Disk cache of model replies.
 
@@ -568,6 +567,7 @@ class CacheManager:
 
         with self._lock:
             cache_filename = self.get_cache_filename(cache_type)
+            require_no_migration(cache_filename)
 
             if not os.path.exists(cache_filename):
                 if self.is_debug:
@@ -686,6 +686,7 @@ class CacheManager:
             return True
 
         cache_filename = self.get_cache_filename(cache_type)
+        require_no_migration(cache_filename)
 
         with self._lock:
             # value_index is rebuilt from the pruned snapshot: an expired entry
@@ -762,12 +763,19 @@ class CacheManager:
             self.logger.warning(f"Failed to save {cache_filename}. Error: {e}")
             return False
 
-    def get(self, cache_type: str, cache_key: str) -> Optional[Any]:
-        """
-        Return a cached value, thread-safely.
+    def get(self, cache_type: str, cache_key: str, *,
+            decode: Optional[Callable[[Any], Optional[str]]] = None) -> Optional[Any]:
+        """Return a cached value and record whether it was usable.
 
-        dict/list values are deep-copied so callers cannot mutate the stored
-        entry without holding the lock.
+        Args:
+            cache_type: Translation or verification cache.
+            cache_key: Full request key.
+            decode: Optional decoder for cached replies. Runs outside the cache
+                lock and returns None to treat an unusable reply as a miss.
+
+        Returns:
+            The cached value or decoded reply, or None on a miss. Mutable JSON
+            containers are copied before they leave the lock.
         """
         op = self._operations.get(cache_type)
         if op is None:
@@ -775,22 +783,24 @@ class CacheManager:
 
         with self._lock:
             entry = op.data.get(cache_key)
+            if entry is None:
+                op.misses += 1
+                return None
 
-            if entry is not None:
+            value = entry['value'] if isinstance(entry, dict) and 'value' in entry else entry
+            if isinstance(value, (dict, list)):
+                value = copy.deepcopy(value)
+            if decode is None:
                 op.hits += 1
-
-                if isinstance(entry, dict) and 'value' in entry:
-                    value = entry['value']
-                else:
-                    value = entry
-
-                if isinstance(value, (dict, list)):
-                    return copy.deepcopy(value)
-                # Strings and other immutables need no copy.
                 return value
 
-            op.misses += 1
-            return None
+        decoded = decode(value)
+        with self._lock:
+            if decoded is None:
+                op.misses += 1
+            else:
+                op.hits += 1
+        return decoded
 
     def delete(self, operation_type: str, key: str) -> bool:
         """
@@ -866,114 +876,6 @@ class CacheManager:
 
             op.data[cache_key] = cache_entry
 
-    def create_cache_key(self, operation_type: str, model: str, system_prompt: str,
-                          enhanced_prompt: str, mode: str, value: str,
-                          sampling_identity: str, *, api_url: str = '',
-                          allowed_scripts: Tuple[str, ...] = (),
-                          content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
-                          resource_key: Optional[str] = None) -> str:
-        """
-        Build an MD5 cache key from the full request sent to the model.
-
-        The key is MD5 of the canonical JSON
-        ``[CACHE_KEY_VERSION, operation_type, model, system_prompt,
-        enhanced_prompt, mode, value, sampling_identity, api_url,
-        sorted_allowed_scripts, content_identity]``.
-        ``enhanced_prompt`` is the already assembled prompt (linguistic hints
-        and glossary included — see ``build_enhanced_prompt``)
-        and is hashed whole, not by component, so any future prompt ingredient
-        joins the key automatically (see ``doc/pipeline.md``). ``value`` is
-        the unmasked leaf source (pipeline invariant: cache stores unmasked
-        results). ``sampling_identity`` is the canonical JSON from
-        ``build_sampling_identity`` (no cross-parameter reuse).
-        Keyed requests append a versioned namespace and the substituted key;
-        ``None`` keeps the legacy unkeyed format, while ``""`` is a keyed request.
-
-        Args:
-            operation_type: OPERATION_TRANSLATION or OPERATION_VERIFICATION.
-            model: API model name.
-            system_prompt: System prompt.
-            enhanced_prompt: Assembled user prompt (hints and glossary included).
-            mode: Mode string (strict / style / verification).
-            value: Leaf source value.
-            sampling_identity: Canonical sampling JSON from
-                ``build_sampling_identity``.
-            api_url: Endpoint that generates the reply.
-            allowed_scripts: Writing systems allowed by the active profile.
-            content_identity: Eligibility and masking expressions.
-            resource_key: Substituted resource key, or None when no marker was used.
-
-        Returns:
-            32-character MD5 hex digest.
-        """
-        cache_key_data = [
-            CACHE_KEY_VERSION, operation_type, model, system_prompt,
-            enhanced_prompt, mode, value, sampling_identity,
-            api_url, sorted(set(allowed_scripts)), content_identity,
-        ]
-        if resource_key is not None:
-            cache_key_data.append((RESOURCE_KEY_CACHE_NAMESPACE, resource_key))
-        cache_key_str = json.dumps(cache_key_data, ensure_ascii=False)
-        return hashlib.md5(cache_key_str.encode('utf-8')).hexdigest()
-
-    def compute_fingerprints(self, operation_type: str, model: str, system_prompt: str,
-                              prompt_template: str, hints_text: str, glossary_string: str,
-                              mode: str, sampling_identity: str, *, api_url: str = '',
-                              allowed_scripts: Tuple[str, ...] = (),
-                              content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
-                              resource_key: Optional[str] = None) -> dict:
-        """
-        Build short component fingerprints for miss diagnostics.
-
-        Fingerprints are not part of the cache key (see create_cache_key) —
-        only the full key decides a hit. They are stored in entry metadata
-        and used by diagnose_miss() to name which component changed (model,
-        system prompt, prompt template, hints, glossary, mode, sampling,
-        endpoint, allowed scripts, content rules, or a substituted resource key)
-        without logging the component contents.
-
-        Args:
-            operation_type: OPERATION_TRANSLATION or OPERATION_VERIFICATION.
-            model: API model name.
-            system_prompt: System prompt.
-            prompt_template: Base user prompt before hint/glossary injection
-                (RuntimeConfig['prompt']).
-            hints_text: Joined linguistic-hint text.
-            glossary_string: Assembled glossary string.
-            mode: Mode string (strict / style / verification).
-            sampling_identity: Canonical sampling JSON from
-                ``build_sampling_identity``.
-            api_url: Endpoint that generates the reply.
-            allowed_scripts: Writing systems allowed by the active profile.
-            content_identity: Eligibility and masking expressions.
-            resource_key: Substituted resource key, or None when no marker was used.
-
-        Returns:
-            Mapping of component name to truncated hex digest.
-        """
-        components = {
-            'cache_key_version': str(CACHE_KEY_VERSION),
-            'operation_type': operation_type,
-            'model': model,
-            'system_prompt': system_prompt,
-            'prompt_template': prompt_template,
-            'hints': hints_text,
-            'glossary': glossary_string,
-            'mode': mode,
-            'sampling': sampling_identity,
-            'api_url': api_url,
-            'allowed_scripts': json.dumps(sorted(set(allowed_scripts))),
-            'content_rules': json.dumps(content_identity, ensure_ascii=False),
-        }
-        if resource_key is not None:
-            components['resource_key'] = json.dumps(
-                (RESOURCE_KEY_CACHE_NAMESPACE, resource_key), ensure_ascii=False,
-            )
-        return {
-            name: hashlib.md5(text.encode('utf-8')).hexdigest()[:CACHE_FINGERPRINT_LENGTH]
-            for name, text in components.items()
-        }
-
     def diagnose_miss(self, cache_type: str, value: str, fingerprints: dict) -> str:
         """
         Determine and log why a cache lookup missed.
@@ -981,7 +883,7 @@ class CacheManager:
         The hit/miss decision was already made by the full key
         (create_cache_key) before this call — diagnose_miss only explains the
         miss. Candidates are looked up via the secondary index (entries that
-        share the same source value — typically a few: strict/style, different
+        share the same source value — typically a few: different prompts, different
         paths), not by scanning the whole cache (see ``doc/pipeline.md``).
 
         Args:

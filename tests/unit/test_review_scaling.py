@@ -9,7 +9,7 @@ from llm_conductor.cli.run_options import RunOptions
 from llm_conductor.cli.targets import RunTarget
 from llm_conductor.core.progress_types import ReviewSnapshot
 from llm_conductor.core.review import package_document
-from tests.support import RecordingLogger
+from tests.support import StubConfig
 from tests.unit.test_review import _leaf, _record
 
 
@@ -39,7 +39,7 @@ def test_import_planning_scans_leaves_linearly(monkeypatch, size, edited_stride)
     monkeypatch.setattr(review, 'safe_read_file', lambda *args, **kwargs: document)
     monkeypatch.setattr(review, 'load_review_snapshot', lambda *args: ReviewSnapshot(leaves, {}, {}))
     monkeypatch.setattr(review.ReviewValidator, 'validate', lambda self, edit: validated.append(edit))
-    config = SimpleNamespace(file_ops=None, logger=RecordingLogger())
+    config = StubConfig()
     review.import_work(config, RunTarget('source.json', ()), SimpleNamespace(root='unused'), 'package.json',
                        factories={}, glossaries={}, contexts={}, default_options=RunOptions(),
                        bootstrap_llm='unused', dry_run=True)

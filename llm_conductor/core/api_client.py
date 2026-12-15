@@ -109,7 +109,6 @@ def _join_text_parts(content: Any) -> str:
         content: The raw "content" field of a reply message - a string, a
             list of content parts ({"type": "text", "text": ...} among
             others, e.g. multimodal providers), or anything else.
-
     Returns:
         The content itself if it is already a string; the concatenation of
         every part whose "type" is "text" if it is a list; '' otherwise.
@@ -417,7 +416,6 @@ def create_api_client(api_type: str) -> APIClient:
 
     Args:
         api_type: 'ollama' or 'openai'.
-
     Returns:
         A cached APIClient instance.
 
@@ -458,7 +456,6 @@ def describe_http_error(
         api_client: Provider client whose parse_error_detail() decodes the
             JSON error shape; omit to always use the raw body preview.
         preview_length: Max characters of the raw body kept in the fallback.
-
     Returns:
         A short, log-friendly description of the error body.
     """
@@ -621,7 +618,6 @@ def post_json(
         json_data: JSON body.
         headers: HTTP headers.
         timeout: Socket timeout in seconds, the same value ``requests`` would use.
-
     Returns:
         The completed response.
 
@@ -673,7 +669,6 @@ def make_request_with_retry(
         usage_provider: Provider id for the usage ledger (e.g. api_type).
         usage_model: Model name for the usage ledger.
         usage_stage: Pipeline stage / preflight bucket for the usage ledger.
-
     Returns:
         ``(response, attempts)`` for the successful response; ``attempts``
         is 1-based count of HTTP tries including the successful one.
@@ -796,7 +791,6 @@ def build_model_payload(value: str, runtime_config: dict, glossary_string: str =
         value: Masked leaf text.
         runtime_config: Effective endpoint, prompts and sampling parameters.
         glossary_string: Optional glossary text appended before the leaf.
-
     Returns:
         Provider-specific JSON payload, without authentication headers.
     """
@@ -832,7 +826,7 @@ def build_model_payload(value: str, runtime_config: dict, glossary_string: str =
 
 
 def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProtocol', runtime_config: dict,
-                  glossary_string: str = "", mode: Optional[str] = None) -> CallOutcome:
+                  glossary_string: str = "") -> CallOutcome:
     """
     Call the model API to process one text leaf (translate or verify).
 
@@ -860,7 +854,6 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
         config: Processor-facing config (logger, metrics, debug flag).
         runtime_config: Flattened API request parameters.
         glossary_string: Glossary definitions to inject into the prompt.
-        mode: Translation/verification mode, used only for metrics.
 
     Returns:
         A CallOutcome; on any failure its text is the unmodified value.
@@ -1065,8 +1058,8 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
     )
 
 
-def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict, glossary_string: str = "",
-                 mode: Optional[str] = None) -> CallOutcome:
+def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict,
+                  glossary_string: str = "") -> CallOutcome:
     """
     Translate one text leaf via the model.
 
@@ -1078,7 +1071,6 @@ def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config:
         config: Processor-facing config.
         runtime_config: Flattened API request parameters.
         glossary_string: Glossary definitions to inject into the prompt.
-        mode: Translation mode (strict/style), used only for metrics.
 
     Returns:
         A CallOutcome; its text still carries masked tags.
@@ -1089,12 +1081,11 @@ def translate_key(value: str, config: 'ProcessorConfigProtocol', runtime_config:
         config=config,
         runtime_config=runtime_config,
         glossary_string=glossary_string,
-        mode=mode
     )
 
 
-def verify_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict, glossary_string: str = "",
-              mode: Optional[str] = None) -> CallOutcome:
+def verify_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: dict,
+               glossary_string: str = "") -> CallOutcome:
     """
     Verify/restyle one text leaf via the model.
 
@@ -1106,7 +1097,6 @@ def verify_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: di
         config: Processor-facing config.
         runtime_config: Flattened API request parameters.
         glossary_string: Glossary definitions to inject into the prompt.
-        mode: Mode (verification), used only for metrics.
 
     Returns:
         A CallOutcome; its text still carries masked tags.
@@ -1117,5 +1107,4 @@ def verify_key(value: str, config: 'ProcessorConfigProtocol', runtime_config: di
         config=config,
         runtime_config=runtime_config,
         glossary_string=glossary_string,
-        mode=mode
     )

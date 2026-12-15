@@ -11,9 +11,9 @@ Each JSON string is its own request:
 | Role | Source |
 |---|---|
 | `system` | `[translation.prompts].system` or `[verification.prompts].system` |
-| `user` | Mode prompt (`strict` / `style` / `edit`) with injected blocks **plus the leaf string concatenated with no separator** |
+| `user` | Stage user prompt (`user`) with injected blocks **plus the leaf string concatenated with no separator** |
 
-End the mode prompt so the leaf follows cleanly, usually with a labelled
+End the user prompt so the leaf follows cleanly, usually with a labelled
 newline:
 
 ```text
@@ -87,7 +87,8 @@ Common failure mode: chatter, alternatives, or apologies. Useful rules:
 are already masked, so `\n\n` in the reply is almost always chatter. If your
 custom mask leaves newlines editable, adjust `stop` to permit the intended
 multiline output. Note that request `stop` **replaces**
-the model’s defaults — include your model’s end tokens as well. OpenAI-style
+the model’s defaults. New profiles use an empty list; add end tokens only
+when appropriate for your model. OpenAI-style
 APIs allow at most four stop strings.
 
 ## Verification prompts
@@ -105,8 +106,8 @@ the cache key.
 
 ## Prompts and cache
 
-The cache key hashes the full request (model, system prompt, assembled mode
-prompt with hints/glossary/original, mode, value, and generation-affecting
+The cache key hashes the full request (model, system prompt, assembled user
+prompt with hints/glossary/original, operation, value, and generation-affecting
 sampling — see [pipeline.md](pipeline.md)). Editing a prompt or sampling
 parameter misses the cache automatically — no manual cache wipe for those
 changes. Large files mean a full re-run after a prompt edit.
@@ -117,8 +118,8 @@ changes. Large files mean a full re-run after a prompt edit.
 - [ ] System prompt preserves markers **without** listing samples
 - [ ] No-chatter rule; short-string rule if needed
 - [ ] `{LINGUISTIC_CONTEXT}{GLOSSARY}` before the text label
-- [ ] Mode prompt ends with a text label + newline
-- [ ] `stop` fits the newline protection policy and includes the model’s end tokens
+- [ ] User prompt ends with a text label + newline
+- [ ] Any explicit `stop` fits the protection policy and the selected model
 - [ ] Verification forbids reverse translation; includes `{ORIGINAL_TEXT}`
 - [ ] `[validation].allowed_scripts` matches the target writing system
 - [ ] Spot-check with `examples/sample.json` on real inference
@@ -131,3 +132,14 @@ the same function used for HTTP submission, including system/user messages,
 masked leaf text and sampling. See [cli.md](cli.md#prompt-preview-accuracy)
 for the offline verification limitation. Exact context exceptions can be
 specified in the [sidecar map](configuration.md#exact-sidecar-context-map).
+
+## Neutral templates
+
+`init` supplies task instructions without a language pair or genre. Replace
+`<SOURCE_LANGUAGE>` and `<TARGET_LANGUAGE>` in both stage prompts and configure
+`validation.allowed_scripts`. These are literal setup markers, not runtime
+variables or language settings. `check` rejects remaining markers in either
+stage. Selected-stage runtime validation also rejects them before HTTP.
+Both stages use `prompts.system` and `prompts.user`; verification can include
+`{ORIGINAL_TEXT}` as before. Different translation behaviors use different
+profile files selected through the existing CLI/manifest resolver.

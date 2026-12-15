@@ -46,6 +46,8 @@ from llm_conductor.constants import (
     STAGE_TRANSLATED,
 )
 from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
+from llm_conductor.core.migration_guard import require_no_migration
+from llm_conductor.core.migration_types import DatabaseMigration
 from llm_conductor.core.progress_review import (
     create_v2,
     journal_document,
@@ -284,7 +286,10 @@ def _require_healthy(connection: sqlite3.Connection, db_path: str,
     raise ProgressError(f"progress database {db_path} failed integrity check: {detail}")
 
 
-def _connect_readonly(db_path: str, file_ops: FileOperationsProtocol) -> sqlite3.Connection:
+def _connect_readonly(db_path: str, file_ops: FileOperationsProtocol, *,
+                      allow_migration: bool = False) -> sqlite3.Connection:
+    if not allow_migration:
+        require_no_migration(db_path)
     try:
         connection = file_ops.open_sqlite(db_path, readonly=True)
     except sqlite3.Error as exc:
@@ -339,9 +344,12 @@ def _work_leaf(row: Sequence[Any]) -> WorkLeaf:
     )
 
 
-def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
+def load_committed_work(root: str, file_ops: FileOperationsProtocol) -> tuple[List[WorkLeaf], tuple[str, ...]]:
     """
-    Read one committed snapshot. Does not create, migrate, or lock the work.
+    Read accepted leaves and file identities from the same committed snapshot.
+
+    Includes file headers with no remaining leaves. Does not create, migrate,
+    or lock the work.
 
     Raises:
         ProgressError: The database is missing, remote, corrupt, or unsupported.
@@ -357,13 +365,21 @@ def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[W
         connection.execute('BEGIN')
         try:
             rows = connection.execute(_work_sql(connection)).fetchall()
+            files = tuple(row[0] for row in connection.execute(
+                'SELECT DISTINCT relative_path FROM file_stage ORDER BY relative_path'))
         finally:
             connection.rollback()
     except sqlite3.Error as exc:
         raise ProgressError(f"Cannot read accepted work from {db_path}: {exc}") from exc
     finally:
         connection.close()
-    return [_work_leaf(row) for row in rows]
+    return [_work_leaf(row) for row in rows], files
+
+
+def load_committed_leaves(root: str, file_ops: FileOperationsProtocol) -> List[WorkLeaf]:
+    """Read the accepted leaves of one committed work."""
+    leaves, _ = load_committed_work(root, file_ops)
+    return leaves
 
 
 def _cache_writes(connection: sqlite3.Connection) -> List[CacheWriteObligation]:
@@ -403,9 +419,113 @@ def load_review_snapshot(root: str, file_ops: FileOperationsProtocol) -> ReviewS
         connection.execute('BEGIN')
         _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
         _require_readable_schema(connection)
-        return _review_snapshot(connection)
+        if connection.execute('PRAGMA foreign_key_check').fetchone() is not None:
+            raise ProgressError('accepted progress has invalid dependencies')
+        snapshot = _review_snapshot(connection)
+        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):
+            raise ProgressError('accepted progress contains rows without stage headers')
+        return snapshot
     except sqlite3.Error as exc:
         raise ProgressError(f'Cannot read review snapshot: {exc}') from exc
+    finally:
+        connection.close()
+
+
+def migration_snapshot(root: str, file_ops: FileOperationsProtocol) -> ReviewSnapshot:
+    """Read only the released v2 format, including an empty cache-only work."""
+    _require_local_directory(root)
+    path = os.path.join(root, PROGRESS_DB_FILENAME)
+    if not os.path.exists(path):
+        if os.path.isdir(os.path.join(root, RESUME_DIR_NAME)):
+            raise ProgressError('unavailable: prepare pilot progress using the old release first')
+        return ReviewSnapshot((), {}, {})
+    connection = _connect_readonly(path, file_ops, allow_migration=True)
+    try:
+        connection.execute('BEGIN')
+        if connection.execute('PRAGMA user_version').fetchone()[0] != PROGRESS_SCHEMA_VERSION:
+            raise ProgressError('unavailable: prepare the old database schema using the old release first')
+        _require_healthy(connection, path, file_ops, copy_corrupt_to=None)
+        _require_readable_schema(connection)
+        if connection.execute('PRAGMA foreign_key_check').fetchall():
+            raise ProgressError('unavailable: accepted progress has invalid dependencies')
+        snapshot = _review_snapshot(connection)
+        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):
+            raise ProgressError('unavailable: accepted rows have no stage headers')
+        return snapshot
+    except sqlite3.Error as exc:
+        raise ProgressError('unavailable: unreadable progress snapshot') from exc
+    finally:
+        connection.close()
+
+
+def prepare_migrated_progress(plan: DatabaseMigration, backup: str, destination: str,
+                              file_ops: FileOperationsProtocol) -> None:
+    """Snapshot a live work and transform a private copy in one SQL transaction.
+
+    Args:
+        plan: Validated database replacements.
+        backup: Unique recoverable original snapshot path.
+        destination: Private prepared destination database.
+        file_ops: Owning IO boundary; caller holds the result lock.
+    """
+    source = file_ops.open_sqlite(os.path.join(plan.root, PROGRESS_DB_FILENAME), readonly=True)
+    try:
+        def capture(path: str) -> None:
+            target = file_ops.open_sqlite(path)
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+        file_ops.write_binary_atomic(backup, capture)
+    finally:
+        source.close()
+    file_ops.copy_file(backup, destination)
+    connection = file_ops.open_sqlite(destination)
+    try:
+        require_v2(connection)
+        if connection.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+            raise ProgressError('Original progress snapshot failed integrity validation')
+        if connection.execute('PRAGMA foreign_key_check').fetchall():
+            raise ProgressError('Original progress snapshot has invalid dependencies')
+        connection.execute('PRAGMA foreign_keys=ON')
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            prior = {(row.relative_path, row.stage, row.leaf_path): StoredLeaf(
+                row.cache_key, row.value, row.revision, row.origin, row.input_digest,
+                row.fingerprints_json, row.input_kind) for row in _review_snapshot(connection).leaves}
+            for row in plan.leaves:
+                current = prior.get((row.relative_path, row.stage, row.leaf_path))
+                if current != row.before:
+                    raise ProgressError('Accepted state changed after planning')
+                after = row.after
+                connection.execute('UPDATE leaf SET cache_key=?, input_digest=?, fingerprints_json=? '
+                                   'WHERE relative_path=? AND stage=? AND leaf_path=?',
+                                   (after.cache_key, after.input_digest, after.fingerprints_json,
+                                    row.relative_path, row.stage, row.leaf_path))
+            for header in plan.headers:
+                connection.execute('UPDATE file_stage SET run_fingerprint=?, source_digest=?, components_json=? '
+                                   'WHERE relative_path=? AND stage=?',
+                                   (header.run_fingerprint, header.source_digest, header.components_json,
+                                    header.relative_path, header.stage))
+                connection.execute('UPDATE stage_generation SET generation=generation+1 '
+                                   'WHERE relative_path=? AND stage=?', (header.relative_path, header.stage))
+            if plan.reset_undo:
+                connection.execute('DELETE FROM review_journal')
+            connection.commit()
+        finally:
+            if connection.in_transaction:
+                connection.rollback()
+        if connection.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+            raise ProgressError('Prepared progress failed integrity validation')
+        if connection.execute('PRAGMA foreign_key_check').fetchall():
+            raise ProgressError('Prepared progress has invalid dependencies')
+        result = _review_snapshot(connection)
+        by_identity = {(row.relative_path, row.stage, row.leaf_path): row for row in result.leaves}
+        for row in plan.leaves:
+            actual = by_identity[row.relative_path, row.stage, row.leaf_path]
+            if (actual.cache_key != row.after.cache_key or actual.value != row.before.value
+                    or actual.origin != row.before.origin or actual.revision < row.before.revision):
+                raise ProgressError('Prepared accepted state failed verification')
     finally:
         connection.close()
 
@@ -633,6 +753,7 @@ def open_resume_audit_source(
     _require_local_directory(root)
     legacy_files = _legacy_indexes(root)
     db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+    require_no_migration(db_path)
     if os.path.isfile(db_path):
         connection = _connect_readonly(db_path, file_ops)
         ready = False
@@ -681,6 +802,7 @@ def probe_progress(root: str, logger: Logger, file_ops: FileOperationsProtocol) 
     _require_local_directory(root)
     has_rows = False
     db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+    require_no_migration(db_path)
     if os.path.isfile(db_path):
         connection = _connect_readonly(db_path, file_ops)
         try:
@@ -923,6 +1045,7 @@ class ProgressStore:
         """
         _require_local_directory(root)
         db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+        require_no_migration(db_path)
         if not os.path.isfile(db_path):
             raise ProgressError(f"no accepted progress at {db_path}")
         try:
@@ -957,6 +1080,7 @@ class ProgressStore:
         _require_local_directory(root)
         file_ops.create_directory(root)
         db_path = os.path.join(root, PROGRESS_DB_FILENAME)
+        require_no_migration(db_path)
         if os.path.exists(db_path) and not os.path.isfile(db_path):
             raise ProgressError(f"progress database path is not a file: {db_path}")
         try:
