@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-15
+
 ### Added
 
 - Add `publish --target PATH` to rebuild `final/` from compatible accepted
