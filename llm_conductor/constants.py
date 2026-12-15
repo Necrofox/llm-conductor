@@ -331,6 +331,24 @@ EXIT_CONSECUTIVE_FAILURES = 6   # run aborted by the consecutive-failure circuit
 EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another command
 EXIT_INTERRUPTED = 130          # stopped by a signal (128 + SIGINT); the results are incomplete
 
+PUBLICATION_REPORT_FILENAME = 'publication_report.json'
+PUBLICATION_KIND = 'llm-conductor.publication'
+PUBLICATION_SCHEMA_VERSION = 1
+PUBLICATION_IN_PROGRESS = 'in_progress'
+PUBLICATION_SUCCESS = 'success'
+PUBLICATION_ERROR = 'error'
+PUBLICATION_ACCEPTED = 'accepted'
+PUBLICATION_SKIPPED = 'skipped'
+PUBLICATION_MISSING = 'missing'
+PUBLICATION_BLOCKED = 'blocked'
+PUBLICATION_ACCEPTED_MISSING = 'accepted_missing'
+PUBLICATION_INPUT_MISSING = 'verification_input_missing'
+PUBLICATION_UNUSABLE = 'saved_answer_unusable'
+PUBLICATION_DEPTH_LIMIT = 'depth_limit'
+PUBLICATION_ORIGINAL = 'original'
+PUBLICATION_TRANSLATION = 'translation'
+PUBLICATION_VERIFICATION = 'verification'
+
 # When one run hits several problems, the first code of this tuple that
 # occurred wins. EXIT_USAGE_ERROR never combines with others in practice -
 # it is raised before any processing starts.

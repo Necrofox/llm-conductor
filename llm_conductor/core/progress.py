@@ -419,7 +419,12 @@ def load_review_snapshot(root: str, file_ops: FileOperationsProtocol) -> ReviewS
         connection.execute('BEGIN')
         _require_healthy(connection, db_path, file_ops, copy_corrupt_to=None)
         _require_readable_schema(connection)
-        return _review_snapshot(connection)
+        if connection.execute('PRAGMA foreign_key_check').fetchone() is not None:
+            raise ProgressError('accepted progress has invalid dependencies')
+        snapshot = _review_snapshot(connection)
+        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):
+            raise ProgressError('accepted progress contains rows without stage headers')
+        return snapshot
     except sqlite3.Error as exc:
         raise ProgressError(f'Cannot read review snapshot: {exc}') from exc
     finally:

@@ -26,9 +26,17 @@ def test_all_mutation_anchors_match_exactly_once(runner):
     assert invalid == []
 
 
-def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(runner, tmp_path, monkeypatch):
+@pytest.mark.parametrize('priority, related_paths', [
+    ('api_client', ['tests/integration/test_http_wait.py', 'tests/integration/test_api_call.py',
+                    'tests/system/test_api_clients.py']),
+    ('request_identity', ['tests/integration/test_cache_manager.py', 'tests/unit/test_cache_memory.py',
+                          'tests/system/test_resume.py', 'tests/system/test_publication.py']),
+])
+def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(
+        runner, tmp_path, monkeypatch, priority, related_paths):
     paths = ['tests/unit/test_other.py', 'tests/system/test_api_clients.py',
              'tests/integration/test_api_call.py', 'tests/integration/test_http_wait.py']
+    paths = list(dict.fromkeys([*paths, *related_paths]))
     for relative in paths:
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -40,10 +48,10 @@ def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(runner, tmp
         return subprocess.CompletedProcess(command, 0, '', '')
 
     monkeypatch.setattr(runner.subprocess, 'run', run)
-    assert runner._run_pytest(tmp_path, priority='api_client')[0] == 'SURVIVED'
+    assert runner._run_pytest(tmp_path, priority=priority)[0] == 'SURVIVED'
     selected = [item for item in commands[0] if item.endswith('.py')]
     assert sorted(selected) == sorted(paths)
-    assert selected[:3] == [paths[3], paths[2], paths[1]]
+    assert selected[:len(related_paths)] == related_paths
 
 
 def test_restored_same_size_source_does_not_reuse_mutated_bytecode(runner, tmp_path, monkeypatch):

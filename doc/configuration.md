@@ -12,6 +12,13 @@ The full key list, types, defaults, and descriptions live in
 `llm_conductor/schema.py`. `llm-conductor init` writes commented templates
 from that schema.
 
+`publish` uses the same profile/resource/layout resolution as `run`, but it
+needs no API key and makes no endpoint probes, even with preflight enabled.
+It ignores cache, inference-breaker and heartbeat activity settings. Other
+profile/schema checks and selected-stage prompt readiness still apply.
+See [publication](cli.md#publish-accepted-results) for request compatibility,
+frozen drafts and the separate completeness report.
+
 ## Where files live
 
 - `conductor.toml` — next to the entry point (frozen exe → next to

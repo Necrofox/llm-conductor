@@ -344,9 +344,12 @@ class APIConfig:
 
         return headers
 
-    def validate(self) -> None:
+    def validate(self, *, require_api_key: bool = True) -> None:
         """
         Check the endpoint invariants.
+
+        Args:
+            require_api_key: Require OpenAI credentials; false for offline publication.
 
         Raises:
             ConfigValidationError: On an empty URL or model, an unknown
@@ -370,7 +373,7 @@ class APIConfig:
         if not self.model:
             raise ConfigValidationError("model cannot be empty")
 
-        if self.api_type == 'openai' and not self.api_key:
+        if require_api_key and self.api_type == 'openai' and not self.api_key:
             source = (f"environment variable '{self.key_env}' is unset or empty and key is empty"
                       if self.key_env else "set key_env or key")
             raise ConfigValidationError(
@@ -737,6 +740,7 @@ class ConfigData:
         environ: Optional[Mapping[str, str]] = None,
         llm_source: Optional[str] = None,
         conductor_source: Optional[str] = None,
+        *, require_api_key: bool = True,
     ) -> 'ConfigData':
         """
         Build a validated configuration from the two parsed TOML documents.
@@ -753,6 +757,7 @@ class ConfigData:
             environ: Environment for key_env lookups; os.environ by default.
             llm_source: File name of llm_doc for error messages.
             conductor_source: File name of conductor_doc for error messages.
+            require_api_key: Require credentials; false only for offline publication.
 
         Returns:
             The validated configuration.
@@ -793,7 +798,7 @@ class ConfigData:
             glossary_patterns_cache_max_size=cache["glossary_patterns_max_size"],
             value_deduplication_enabled=conductor["dedup"]["enabled"],
         )
-        data.validate()
+        data.validate(require_api_key=require_api_key)
         return data
 
     @staticmethod
@@ -803,15 +808,18 @@ class ConfigData:
             return path
         return os.path.normpath(os.path.join(base_dir, path))
 
-    def validate(self) -> None:
+    def validate(self, *, require_api_key: bool = True) -> None:
         """
         Check every invariant of the configuration.
+
+        Args:
+            require_api_key: Require credentials for commands that may use endpoints.
 
         Raises:
             ConfigValidationError: On the first broken invariant.
         """
         for endpoint in (self.translation_api, self.verification_api):
-            endpoint.validate()
+            endpoint.validate(require_api_key=require_api_key)
             if RESOURCE_KEY_MARKER in endpoint.system_prompt:
                 raise ConfigValidationError(
                     f"{RESOURCE_KEY_MARKER} belongs in the user prompt; "
@@ -897,12 +905,13 @@ class RunOverrides:
     cache_enabled: Optional[bool] = None
     cache_dir: Optional[str] = None
 
-    def apply(self, data: ConfigData) -> ConfigData:
+    def apply(self, data: ConfigData, *, require_api_key: bool = True) -> ConfigData:
         """
         Build a configuration with the overridden values.
 
         Args:
             data: Configuration loaded from the files.
+            require_api_key: Preserve credential validation except for offline publication.
 
         Returns:
             A new validated ConfigData; data itself when nothing is overridden.
@@ -921,7 +930,7 @@ class RunOverrides:
             return data
 
         overridden = replace(data, **changes)
-        overridden.validate()
+        overridden.validate(require_api_key=require_api_key)
         return overridden
 
 
@@ -1038,7 +1047,8 @@ class ConfigFileLoader:
             raise ConfigValidationError(f"Invalid {path}: not valid TOML ({e})") from e
 
     def load(self, conductor_path: str, llm_path: str,
-             overrides: Optional[RunOverrides] = None) -> ConfigData:
+             overrides: Optional[RunOverrides] = None, *,
+             require_api_key: bool = True) -> ConfigData:
         """
         Load both files into a validated configuration.
 
@@ -1048,6 +1058,7 @@ class ConfigFileLoader:
             conductor_path: Path to conductor.toml.
             llm_path: Path to the model profile.
             overrides: Command-line values applied on top of the files.
+            require_api_key: Require credentials; false only for offline publication.
 
         Returns:
             The validated configuration.
@@ -1064,8 +1075,9 @@ class ConfigFileLoader:
             environ=self._environ,
             llm_source=llm_path,
             conductor_source=conductor_path,
+            require_api_key=require_api_key,
         )
-        return overrides.apply(data) if overrides is not None else data
+        return overrides.apply(data, require_api_key=require_api_key) if overrides is not None else data
 
 
 MetricsFactory = Callable[[], MetricsProtocol]

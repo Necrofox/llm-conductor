@@ -9,9 +9,9 @@ in one SQLite transaction; undo reconciles caches after restoration.
 from __future__ import annotations
 
 import os
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.context_file import ContextSource
@@ -22,11 +22,11 @@ from llm_conductor.cli.targets import ResultLayout, RunTarget, TargetEntry
 from llm_conductor.cli.validators import validate_runtime_config
 from llm_conductor.cli.verification_input import require_usable_translation
 from llm_conductor.cli.work_inputs import WorkInputs, stored_segments
+from llm_conductor.cli.work_lock import hold_work
 from llm_conductor.constants import (
     CACHE_LOCK_FILENAME,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
-    PROGRESS_DB_FILENAME,
     REVIEW_PREVIEW_KIND,
     REVIEW_PREVIEW_SCHEMA_VERSION,
     STAGE_REDACTED,
@@ -266,19 +266,6 @@ class ReviewValidator:
         _validate_answer(config, runtime, record, current, glossary.terms, self._tag_nesting)
 
 
-@contextmanager
-def hold_work(target_path: str, result_root: str) -> Iterator[None]:
-    """Hold the target and result-root locks for one review command."""
-    if not os.path.isdir(result_root):
-        raise ProgressError(
-            f"no accepted progress at {os.path.join(result_root, PROGRESS_DB_FILENAME)}"
-        )
-    with ExitStack() as locks:
-        locks.enter_context(FileLock(target_path))
-        locks.enter_context(FileLock(
-            os.path.join(result_root, CACHE_LOCK_FILENAME), create=True,
-        ))
-        yield
 
 
 def export_work(

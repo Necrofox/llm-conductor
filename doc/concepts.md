@@ -76,7 +76,11 @@ still matches. A run without `--continue` replaces saved progress for each
 file and stage it enters. `translated/` and `redacted/` are views of
 committed rows. A review package (`export` / `import`) moves corrections
 between checkouts; it does not replace those views. The next
-`run --continue` republishes them. See [cli.md](cli.md).
+`run --continue` republishes them and processes remaining misses. Use
+`publish --target PATH` to rebuild only `final/` from compatible accepted
+answers, without generating anything. Missing required answers keep the work
+incomplete even though writing the publication succeeds. See
+[publication](cli.md#publish-accepted-results).
 
 The first Ctrl+C or SIGTERM during `run` lets the current model response
 finish or time out, then stops. Sending another signal abandons

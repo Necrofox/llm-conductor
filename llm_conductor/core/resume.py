@@ -282,6 +282,36 @@ def describe_resume_fingerprint_mismatch(
     return f'changed: {names} ({details})'
 
 
+def compatibility_reason(
+    *,
+    header: Optional[FileStageHeader],
+    identity: StageResumeIdentity,
+    operation: str,
+    relative_path: str,
+    stage: str,
+) -> Optional[str]:
+    """
+    Return why a stored header cannot be reused.
+
+    None means the local header is absent or the fingerprint matches.
+    """
+    if header is None:
+        return None
+    if header.relative_path != relative_path or header.stage != stage:
+        return 'stored progress does not match this file and stage'
+    if header.operation != operation:
+        return (
+            f'stored operation {header.operation!r} does not match '
+            f'current operation {operation!r}'
+        )
+    if header.run_fingerprint != identity.run_fingerprint:
+        return describe_resume_fingerprint_mismatch(
+            header.components_json, identity.components,
+        )
+    return None
+
+
+
 def resolve_resume_value(
     cache_key: str,
     candidate: Optional[str],

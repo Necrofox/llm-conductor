@@ -13,7 +13,7 @@ Why: check that tests catch errors, not only confirm the claimed
 behaviour. mutmut does not work natively on Windows, so mutations are
 listed by hand.
 
-Run from the repository root (~3 min, does not touch working files):
+Run from the repository root (does not touch working files):
     python tools/mutation_check.py
     python tools/mutation_check.py key_no_model dedup_by_value   # selective
 
@@ -39,6 +39,7 @@ from llm_conductor.core.io import FileOperations, safe_read_file
 from llm_conductor.exceptions import FileOperationError
 
 REPO = Path(__file__).resolve().parents[1]
+PYTEST_TIMEOUT_SECONDS = 600
 COPIED_DIRS = ("llm_conductor", "tests", "doc", "examples")
 COPIED_FILES = (
     "llm-conductor.py", "llm-conductor.spec", "pytest.ini", "pyproject.toml",
@@ -47,6 +48,38 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ('publish_snapshot_integrity_unchecked', 'llm_conductor/core/progress.py',
+     "        if connection.execute('PRAGMA foreign_key_check').fetchone() is not None:\n            raise ProgressError('accepted progress has invalid dependencies')\n        snapshot = _review_snapshot(connection)\n        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):\n            raise ProgressError('accepted progress contains rows without stage headers')",
+     '        snapshot = _review_snapshot(connection)',
+     'orphaned accepted rows are hidden by the snapshot join'),
+    ('publish_snapshot_rows_unchecked', 'llm_conductor/core/progress.py',
+     "        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):\n            raise ProgressError('accepted progress contains rows without stage headers')",
+     '        pass', 'a schema without foreign keys silently drops accepted rows'),
+    ('publish_depth_copy', 'llm_conductor/core/publication.py',
+     '            return node\n        if isinstance(node, dict):',
+     '            import copy\n            return copy.deepcopy(node)\n        if isinstance(node, dict):',
+     'excluded subtrees exceed the Python recursion limit during copying'),
+    ('publish_final_redirect', 'llm_conductor/cli/publication.py',
+     '            if not is_inside(os.path.realpath(path), final_root):',
+     '            if False:', 'a redirected final directory creates a stage view'),
+    ('publish_non_string_answer', 'llm_conductor/cli/publication.py',
+     '        if any(not isinstance(leaf.value, str) for leaf in snapshot.leaves):',
+     '        if False:', 'a corrupt non-string answer reaches output construction'),
+    ('publish_verification_lost', 'llm_conductor/core/publication.py', '        if verification is not None and verification.value is not None:', '        if False:', 'publication loses accepted verification priority'),
+    ('publish_empty_answer_lost', 'llm_conductor/core/publication.py', '        if translation is not None and translation.value is not None:', '        if translation is not None and translation.value:', 'publication loses an accepted empty answer'),
+    ('publish_missing_complete', 'llm_conductor/core/publication.py', "'complete': missing_count == 0", "'complete': True", 'missing accepted answers are reported complete'),
+    ('publish_blocked_skip', 'llm_conductor/core/publication.py', '                counts[PUBLICATION_MISSING] += 1', '                counts[PUBLICATION_SKIPPED] += 1', 'blocked verification is counted as ordinary skip'),
+    ('publish_full_key_unchecked', 'llm_conductor/cli/publication.py', 'leaf.cache_key != request.cache_key', 'False', 'changed full request keys are silently published'),
+    ('publish_digest_unchecked', 'llm_conductor/cli/publication.py', 'leaf.input_digest != leaf_input_digest(value)', 'False', 'changed accepted input digests are silently published'),
+    ('publish_header_unchecked', 'llm_conductor/cli/publication.py', '            if reason is not None:', '            if False:', 'publication bypasses stage compatibility'),
+    ('publish_provenance_unchecked', 'llm_conductor/cli/publication.py', 'if leaf.input_kind != INPUT_UNKNOWN and (leaf.input_kind == INPUT_FROZEN_DRAFT) != frozen:', 'if False:', 'publication reuses verification from a different input kind'),
+    ('publish_local_gap_canonical', 'llm_conductor/cli/publication.py', '            if leaf is None:\n                return PublicationAnswer(PUBLICATION_MISSING, reason=PUBLICATION_ACCEPTED_MISSING)', '            if leaf is None:\n                return PublicationAnswer(PUBLICATION_ACCEPTED, next(iter(self._canonical.values()), None))', 'another local row resurrects missing verification'),
+    ('publish_draft_fallback', 'llm_conductor/cli/publication.py', '                translations[key] = translation', '                translations[key] = PublicationAnswer(PUBLICATION_ACCEPTED, string_at(draft, path.segments)) if entry.draft_path else translation', 'unaccepted frozen drafts become published answers'),
+    ('publish_incomplete_error', 'llm_conductor/cli/publication.py', '        layout.claim_owner(target.path, config.file_ops, config.logger)', "        if not document['complete']:\n            raise ProgressError('Incomplete publication')\n        layout.claim_owner(target.path, config.file_ops, config.logger)", 'incomplete publication wrongly fails'),
+    ('publish_warms_cache', 'llm_conductor/cli/main.py', '        context = PublicationContext(', '        Config(data, logger).cache_manager.load(OPERATION_TRANSLATION)\n        context = PublicationContext(', 'publication enters inference context and cache loading'),
+    ('publish_io_success', 'llm_conductor/cli/main.py', '        logger.error(str(exc))\n        return EXIT_USAGE_ERROR\n    except Exception as exc:  # noqa: BLE001 - command boundary', '        logger.error(str(exc))\n        return EXIT_SUCCESS\n    except Exception as exc:  # noqa: BLE001 - command boundary', 'failed publication returns success'),
+    ('publish_snapshot_written', 'llm_conductor/cli/publication.py', '        snapshot = load_review_snapshot(layout.root, config.file_ops)', "        snapshot = load_review_snapshot(layout.root, config.file_ops)\n        config.file_ops.write_text_atomic(os.path.join(layout.root, 'usage.json'), '{}')", 'publication overwrites inference usage evidence'),
+
     ("upgrade_heartbeat_notice_requires_rewrite", "llm_conductor/cli/migrate.py",
      "        if self.convert_conductor or declared or formats == {MIGRATION_SOURCE_VERSION}:",
      "        if self.convert_conductor:",
@@ -284,8 +317,8 @@ MUTANTS = [
     ("content_gate_disabled", "llm_conductor/l10n/content.py", "return self._required.search(self.eligibility_text(text)) is not None", "return True", "content eligibility ignores the required pattern"),
     ("custom_mask_ignored", "llm_conductor/l10n/request.py", "masked_text, tag_map = mask_tags(core, rules)", "masked_text, tag_map = mask_tags(core)", "model masking ignores the custom content policy"),
     ("profile_content_ignored", "llm_conductor/l10n/processor.py", "rules = runtime_config.get('processing', self.config.processing)", "rules = self.config.processing", "manifest processing uses the bootstrap profile"),
-    ("key_no_content", "llm_conductor/core/cache.py", "api_url, sorted(set(allowed_scripts)), content_identity,", "api_url, sorted(set(allowed_scripts)),", "cache key ignores content policy"),
-    ("key_no_resource_namespace", "llm_conductor/core/cache.py",
+    ("key_no_content", "llm_conductor/core/request_identity.py", "api_url, sorted(set(allowed_scripts)), content_identity,", "api_url, sorted(set(allowed_scripts)),", "cache key ignores content policy"),
+    ("key_no_resource_namespace", "llm_conductor/core/request_identity.py",
      "        if resource_key is not None:\n            cache_key_data.append",
      "        if False:\n            cache_key_data.append",
      "keyed cache accepts legacy entries for an empty key"),
@@ -299,9 +332,9 @@ MUTANTS = [
     ("fragment_origin_unchecked", "llm_conductor/l10n/validation.py", "    if _has_fabricated_fragments(masked_reply, unmasked_reply, tag_map, rules):", "    if False:", "literal inventions bypass fragment-origin validation"),
     ("restored_regions_ignored", "llm_conductor/l10n/validation.py", "    restored = _restored_fragment_spans(masked_reply, tag_map)", "    restored: List[Tuple[int, int]] = []", "relocated protected fragments lose their marker origin"),
     ("dump_char_limit", "llm_conductor/l10n/processor.py", "        return sanitized.encode('utf-8')[:REJECTED_REPLY_LABEL_MAX_BYTES].decode('utf-8', errors='ignore')", "        return sanitized[:REJECTED_REPLY_LABEL_MAX_BYTES]", "dump labels truncate characters instead of UTF-8 bytes"),
-    ("key_no_model", "llm_conductor/core/cache.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "cache key without model"),
-    ("key_no_prompt", "llm_conductor/core/cache.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            value, sampling_identity,", "cache key without assembled prompt"),
-    ("key_no_sampling", "llm_conductor/core/cache.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value,", "cache key without sampling identity"),
+    ("key_no_model", "llm_conductor/core/request_identity.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "cache key without model"),
+    ("key_no_prompt", "llm_conductor/core/request_identity.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            value, sampling_identity,", "cache key without assembled prompt"),
+    ("key_no_sampling", "llm_conductor/core/request_identity.py", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value, sampling_identity,", "CACHE_KEY_VERSION, operation_type, model, system_prompt,\n            enhanced_prompt, value,", "cache key without sampling identity"),
     ("capacity_gt", "llm_conductor/core/cache.py", "while len(self.data) >= self.max_size:", "while len(self.data) > self.max_size:", "eviction: size becomes max_size+1"),
     ("evict_lifo", "llm_conductor/core/cache.py", "cache_key, entry = self.data.popitem(last=False)", "cache_key, entry = self.data.popitem(last=True)", "evicts the fresh entry instead of the oldest"),
     ("expiry_inverted", "llm_conductor/core/cache.py", "if current_time - v['timestamp'] < expiry_seconds:\n                            entry = v", "if current_time - v['timestamp'] > expiry_seconds:\n                            entry = v", "load: expiry inverted"),
@@ -410,7 +443,7 @@ MUTANTS = [
      "    del heartbeat['interval']",
      "    heartbeat['interval_sec'] = 5\n    del heartbeat['interval']",
      "migration replaces the effective source timer with the new default"),
-    ("openai_key_optional", "llm_conductor/config.py", "if self.api_type == 'openai' and not self.api_key:", "if False:", "openai without a key passes validation"),
+    ("openai_key_optional", "llm_conductor/config.py", "if require_api_key and self.api_type == 'openai' and not self.api_key:", "if False:", "openai without a key passes validation"),
     ("stage_transport_swap", "llm_conductor/config.py",
      "return self.openai if self.api.api_type == 'openai' else self.ollama",
      "return self.ollama if self.api.api_type == 'openai' else self.openai",
@@ -502,7 +535,7 @@ MUTANTS = [
      "    if request.cache_key != record.cache_key:",
      "    if current != record.source:",
      "a review edit is matched by leaf text instead of the full cache key"),
-    ("review_result_lock_skipped", "llm_conductor/cli/review.py",
+    ("review_result_lock_skipped", "llm_conductor/cli/work_lock.py",
      "        locks.enter_context(FileLock(\n            os.path.join(result_root, CACHE_LOCK_FILENAME), create=True,\n        ))",
      "        pass",
      "export or import opens a work without the result lock"),
@@ -769,11 +802,11 @@ def _run_pytest(work: Path, *, priority: str = ""):
                 'api_client': ('http_wait', 'api_call', 'api_clients'),
                 'shutdown': ('shutdown', 'signals', 'http_wait', 'soft_stop', 'resume'),
                 'runner': ('undo_import', 'soft_stop', 'pipeline', 'resume'),
-                'cache': ('cache_memory', 'cache_manager', 'undo_import'),
+                'cache': ('publication', 'cache_memory', 'cache_manager', 'undo_import'),
                 'heartbeat': ('heartbeat', 'soft_stop'),
                 'legacy_resume': ('resume', 'progress'),
                 'processor': ('processor', 'soft_stop', 'resume'),
-                'progress': ('review_v2', 'progress', 'resume', 'review'),
+                'progress': ('publication', 'review_v2', 'progress', 'resume', 'review'),
                 'migration': ('migration_contract', 'state_migration'),
                 'migration_proof': ('migration_contract',),
                 'migration_types': ('state_migration',),
@@ -781,9 +814,11 @@ def _run_pytest(work: Path, *, priority: str = ""):
                 'migration_transaction': ('state_migration',),
                 'progress_review': ('review_v2', 'undo_import', 'review_store'),
                 'review': ('review_scaling', 'review_journal', 'review', 'undo_import', 'review_v2'),
+                'request_identity': ('cache_manager', 'cache_memory', 'resume', 'publication'),
+                'work_lock': ('publication', 'review_selection', 'review_package'),
                 'review_journal': ('review_journal', 'review_v2', 'undo_import'),
                 'cache_reconcile': ('review_v2', 'undo_import'),
-                'main': ('review_selection', 'cli_subprocess', 'pipeline', 'soft_stop'),
+                'main': ('publication', 'review_selection', 'cli_subprocess', 'pipeline', 'soft_stop'),
                 'validators': ('api_call', 'pipeline'),
                 'sampling': ('api_clients', 'api_call', 'cache_memory'),
                 'locking': ('locking', 'pipeline'),
@@ -802,7 +837,7 @@ def _run_pytest(work: Path, *, priority: str = ""):
                  "-m", "not live and not meta", "--basetemp", str(Path(report_dir) / "tmp"),
                  "--junitxml", str(report_path)],
                 cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=300, check=False,
+                timeout=PYTEST_TIMEOUT_SECONDS, check=False,
             )
         except (subprocess.TimeoutExpired, OSError) as exc:
             return "HARNESS_ERROR", str(exc)

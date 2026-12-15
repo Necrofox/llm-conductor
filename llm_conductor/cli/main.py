@@ -38,6 +38,11 @@ from llm_conductor.cli.paths import (
     validate_preview_output,
 )
 from llm_conductor.cli.preflight import validate_target_inputs
+from llm_conductor.cli.publication import (
+    PublicationContext,
+    PublicationJob,
+    publish_work,
+)
 from llm_conductor.cli.review import (
     export_work,
     import_preview_document,
@@ -90,6 +95,7 @@ from llm_conductor.constants import (
     VALID_LOG_LEVELS,
     VALID_RUN_STAGES,
 )
+from llm_conductor.core.cache import GlossaryPatternCache
 from llm_conductor.core.environment import EnvironmentSnapshot
 from llm_conductor.core.io import FileOperations
 from llm_conductor.core.migration_transaction import (
@@ -98,6 +104,7 @@ from llm_conductor.core.migration_transaction import (
     recover_migrations,
 )
 from llm_conductor.core.progress import probe_progress, sqlite_runtime_version
+from llm_conductor.core.request_identity import RequestIdentity
 from llm_conductor.core.shutdown import (
     _shutdown_manager,
     cleanup_on_exit,
@@ -270,7 +277,7 @@ def _build_parser() -> argparse.ArgumentParser:
         version=f'%(prog)s {__version__}',
     )
     subcommands = parser.add_subparsers(
-        dest='command', metavar='{run,init,check,export,import,undo-import,migrate}',
+        dest='command', metavar='{run,init,check,export,import,publish,undo-import,migrate}',
     )
 
     llm_config_help = 'Model profile to use instead of llm.toml next to conductor.toml'
@@ -363,6 +370,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     check = subcommands.add_parser('check', help='Validate conductor.toml and the model profile and exit')
     check.add_argument('--llm-config', metavar='PATH', help=llm_config_help)
+
+    publish = subcommands.add_parser('publish', help='Publish accepted answers without generation, including incomplete work')
+    publish.add_argument('--target', required=True, metavar='PATH', help='Original JSON file or TOML run manifest')
+    publish.add_argument('--stage', choices=VALID_RUN_STAGES, default=None,
+                         help='Stages to publish (default: all; JSON targets only)')
+    publish.add_argument('--llm-config', metavar='PATH', help=llm_config_help)
+    publish.add_argument('--glossary', metavar='PATH', help='Glossary JSON (JSON targets only)')
+    publish.add_argument('--context', metavar='PATH', help='Context TOML (JSON targets only)')
+    publish.add_argument('--result2target', action='store_true', help='Use result/ next to a JSON target')
+    publish.add_argument('--verb', type=str.upper, choices=VALID_LOG_LEVELS)
+    publish.add_argument('--details', action='store_true', help='Show every missing accepted stage and structural leaf path')
 
     _add_review_command(
         subcommands, 'export',
@@ -1032,6 +1050,69 @@ def _command_review(args: argparse.Namespace, app_dir: str) -> int:
     return code
 
 
+def _command_publish(args: argparse.Namespace, app_dir: str) -> int:
+    """Publish a read-only accepted snapshot without endpoint credentials."""
+    logger = ConfigLogger.create(log_to_file=False)
+    try:
+        if is_run_manifest_path(args.target):
+            passed = _passed_job_flags(args)
+            if passed:
+                raise TargetError(f'Job flags {", ".join(passed)} are not allowed with a TOML run manifest; '
+                                  'set them in the manifest instead')
+        _install_interrupt_signals(_raise_review_interrupted)
+        prepared = _prepare_target(args, app_dir)
+        locations, target = prepared.locations, prepared.target
+        loader = ConfigFileLoader(logger=logger)
+        try:
+            profiles = {
+                path: loader.load(locations.conductor_path, path,
+                                  RunOverrides(log_level=args.verb), require_api_key=False)
+                for path in prepared.llm_paths
+            }
+        except FileOperationError as exc:
+            raise ConfigValidationError(str(exc)) from exc
+        data = profiles[locations.llm_path]
+        logger = ConfigLogger.create(log_level=data.log_level, log_to_file=False)
+        file_ops = FileOperations(logger=logger, timeout=data.limits.file_operation_timeout,
+                                  large_file_threshold_mb=data.limits.large_file_threshold_mb)
+        context = PublicationContext(
+            logger, file_ops, data.is_debug_mode, data.validation, data.processing,
+            data.limits.max_recursion_depth,
+            GlossaryPatternCache(data.glossary_patterns_cache_max_size), RequestIdentity(),
+        )
+        glossaries = load_glossaries_for_target(target, file_ops, logger, cli_glossary=args.glossary)
+        contexts = load_contexts_for_target(
+            target, file_ops, logger, cli_context=args.context,
+            program_dir=os.path.dirname(locations.conductor_path),
+        )
+        layout = ResultLayout.for_target(target, os.path.dirname(locations.conductor_path), prepared.result2target)
+        jobs = [PublicationJob(
+            entry, RunOptions.for_entry(entry) if target.is_manifest else RunOptions(args.stage or RUN_STAGE_ALL),
+            RuntimeConfigFactory(profiles[entry.llm_config_path or locations.llm_path]),
+            glossaries.get(entry.glossary_path, GlossarySource()).terms,
+            tuple(contexts.get(entry.context_path, ContextSource()).rules),
+        ) for entry in target.entries]
+        publish_work(context, target, layout, jobs,
+                     protected_paths=_protected_paths(locations, target, profiles, glossaries, contexts),
+                     reserved_dirs=(data.cache_dir, data.log_dir), details=args.details)
+        return EXIT_SUCCESS
+    except (KeyboardInterrupt, RunInterrupted):
+        logger.warning('Publication interrupted; accepted progress is unchanged.')
+        return EXIT_INTERRUPTED
+    except LockUnavailableError as exc:
+        logger.error(str(exc))
+        return EXIT_TARGET_LOCKED
+    except ConfigValidationError as exc:
+        logger.error(str(exc))
+        return EXIT_CONFIG_ERROR
+    except (ProgressError, ReviewError, TargetError, FileOperationError, OSError) as exc:
+        logger.error(str(exc))
+        return EXIT_USAGE_ERROR
+    except Exception as exc:  # noqa: BLE001 - command boundary reports unexpected errors
+        logger.error(f'Unexpected publication failure: {exc}', include_traceback=True)
+        return EXIT_INTERNAL_ERROR
+
+
 def _command_undo(args: argparse.Namespace, app_dir: str) -> int:
     """Resolve storage and restore review state without loading a model profile."""
     logger = ConfigLogger.create(log_to_file=False, log_level=args.verb or 'INFO')
@@ -1096,6 +1177,8 @@ def _dispatch(argv=None) -> int:
         return _command_check(locations)
     if args.command in ('export', 'import'):
         return _command_review(args, app_dir)
+    if args.command == 'publish':
+        return _command_publish(args, app_dir)
     if args.command == 'undo-import':
         return _command_undo(args, app_dir)
     return _command_run(args, app_dir)

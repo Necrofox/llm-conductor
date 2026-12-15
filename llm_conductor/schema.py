@@ -667,7 +667,8 @@ CONDUCTOR_SCHEMA = FileSchema(
     CONDUCTOR_CONFIG_FILENAME,
     "Behaviour of LLM-Conductor, independent of the model profile.\n"
     "Relative paths are resolved from the directory of this file.\n"
-    "See doc/cli.md for review export filters (--file, --stage) and import --dry-run JSON output.",
+    "See doc/cli.md for review export filters (--file, --stage) and import --dry-run JSON output.\n"
+    "publish rebuilds final/ from accepted progress without generation; see publication_report.json.",
     (
         Section(("logging",), "Run log.", (
             Setting("level", ValueKind.STRING, DEFAULT_LOG_LEVEL,

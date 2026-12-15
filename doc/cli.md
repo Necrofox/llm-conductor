@@ -9,6 +9,7 @@ llm-conductor run --target PATH [options]   # pipeline
 llm-conductor run --target PATH --dry-run   # preflight plan (no API / result writes)
 llm-conductor export --target PATH --package PATH [--file PATH ...] [--stage {translated,redacted} ...]
 llm-conductor import --target PATH --package PATH [--dry-run] [--details] [--json] [--preview-output PATH]
+llm-conductor publish --target PATH [--stage {all,translate,verify}] [--details]
 llm-conductor undo-import --target PATH [--dry-run] [--details]
 llm-conductor migrate [--target PATH ...] [--dry-run] [--no-cache]
 llm-conductor --version
@@ -158,7 +159,12 @@ ordinary run can use that cache. Editing a nested stage output alone does
 not update accepted progress. See the [package contract](pipeline.md#review-package)
 for identity, conflicts, and protected fragments.
 
-One work is one result root. Processing `run`, `export`, applying `import`,
+After import, `llm-conductor publish --target strings.json` rebuilds `final/`
+without processing residual misses or warming the cache. See
+[publish accepted results](#publish-accepted-results) for incomplete work and
+the separate publication report.
+
+One work is one result root. Processing `run`, `publish`, `export`, applying `import`,
 and applying `undo-import` exclude other writers. Preview commands take no
 work lock. For a manifest the work includes the whole manifest and its
 `progress.sqlite`, not one file inside `[[targets]]`. A second writer on
@@ -325,6 +331,113 @@ with validation enabled, then retry verification. For a manifest, select
 translation in the job settings. For explicit drafts, an inherited defect
 warns and skips nesting only for that string. Review
 import also rejects verification edits based on an unusable translation.
+
+### Publish accepted results
+
+```bash
+llm-conductor publish --target strings.json
+llm-conductor publish --target strings.json --stage translate --details
+llm-conductor publish --target job.toml
+```
+
+`publish` rebuilds `final/` from one consistent accepted-progress snapshot.
+It makes no model calls or endpoint probes, token attempts, inference-breaker
+checks, heartbeat updates or response-cache accesses. The endpoint may be
+offline and an OpenAI API key may be absent. Profiles and other request inputs
+must still be valid and compatible. `run_report.json`, `usage.json`,
+`progress_state.json`, stage views, sidecars and the import/undo boundary remain
+unchanged. Editing an output JSON alone does not change what is published.
+
+For JSON targets, `--stage` defaults to `all`; `--llm-config`, `--glossary`,
+`--context`, `--result2target` and `--verb` resolve as on `run`. TOML manifests
+use their existing per-target stages, profiles, drafts and layout. Job overrides
+are forbidden with a manifest; `--verb` and `--details` remain available.
+There are no cache, generation, arbitrary output-path or dry-run options.
+
+| Stage selection | Answer priority at each string leaf |
+| --- | --- |
+| `translate` | accepted translation → original |
+| `all` | accepted verification → accepted translation → original |
+| `verify` | accepted verification → compatible accepted translation → original |
+
+Only a local accepted row with matching file/stage/structural path and full
+request identity supplies an answer. Missing rows are never filled from another
+leaf's canonical correction or old output. Changed source/profile/request or
+unprovable existing verification provenance is an error, not a fallback. In
+`verify`, translation is checked when supplying an input or lower-priority
+answer. A frozen draft supplies verification request text; its unaccepted text
+does not enter the fallback chain. Accepted frozen verification is independent
+of translation-profile changes. An invalidated verification stays absent.
+
+The original JSON structure, keys and non-string values are preserved.
+Ordinary blank/content skips need no accepted row and do not make a publication
+incomplete. Missing required translation blocks dependent verification; it is
+not an ordinary skip. Current paired-tag checks can make a saved answer unusable
+without deleting it. Subtrees beyond `max_recursion_depth` stay unchanged and
+are reported separately; completeness covers the selected traversal.
+
+An existing healthy database with missing answers, including an empty database,
+can publish successfully with `complete: false`. A missing database is an error.
+Accepted rows without a matching stage header are a progress error, not missing
+answers; publication refuses them before replacing any final file or report.
+Success means all requested final files and the terminal publication report
+were written: exit `0` also applies to an incomplete publication. Input,
+progress, compatibility and IO errors exit `2`; configuration errors exit `3`;
+a busy target/result lock exits `7`; interruption exits `130`; unexpected
+failures exit `1`.
+
+The command takes target then result-root locks and validates all selected files
+before publishing any final file. It checks result ownership and rejects output
+aliases to protected inputs or internal work files. Final outputs stay inside
+the physical `final/` directory, including when stage views are missing; a
+junction or symlink cannot redirect them into another stage. Each JSON
+replacement is atomic; the whole manifest and output/report pair are not one transaction.
+Before final writes, the report is replaced with `status: in_progress`; after
+all writes it becomes `success`. On failure it is finalized as `error` when
+possible, with the written subset. A crash or report-write failure may leave
+`in_progress`; consult the exit status and diagnostics. Writes run synchronously
+under the locks. Repeating the command safely reconstructs the publication.
+Validation errors before publication preserve previous final files and do not
+promise a new report. A later `run` may overwrite views again.
+
+#### Publication report v1
+
+`{result}/publication_report.json` is separate from inference usage evidence.
+Console output always states complete/incomplete, missing counts by stage,
+fallback counts and report location. `--details` prints every missing path;
+the JSON report always includes all such paths.
+
+| Field | Meaning |
+| --- | --- |
+| `kind`, `schema_version` | `llm-conductor.publication`, `1` |
+| `publication_id`, `created_at` | Unique invocation ID and UTC timestamp |
+| `target`, `result_root` | Resolved absolute work locations |
+| `status`, `exit_code` | `in_progress`, `success` or `error`; terminal exit code |
+| `complete` | No missing required answers in the prepared selection, independent of write status |
+| `summary` | `files_total`, `files_written`, `accepted_translation`, `accepted_verification`, `skipped`, `missing`, `missing_by_stage`, `fallback_translation`, `fallback_original`, `output_origins`, `excluded_subtrees` |
+| `files[]` | Portable `relative_path`, selected `stage`, absolute `output_path`, `source_digest`, `output_digest`, optional `draft_digest`, `written`, `complete`, stage counts, file counts, `output_origins`, `issues`, `excluded_subtrees` |
+| `files[].stages` | Selected `translated`/`redacted` stages with `accepted`, `missing`, `skipped`, `blocked`; `blocked` is a subset of `missing` |
+| `files[].issues[]` | `relative_path`, `stage`, structural `leaf_path` array, `reason`, `output_origin` |
+| `files[].excluded_subtrees[]` | Subtree `leaf_path` and `reason: depth_limit` |
+| `errors[]` | Execution `category` (`io`/`interrupted`) and diagnostic `message` |
+
+Issue reasons are `accepted_missing`, `verification_input_missing` and
+`saved_answer_unusable`. Origins are `verification`, `translation`, `original`.
+Missing-answer counts use `(file, stage, leaf_path)`, whereas fallback counts
+use output leaves: one source fallback can correspond to two missing stages.
+Accepted counts cover selected stages; an unselected translation used by
+verify-only contributes to output origins/fallbacks. `output_origins` covers all
+output string leaves within the traversal, including ordinary skips. Fallback
+counts cover only missing required answers, excluding ordinary skips.
+
+For example, one accepted translation with missing verification in `all` yields
+`status: success`, `complete: false`, `missing: 1`, `fallback_translation: 1`.
+Original text remains for leaves missing both answers. Digests identify the
+read inputs and reconstructed output using the same canonical-tree digest as
+resume; they are not authentication signatures. The report contains no prompts,
+API keys or answer text. `written` means replacement completed, including a
+replacement whose directory synchronization failed; that failure still exits
+nonzero. A process killed during a write can leave an unfinished report.
 
 ### `run` options
 
@@ -528,6 +641,7 @@ target / manifest.
 | `{result}/final/{rel}` | Always (also partial on circuit-breaker abort) |
 | `{result}/run_report.json` | Per-leaf stage status + aggregates |
 | `{result}/usage.json` | Token attempts by provider / model / stage |
+| `{result}/publication_report.json` | Separate completeness, fallback and write report from `publish` |
 | `{result}/leaves/{rel}` | Translation sidecar used by later verify runs |
 | `{result}/progress.sqlite` | Accepted leaves for this result root. `--continue` reads this file, not the stage JSON |
 | `{result}/progress.sqlite.previous` | One snapshot taken before the first replace of a fresh run |

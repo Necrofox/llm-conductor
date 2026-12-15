@@ -67,6 +67,9 @@ is a harness error. The copy includes `examples/` for template checks.
 setup/teardown, import, timeout, or runner failure). Fix the harness before
 interpreting mutation coverage. Harness errors fail the command even for an
 equivalent mutant and never count as kills.
+Each copied pytest invocation has a 600-second deadline, allowing the offline
+packaging baseline to finish on Windows. A deadline still fails as a harness
+error; it never counts as a detected mutation.
 The harness invalidates the changed module's bytecode before each mutation
 and after restoration, so same-size edits cannot reuse a stale mutant.
 

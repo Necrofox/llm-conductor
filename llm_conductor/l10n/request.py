@@ -19,9 +19,9 @@ from llm_conductor.constants import (
 )
 from llm_conductor.core.cache import build_sampling_identity
 from llm_conductor.interfaces import (
-    CacheManagerProtocol,
     ContentRulesProtocol,
     LinguisticAnalyzerProtocol,
+    RequestIdentityProtocol,
     RequestPreparationConfigProtocol,
 )
 from llm_conductor.l10n.context import KeyPath, LinguisticHint, build_glossary_string
@@ -56,7 +56,7 @@ def assemble_leaf_request(
     runtime_config: Mapping[str, Any],
     rules: ContentRulesProtocol,
     context_analyzer: LinguisticAnalyzerProtocol,
-    cache_manager: Optional[CacheManagerProtocol],
+    cache_manager: Optional[RequestIdentityProtocol],
     config: RequestPreparationConfigProtocol,
 ) -> LeafRequest:
     """

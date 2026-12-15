@@ -32,13 +32,11 @@ from llm_conductor.constants import (
     STAGE_TRANSLATED,
 )
 from llm_conductor.core.progress_types import (
-    FileStageHeader,
     ResumeAuditStage,
     StoredLeaf,
 )
 from llm_conductor.core.resume import (
-    StageResumeIdentity,
-    describe_resume_fingerprint_mismatch,
+    compatibility_reason,
     resolve_resume_value,
     stage_resume_identity_for_config,
 )
@@ -291,33 +289,6 @@ def project_known_values(
     return walk(data, KeyPath(segments=()), 0)
 
 
-def compatibility_reason(
-    *,
-    header: Optional[FileStageHeader],
-    identity: StageResumeIdentity,
-    operation: str,
-    relative_path: str,
-    stage: str,
-) -> Optional[str]:
-    """
-    Return why a stored header cannot be reused.
-
-    None means the local header is absent or the fingerprint matches.
-    """
-    if header is None:
-        return None
-    if header.relative_path != relative_path or header.stage != stage:
-        return 'stored progress does not match this file and stage'
-    if header.operation != operation:
-        return (
-            f'stored operation {header.operation!r} does not match '
-            f'current operation {operation!r}'
-        )
-    if header.run_fingerprint != identity.run_fingerprint:
-        return describe_resume_fingerprint_mismatch(
-            header.components_json, identity.components,
-        )
-    return None
 
 
 def audit_stage(

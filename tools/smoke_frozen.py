@@ -352,9 +352,10 @@ def _review_smoke(exe: Path, directory: Path) -> int:
     worker.start()
     (directory / CONDUCTOR_TOML).write_text('[cache]\nenabled=false\n', encoding='utf-8')
     (directory / LLM_TOML).write_text(
-        f'[translation.api]\nurl="http://127.0.0.1:{server.server_port}/api/chat"\n'
-        'model="smoke"\n[preflight]\ncheck_availability=false\n'
-        '[translation.prompts]\nsystem="Translate English to Russian"\nuser="Translate: "\n', encoding='utf-8')
+        f'[translation.api]\nurl="http://127.0.0.1:{server.server_port}/v1/chat/completions"\n'
+        'type="openai"\nkey="stub"\nmodel="smoke"\n[preflight]\ncheck_availability=false\n'
+        '[translation.prompts]\nsystem="Translate English to Russian"\nuser="Translate: "\n'
+        '[verification.prompts]\nsystem="Verify Russian"\nuser="Verify: "\n', encoding='utf-8')
     target = directory / 'input.json'
     target.write_text('{"a":"Hello"}', encoding='utf-8')
     package = directory / 'review.json'
@@ -410,6 +411,55 @@ def _review_smoke(exe: Path, directory: Path) -> int:
         command('import', '--target', str(target), '--package', str(package))
         if not db.with_name('progress.sqlite.pre-migration').is_file():
             raise RuntimeError('migration did not preserve its backup')
+        profile_path = directory / LLM_TOML
+        profile_path.write_text(profile_path.read_text(encoding='utf-8').replace('key="stub"', 'key=""'), encoding='utf-8')
+        protected = {path: path.read_bytes() for path in (db, db.parent / 'usage.json', db.parent / 'run_report.json')}
+        command('publish', '--target', str(target), '--stage', 'translate')
+        publication_path = db.parent / 'publication_report.json'
+        publication = json.loads(publication_path.read_text(encoding='utf-8'))
+        if not publication['complete'] or publication['status'] != 'success':
+            raise RuntimeError('frozen complete publication failed')
+        command('publish', '--target', str(target), '--details')
+        publication = json.loads(publication_path.read_text(encoding='utf-8'))
+        if publication['complete'] or publication['summary']['fallback_translation'] != 1:
+            raise RuntimeError('frozen partial publication lost verification completeness')
+        if json.loads((db.parent / 'final/input.json').read_text(encoding='utf-8')) != {'a': 'FIXED'}:
+            raise RuntimeError('frozen publication lost imported answer')
+        if any(path.read_bytes() != before for path, before in protected.items()) or len(requests) != request_count:
+            raise RuntimeError('frozen publication changed progress/usage or called the endpoint')
+        published = {path: path.read_bytes() for path in (
+            publication_path, db.parent / 'final/input.json',
+        )}
+        with closing(sqlite3.connect(db)) as connection, connection:
+            connection.execute('DELETE FROM file_stage')
+            if not connection.execute('PRAGMA foreign_key_check').fetchall():
+                raise RuntimeError('orphaned progress fixture did not retain accepted rows')
+        orphaned = db.read_bytes()
+        command('publish', '--target', str(target), '--stage', 'translate', expected=2)
+        if db.read_bytes() != orphaned or any(path.read_bytes() != before for path, before in published.items()):
+            raise RuntimeError('frozen publication changed orphaned progress or its previous publication')
+        db.write_bytes(protected[db])
+
+        deep_target = directory / 'deep.json'
+        deep_source = '[' * 600 + '"Hello"' + ']' * 600
+        deep_target.write_text(deep_source, encoding='utf-8')
+        deep_root = directory / 'result/deep.json'
+        deep_root.mkdir(parents=True)
+        deep_db = deep_root / 'progress.sqlite'
+        shutil.copy2(db, deep_db)
+        with closing(sqlite3.connect(deep_db)) as connection, connection:
+            connection.execute('DELETE FROM leaf')
+            connection.execute('DELETE FROM file_stage')
+            connection.execute('DELETE FROM review_journal')
+        deep_before = deep_db.read_bytes()
+        command('publish', '--target', str(deep_target), '--stage', 'translate')
+        deep_report = json.loads((deep_root / 'publication_report.json').read_text(encoding='utf-8'))
+        deep_output = json.loads((deep_root / 'final/deep.json').read_text(encoding='utf-8'))
+        if (not deep_report['complete'] or deep_report['summary']['excluded_subtrees'] != 1
+                or json.dumps(deep_output) != json.dumps(json.loads(deep_source))):
+            raise RuntimeError('frozen publication did not preserve the excluded deep subtree')
+        if deep_db.read_bytes() != deep_before or len(requests) != request_count:
+            raise RuntimeError('frozen publication changed accepted progress or called the endpoint')
         command('undo-import', '--target', str(target), '--dry-run', '--details')
         (directory / LLM_TOML).unlink()
         target.unlink()

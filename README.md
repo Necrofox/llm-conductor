@@ -72,6 +72,10 @@ llm-conductor run --target project/ui.toml --dry-run   # same resolver; no API
 
 For trial → review/edit → import → continue, see the
 [review workflow](doc/cli.md#review-package).
+To publish accepted answers without generating missing ones, use
+`llm-conductor publish --target path/to/strings.json`. Incomplete publication
+succeeds with explicit original/translation fallbacks and a separate
+[publication report](doc/cli.md#publish-accepted-results).
 
 Batch runs use a `.toml` run manifest (`[[targets]]`); `.list` is removed.
 Results land under `result/<target-name>/` (`translated/`, `redacted/`,

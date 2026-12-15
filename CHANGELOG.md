@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `publish --target PATH` to rebuild `final/` from compatible accepted
+  progress without generation, probes, API credentials or cache IO. Publish
+  complete JSON trees from incomplete work with accepted verification →
+  accepted translation → original fallbacks and exit `0`. Reuse JSON/manifest
+  target resolution, per-file profiles, stage selection, glossary, context and
+  frozen drafts. Check one consistent accepted snapshot against current source,
+  profile, full request and verification provenance; edited stage views and
+  unaccepted drafts never supply fallback answers. A separate
+  `publication_report.json` records completeness, stage/path omissions and
+  write outcomes; `--details` also prints missing paths. Distinguish ordinary
+  skips from missing answers and blocked verification. Preserve accepted state,
+  verification invalidation, inference usage evidence and import undo. See
+  [publication](doc/cli.md#publish-accepted-results) (#45).
+- Coordinate publication with target/result locks, result ownership and output
+  alias guards. Validate the entire selection before writes, replace JSON files
+  atomically and track partial write failures in the separate publication
+  report. The output set and report are not one transaction; operational errors
+  remain nonzero even when incomplete publication itself succeeds (#45).
 - Select review exports with repeatable `--file PATH` and `--stage translated`
   / `--stage redacted` filters. Match exact, case-sensitive portable file
   identities; combine listed files with listed stages, leaving omitted
@@ -58,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Share pure request identity, stage compatibility checks and offline work locks
+  between publication and existing cache/review/audit paths without changing
+  request keys or accepted-progress formats (#45).
+- Extend offline publication regressions, mutation coverage and frozen Windows
+  CLI checks. Give each mutation pytest invocation a 600-second deadline for
+  Windows packaging checks and retain harness-error classification. Run relevant
+  publication, request identity, cache and lock tests first while retaining the
+  full selected suite.
 - Publish heartbeat snapshots through one background writer with coalesced
   updates, a timer (new default 5 seconds), and urgent start/stop/error/final
   events. Remove the leaf-count publication trigger. Migration preserves the
@@ -78,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reject orphaned accepted progress before publication writes, including readable
+  schemas without declared foreign keys. Preserve deeply nested subtrees beyond
+  the publication traversal limit without recursive copying (#45).
 - Count unusable cached replies as misses in cache statistics, including
   replies rejected by the active nesting policy.
 - Resolve migration heartbeat defaults for the entire selected set and refuse

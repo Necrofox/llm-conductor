@@ -5,6 +5,20 @@ rationale kept locally, see `history/` on a maintainer checkout.
 
 ## Leaf processing (order)
 
+`publish` has a separate path from this inference walk: it reads one accepted
+SQLite snapshot under the target/result-root locks and reconstructs `final/`.
+Stage fingerprints and assembled full request keys prove each local accepted
+answer. Current source, profile, glossary, context and verification input must
+match; changed inputs fail rather than becoming silent fallbacks. Frozen-draft
+provenance is independent of translation. Stage views, sidecars and cache are
+never authority. Missing/invalidated rows stay missing, including when another
+leaf has a canonical answer for the same key. Ordinary content skips remain
+separate from missing required answers and blocked verification. Saved answers
+follow the current nesting checks. Publication never creates accepted rows,
+changes revisions/generations/stale flags, consumes undo, warms caches, records
+token attempts, starts heartbeat or invokes the breaker. See the
+[CLI and publication report](cli.md#publish-accepted-results).
+
 1. Blank / whitespace-only → return as-is.
 2. Content rule: peel boundaries for an eligibility view, replace each
    protected match with one space, and search `required_content_pattern`.

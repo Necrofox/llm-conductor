@@ -271,8 +271,25 @@ class CacheCleanupStoreProtocol(Protocol):
     def finish_cache_obligation(self, obligation: CacheWriteObligation, *, written: bool = False) -> None: ...
 
 
+class RequestIdentityProtocol(Protocol):
+    """Pure full-request keys and diagnostic fingerprints."""
+
+    def create_cache_key(self, operation_type: str, model: str, system_prompt: str,
+                          enhanced_prompt: str,  value: str,
+                          sampling_identity: str, *, api_url: str = '',
+                          allowed_scripts: Tuple[str, ...] = (),
+                          content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
+                          resource_key: Optional[str] = None) -> str: ...
+    def compute_fingerprints(self, operation_type: str, model: str, system_prompt: str,
+                              prompt_template: str, hints_text: str, glossary_string: str,
+                               sampling_identity: str, *, api_url: str = '',
+                              allowed_scripts: Tuple[str, ...] = (),
+                              content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
+                              resource_key: Optional[str] = None) -> dict: ...
+
+
 @runtime_checkable
-class CacheManagerProtocol(Protocol):
+class CacheManagerProtocol(RequestIdentityProtocol, Protocol):
     """
     Public surface of the disk cache of model replies.
 
@@ -288,18 +305,6 @@ class CacheManagerProtocol(Protocol):
     def load(self, cache_type: str) -> bool: ...
     def save(self, cache_type: str) -> bool: ...
     def bind_review(self, observer: Optional[CacheWriteObserverProtocol]) -> None: ...
-    def create_cache_key(self, operation_type: str, model: str, system_prompt: str,
-                          enhanced_prompt: str,  value: str,
-                          sampling_identity: str, *, api_url: str = '',
-                          allowed_scripts: Tuple[str, ...] = (),
-                          content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
-                          resource_key: Optional[str] = None) -> str: ...
-    def compute_fingerprints(self, operation_type: str, model: str, system_prompt: str,
-                              prompt_template: str, hints_text: str, glossary_string: str,
-                               sampling_identity: str, *, api_url: str = '',
-                              allowed_scripts: Tuple[str, ...] = (),
-                              content_identity: Tuple[str, str] = DEFAULT_CONTENT_IDENTITY,
-                              resource_key: Optional[str] = None) -> dict: ...
     def diagnose_miss(self, cache_type: str, value: str, fingerprints: dict) -> str: ...
     def print_stats(self, cache_type: str) -> None: ...
     def get_stats(self, cache_type: str) -> dict: ...
@@ -418,6 +423,17 @@ class RequestPreparationConfigProtocol(HasLogger, HasDebugMode, Protocol):
     def glossary_patterns_cache(self) -> GlossaryPatternCacheProtocol: ...
     @property
     def validation(self) -> ValidationConfigProtocol: ...
+
+
+class PublicationConfigProtocol(RequestPreparationConfigProtocol, HasFileOps, Protocol):
+    """Read-only services needed to prove publication candidates."""
+
+    @property
+    def max_recursion_depth(self) -> int: ...
+    @property
+    def processing(self) -> ContentRulesProtocol: ...
+    @property
+    def request_identity(self) -> RequestIdentityProtocol: ...
 
 
 class VerificationInputConfigProtocol(HasLogger, HasFileOps, Protocol):
