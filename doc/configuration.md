@@ -87,7 +87,8 @@ is silently created or merged during a run.
 
 Prefer `[*.api].key_env` (environment variable name). `[*.api].key` is a
 literal fallback. An API key is required for `type = "openai"`; ignored for
-`ollama`. Version example profiles without literals as `*.example.toml`
+`ollama`. Offline `migrate` (including `--dry-run`) and `publish` do not require
+credentials. Version example profiles without literals as `*.example.toml`
 (see `.gitignore`).
 
 ## Validation scripts (profile)
@@ -339,6 +340,8 @@ without `--dry-run`. The command converts configurations/manifests together with
 compatible accepted progress and reconstructible cache entries. Do not manually
 clear caches or replace accepted progress to upgrade.
 `init` creates missing current templates; it does not convert existing files.
+Both migration modes work without API credentials and make no endpoint probes,
+even with preflight enabled. Other profile and schema checks still apply.
 
 The explicit migrator preserves each legacy branch as a separate profile:
 `translation.prompts.style` or `.strict` becomes `translation.prompts.user`;

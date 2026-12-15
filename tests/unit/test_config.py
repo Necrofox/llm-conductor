@@ -8,6 +8,7 @@ ConfigLocations, RunOverrides and the log file name.
 Loading from disk and the 'init' templates are tested in the integration tier.
 """
 import dataclasses
+import io
 import sys
 from datetime import UTC, datetime
 
@@ -607,3 +608,16 @@ def test_had_errors_reflects_only_error_and_above():
 
     logger.error("boom")
     assert logger.had_errors is True
+
+
+@pytest.mark.parametrize('encoding', ['cp1251', 'cp1252', 'ascii', 'utf-8'])
+def test_console_escapes_only_unencodable_characters(encoding, capsys):
+    message = 'accepted_missing → original: Привет 界'
+    buffer = io.BytesIO()
+    with io.TextIOWrapper(buffer, encoding=encoding, errors='strict', write_through=True) as stream:
+        logger = ConfigLogger.create(log_to_file=False, console_stream=stream)
+        logger.warning(message)
+        output = buffer.getvalue().decode(encoding)
+        assert message.encode(encoding, errors='backslashreplace').decode(encoding) in output
+        assert stream.encoding == encoding and stream.errors == 'strict'
+    assert 'UnicodeEncodeError' not in capsys.readouterr().err

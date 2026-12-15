@@ -290,6 +290,24 @@ def test_subprocess_routing_and_help(workspace, model, run_main):
     assert help_result.returncode == EXIT_SUCCESS and '--details' in help_result.stdout
 
 
+@pytest.mark.parametrize('encoding', ['cp1251', 'cp1252'])
+def test_redirected_details_keep_missing_paths_under_legacy_encoding(workspace, model, run_main, encoding):
+    workspace.write_json('sample.json', {'missing界': 'Hello'})
+    assert run_main('run', '--target', 'sample.json') == EXIT_SUCCESS
+    with closing(sqlite3.connect(root(workspace) / 'progress.sqlite')) as db, db:
+        db.execute("DELETE FROM leaf WHERE stage='redacted'")
+        db.execute("DELETE FROM leaf WHERE stage='translated'")
+    before = evidence(workspace)
+    result = _run(workspace.root, *PUBLISH, '--details', io_encoding=encoding)
+    assert result.returncode == EXIT_SUCCESS, result.stdout + result.stderr
+    assert result.stderr == ''
+    assert 'accepted_missing' in result.stdout and 'original' in result.stdout
+    assert r'missing\u754c' in result.stdout
+    assert workspace.read_json(workspace.result('final')) == {'missing界': 'Hello'}
+    assert not report(workspace)['complete']
+    assert evidence(workspace) == before
+
+
 def test_output_alias_to_database_is_rejected(workspace, model, run_main):
     assert run_main('run', '--target', 'sample.json') == EXIT_SUCCESS
     final = workspace.root / workspace.result('final')

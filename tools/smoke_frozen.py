@@ -360,8 +360,9 @@ def _review_smoke(exe: Path, directory: Path) -> int:
     target.write_text('{"a":"Hello"}', encoding='utf-8')
     package = directory / 'review.json'
 
-    def command(*args, expected=0, json_stdout=False):
-        result = _run([str(exe), *args], cwd=directory)
+    def command(*args, expected=0, json_stdout=False, io_encoding=None):
+        env = dict(os.environ, PYTHONIOENCODING=io_encoding) if io_encoding else None
+        result = _run([str(exe), *args], cwd=directory, env=env)
         print(f'review smoke {args[0]} exit={result.returncode}')
         if result.returncode != expected:
             raise RuntimeError(result.stdout + result.stderr)
@@ -414,12 +415,16 @@ def _review_smoke(exe: Path, directory: Path) -> int:
         profile_path = directory / LLM_TOML
         profile_path.write_text(profile_path.read_text(encoding='utf-8').replace('key="stub"', 'key=""'), encoding='utf-8')
         protected = {path: path.read_bytes() for path in (db, db.parent / 'usage.json', db.parent / 'run_report.json')}
+        command('migrate', '--target', str(target), '--dry-run')
+        command('migrate', '--target', str(target))
         command('publish', '--target', str(target), '--stage', 'translate')
         publication_path = db.parent / 'publication_report.json'
         publication = json.loads(publication_path.read_text(encoding='utf-8'))
         if not publication['complete'] or publication['status'] != 'success':
             raise RuntimeError('frozen complete publication failed')
-        command('publish', '--target', str(target), '--details')
+        details = command('publish', '--target', str(target), '--details', io_encoding='cp1251')
+        if 'UnicodeEncodeError' in details or 'accepted_missing' not in details or r'\u2192' not in details:
+            raise RuntimeError('frozen publication lost diagnostics under a legacy console encoding')
         publication = json.loads(publication_path.read_text(encoding='utf-8'))
         if publication['complete'] or publication['summary']['fallback_translation'] != 1:
             raise RuntimeError('frozen partial publication lost verification completeness')

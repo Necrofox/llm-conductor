@@ -77,6 +77,18 @@ SectionValues = Mapping[str, Any]
 logging.addLevelName(TRACE_LOG_LEVEL, TRACE_LOG_LEVEL_NAME)
 
 
+class _ConsoleHandler(logging.StreamHandler):
+    """Keep diagnostics writable in the console's existing encoding."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Escape unsupported characters without changing the shared log record."""
+        message = super().format(record)
+        encoding = getattr(self.stream, 'encoding', None)
+        if encoding:
+            return message.encode(encoding, errors='backslashreplace').decode(encoding)
+        return message
+
+
 class _ErrorTrackingHandler(logging.Handler):
     """
     Flags whether an ERROR-or-above record was emitted on the logger it is attached to.
@@ -266,7 +278,7 @@ class ConfigLogger(Logger):
                 logger.addHandler(trace_handler)
                 log_file_paths.append(trace_filename)
 
-        console_handler = logging.StreamHandler(sys.stdout if console_stream is None else console_stream)
+        console_handler = _ConsoleHandler(sys.stdout if console_stream is None else console_stream)
         console_handler.setLevel(logging.INFO)
         console_handler.setFormatter(formatter)
         logger.addHandler(console_handler)
@@ -349,7 +361,7 @@ class APIConfig:
         Check the endpoint invariants.
 
         Args:
-            require_api_key: Require OpenAI credentials; false for offline publication.
+            require_api_key: Require OpenAI credentials; false for offline commands.
 
         Raises:
             ConfigValidationError: On an empty URL or model, an unknown
@@ -757,7 +769,7 @@ class ConfigData:
             environ: Environment for key_env lookups; os.environ by default.
             llm_source: File name of llm_doc for error messages.
             conductor_source: File name of conductor_doc for error messages.
-            require_api_key: Require credentials; false only for offline publication.
+            require_api_key: Require credentials; false for offline commands.
 
         Returns:
             The validated configuration.
@@ -911,7 +923,7 @@ class RunOverrides:
 
         Args:
             data: Configuration loaded from the files.
-            require_api_key: Preserve credential validation except for offline publication.
+            require_api_key: Preserve credential validation except for offline commands.
 
         Returns:
             A new validated ConfigData; data itself when nothing is overridden.
@@ -1058,7 +1070,7 @@ class ConfigFileLoader:
             conductor_path: Path to conductor.toml.
             llm_path: Path to the model profile.
             overrides: Command-line values applied on top of the files.
-            require_api_key: Require credentials; false only for offline publication.
+            require_api_key: Require credentials; false for offline commands.
 
         Returns:
             The validated configuration.

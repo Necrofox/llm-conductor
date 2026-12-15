@@ -440,7 +440,7 @@ def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
 
     def factory(llm_doc, conductor_doc, base_dir):
         data = ConfigData.from_toml(llm_doc, conductor_doc, base_dir=base_dir,
-                                    environ=migration_environ)
+                                    environ=migration_environ, require_api_key=False)
         # Identity services must not create a cache directory. Response-cache
         # selection and conversion belong to the migration coordinator.
         return Config(replace(data, cache_enabled=False), logger)

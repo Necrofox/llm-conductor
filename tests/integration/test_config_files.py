@@ -3,6 +3,7 @@
 Integration tests of the configuration files on disk: the templates of the
 'init' command and Config.create_from_files with a real logger.
 """
+import io
 import logging
 import logging.handlers
 import tomllib
@@ -219,6 +220,22 @@ def test_relative_directories_resolve_from_the_config_file_not_the_cwd(tmp_path,
     for handler in logging.getLogger('conductor').handlers:
         handler.flush()
     assert "debug line reaches the file" in log_files[0].read_text(encoding='utf-8')
+
+
+def test_console_escaping_keeps_utf8_log_text(tmp_path, capsys):
+    message = 'accepted_missing → original: Привет 界'
+    buffer = io.BytesIO()
+    with io.TextIOWrapper(buffer, encoding='cp1251', errors='strict', write_through=True) as stream:
+        logger = ConfigLogger.create(log_dir=str(tmp_path), console_stream=stream,
+                                     extended_diagnostic=True)
+        logger.error(message)
+        for handler in logging.getLogger('conductor').handlers:
+            handler.flush()
+        assert r'\u2192' in buffer.getvalue().decode('cp1251')
+        logs = list(tmp_path.glob('*.log'))
+        assert len(logs) == 2
+        assert all(message in path.read_text(encoding='utf-8') for path in logs)
+    assert capsys.readouterr().err == ''
 
 
 def test_log_file_rotates_daily_with_the_configured_retention(tmp_path):

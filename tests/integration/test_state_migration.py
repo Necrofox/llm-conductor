@@ -19,7 +19,11 @@ from llm_conductor.cli.cache_reconcile import reconcile_caches
 from llm_conductor.cli.main import _dispatch
 from llm_conductor.cli.migrate import UpgradePlanner, render_document
 from llm_conductor.config import Config, ConfigData
-from llm_conductor.constants import CACHE_LOCK_FILENAME, MIGRATION_GUARD_SUFFIX
+from llm_conductor.constants import (
+    CACHE_LOCK_FILENAME,
+    EXIT_CONFIG_ERROR,
+    MIGRATION_GUARD_SUFFIX,
+)
 from llm_conductor.core.io import FileOperations
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.migration import _proof, legacy_key, plan_state_migration
@@ -126,6 +130,44 @@ def planner(root, files=None):
 def contents(root):
     return {path.relative_to(root).as_posix(): path.read_bytes()
             for path in root.rglob('*') if path.is_file()}
+
+
+@pytest.mark.parametrize('current_profile', [False, True])
+@pytest.mark.parametrize('env_value', [None, '', '   '])
+def test_offline_migration_preserves_accepted_work_without_credentials(
+        tmp_path, monkeypatch, current_profile, env_value):
+    restore(tmp_path, 'openai')
+    monkeypatch.setenv('LLMC_CONFIG', str(tmp_path / 'conductor.toml'))
+    monkeypatch.setattr(time, 'time', lambda: EVIDENCE['timestamp'])
+    target = str(tmp_path / 'job.toml')
+    if current_profile:
+        assert _dispatch(['migrate', '--target', target]) == 0
+    for path in tmp_path.glob('llm*.toml'):
+        document = tomllib.loads(path.read_text(encoding='utf-8'))
+        for operation in ('translation', 'verification'):
+            key_env = f'LLMC_TEST_MIGRATION_{operation.upper()}_KEY'
+            document[operation]['api'].update(key='', key_env=key_env)
+            if env_value is None:
+                monkeypatch.delenv(key_env, raising=False)
+            else:
+                monkeypatch.setenv(key_env, env_value)
+        document['preflight']['check_availability'] = True
+        path.write_text(render_document(document), encoding='utf-8')
+    old = load_review_snapshot(str(tmp_path / 'result'), FileOperations())
+    before = contents(tmp_path)
+    with responses.RequestsMock() as http:
+        assert _dispatch(['migrate', '--target', target, '--dry-run']) == 0
+        assert contents(tmp_path) == before
+        assert _dispatch(['migrate', '--target', target]) == 0
+        after = contents(tmp_path)
+        assert _dispatch(['migrate', '--target', target, '--dry-run']) == 0
+        assert _dispatch(['migrate', '--target', target]) == 0
+        assert contents(tmp_path) == after
+        assert len(http.calls) == 0
+    current = load_review_snapshot(str(tmp_path / 'result'), FileOperations())
+    assert [(row.stage, row.leaf_path, row.value) for row in current.leaves] == [
+        (row.stage, row.leaf_path, row.value) for row in old.leaves]
+    assert _dispatch(['check']) == EXIT_CONFIG_ERROR
 
 
 @pytest.mark.parametrize('name', ['omitted', 'init', 'custom_ollama', 'custom_openai'])

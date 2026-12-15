@@ -76,6 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document offline migration credentials and extend regressions for missing or
+  blank key environments, accepted-state preservation and repeat migration.
+  Cover cp1251, cp1252, ASCII and UTF-8 console output; add two mutation checks
+  and frozen CLI checks for credential-free migration and redirected
+  publication details.
 - Share pure request identity, stage compatibility checks and offline work locks
   between publication and existing cache/review/audit paths without changing
   request keys or accepted-progress formats (#45).
@@ -104,6 +109,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allow offline `migrate` and `migrate --dry-run` without API credentials for
+  both legacy and current profiles, while retaining other configuration checks
+  and making no endpoint probes, even with preflight enabled.
+- Preserve console diagnostics in limited stream encodings, including redirected
+  Windows output, by escaping only unsupported characters such as
+  `publish --details` arrows and leaf paths. Keep the stream encoding and error
+  policy unchanged; UTF-8 log files retain the original text.
 - Reject orphaned accepted progress before publication writes, including readable
   schemas without declared foreign keys. Preserve deeply nested subtrees beyond
   the publication traversal limit without recursive copying (#45).

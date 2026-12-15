@@ -48,6 +48,14 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ('upgrade_requires_credentials', 'llm_conductor/cli/main.py',
+     'environ=migration_environ, require_api_key=False)',
+     'environ=migration_environ, require_api_key=True)',
+     'offline migration requires live API credentials'),
+    ('console_encoding_unchecked', 'llm_conductor/config.py',
+     "            return message.encode(encoding, errors='backslashreplace').decode(encoding)",
+     '            return message',
+     'legacy console encodings drop Unicode diagnostics'),
     ('publish_snapshot_integrity_unchecked', 'llm_conductor/core/progress.py',
      "        if connection.execute('PRAGMA foreign_key_check').fetchone() is not None:\n            raise ProgressError('accepted progress has invalid dependencies')\n        snapshot = _review_snapshot(connection)\n        if connection.execute('SELECT COUNT(*) FROM leaf').fetchone()[0] != len(snapshot.leaves):\n            raise ProgressError('accepted progress contains rows without stage headers')",
      '        snapshot = _review_snapshot(connection)',

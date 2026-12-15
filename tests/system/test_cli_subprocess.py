@@ -23,12 +23,12 @@ from llm_conductor.core.locking import FileLock
 from tests.system.harness import ENTRY_POINT
 
 
-def _run(tmp_path, *args):
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8",
+def _run(tmp_path, *args, io_encoding='utf-8'):
+    env = {**os.environ, "PYTHONIOENCODING": io_encoding,
            CONFIG_PATH_ENV_VAR: str(tmp_path / "conductor.toml")}
     return subprocess.run(
         [sys.executable, str(ENTRY_POINT), *args],
-        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+        cwd=tmp_path, capture_output=True, text=True, encoding=io_encoding, env=env, timeout=60,
         check=False,      # the exit code is what is being checked
     )
 
