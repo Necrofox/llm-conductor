@@ -54,6 +54,20 @@ def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(
     assert selected[:len(related_paths)] == related_paths
 
 
+def test_contract_mutations_select_independent_meta_suite(runner, tmp_path, monkeypatch):
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, '', '')
+
+    monkeypatch.setattr(runner.subprocess, 'run', run)
+    assert runner._run_pytest(tmp_path, priority='v10_contracts')[0] == 'SURVIVED'
+    command, = commands
+    assert [item for item in command if item.endswith('.py')] == ['tests/meta/test_v10_contracts.py']
+    assert command[command.index('-m', 3) + 1] == 'not live'
+
+
 def test_restored_same_size_source_does_not_reuse_mutated_bytecode(runner, tmp_path, monkeypatch):
     source = tmp_path / 'subject.py'
     fixed_timestamp = 1_700_000_000

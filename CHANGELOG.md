@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Define the [1.2.0 v10 contracts](doc/contracts.md) for managed TOML,
+  SQLite, request identities, reports, protected migration artifacts,
+  review, cache obligations and prepared request prefixes. Include
+  independent schema, grammar, identity, receipt and negative conformance
+  fixtures for the subsequent implementation tasks (#51).
+- Freeze the supported v1.1.4 and v1.1.5 source interpretation and capture
+  reproducible offline request payloads, complete source keys, validation,
+  accepted state, cache ownership and recovery evidence. Keep historical
+  readers and semantic protocols isolated from ordinary CLI commands (#51).
+
+### Fixed
+
+- Refuse damaged or unsupported released SQLite layouts before migration
+  writes, including views substituted for required tables and inconsistent
+  revision/generation allocators. Preserve the historical high-water records
+  needed to prove later migrations. Check prepared state against the
+  destination's supported schema before publication (#51).
+- Use released cache filenames, key versions, timestamps, reply decoding
+  and ownership rules for source transfer proof. Retain the stricter proof
+  requirement for historical timestamps and malformed tuple values (#51).
+- Resolve v10 contract inconsistencies for historical empty context regexes,
+  native cache value/revocation evidence, confirmation and durability
+  receipts, exact digest length and typed structural addresses. Expand
+  regression and mutation checks for SQLite, cache, source isolation and
+  the normative schemas (#51).
+
 ## [1.1.5] - 2026-12-15
 
 ### Added

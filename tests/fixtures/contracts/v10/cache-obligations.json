@@ -1,0 +1,538 @@
+{
+    "cases": [
+        {
+            "id": "historical-pending",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/cache",
+                    "file_path": "/fixture/cache/verification_cache.json",
+                    "operation": "verification",
+                    "cache_schema_version": null,
+                    "request_key_version": 6,
+                    "request_key": "33d2b5160963682e935825ddc68da2e9"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/new-cache",
+                        "file_path": "/fixture/new-cache/refine_cache.json",
+                        "operation": "refine",
+                        "cache_schema_version": 10,
+                        "request_key_version": 10,
+                        "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "revoked_pending"
+            },
+            "valid": true
+        },
+        {
+            "id": "historical-unknown-digest",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/cache",
+                    "file_path": "/fixture/cache/verification_cache.json",
+                    "operation": "verification",
+                    "cache_schema_version": null,
+                    "request_key_version": 6,
+                    "request_key": "33d2b5160963682e935825ddc68da2e9"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/new-cache",
+                        "file_path": "/fixture/new-cache/refine_cache.json",
+                        "operation": "refine",
+                        "cache_schema_version": 10,
+                        "request_key_version": 10,
+                        "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": null,
+                "revoked_value_digest": null,
+                "resolution": "revoked_pending"
+            },
+            "valid": true
+        },
+        {
+            "id": "historical-resolved",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/cache",
+                    "file_path": "/fixture/cache/verification_cache.json",
+                    "operation": "verification",
+                    "cache_schema_version": null,
+                    "request_key_version": 6,
+                    "request_key": "33d2b5160963682e935825ddc68da2e9"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/new-cache",
+                        "file_path": "/fixture/new-cache/refine_cache.json",
+                        "operation": "refine",
+                        "cache_schema_version": 10,
+                        "request_key_version": 10,
+                        "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "resolved"
+            },
+            "valid": true
+        },
+        {
+            "id": "historical-conflict",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/cache",
+                    "file_path": "/fixture/cache/verification_cache.json",
+                    "operation": "verification",
+                    "cache_schema_version": null,
+                    "request_key_version": 6,
+                    "request_key": "33d2b5160963682e935825ddc68da2e9"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/new-cache",
+                        "file_path": "/fixture/new-cache/refine_cache.json",
+                        "operation": "refine",
+                        "cache_schema_version": 10,
+                        "request_key_version": 10,
+                        "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "conflict"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-pending",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": false,
+                "revoked": false,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": null,
+                "resolution": "pending"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-confirmed",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": false,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": null,
+                "resolution": "confirmed"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-revoked",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "revoked_pending"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-resolved",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "resolved"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-conflict",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "conflict"
+            },
+            "valid": true
+        },
+        {
+            "id": "native-missing-digest",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": false,
+                "revoked": false,
+                "value_digest": null,
+                "revoked_value_digest": null,
+                "resolution": "pending"
+            },
+            "valid": false
+        },
+        {
+            "id": "native-revoked-missing-digest",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": null,
+                "resolution": "revoked_pending"
+            },
+            "valid": false
+        },
+        {
+            "id": "nonrevoked-digest",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": false,
+                "revoked": false,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "resolution": "pending"
+            },
+            "valid": false
+        },
+        {
+            "id": "confirmed-pending-contradiction",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": false,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": null,
+                "resolution": "pending"
+            },
+            "valid": false
+        },
+        {
+            "id": "native-invalid-version",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": null,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": false,
+                "revoked": false,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": null,
+                "resolution": "pending"
+            },
+            "valid": false
+        },
+        {
+            "id": "native-wrong-revocation-digest",
+            "obligation": {
+                "operation_id": "0000000000000000000000000000002a",
+                "address": {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                },
+                "counterparts": [
+                    {
+                        "directory": "/fixture/cache",
+                        "file_path": "/fixture/cache/verification_cache.json",
+                        "operation": "verification",
+                        "cache_schema_version": null,
+                        "request_key_version": 6,
+                        "request_key": "33d2b5160963682e935825ddc68da2e9"
+                    }
+                ],
+                "confirmed": true,
+                "revoked": true,
+                "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+                "revoked_value_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+                "resolution": "revoked_pending"
+            },
+            "valid": false
+        }
+    ],
+    "late_source": {
+        "released_scenario": "deferred_undo",
+        "source_cache_file": "cache/verification_cache.json",
+        "archived_entry": {
+            "value": "Ручная проверка",
+            "timestamp": 1900000000.0,
+            "cache_key_version": 6,
+            "original_key": [
+                "Перевод",
+                ""
+            ],
+            "path": "b",
+            "fingerprints": {
+                "cache_key_version": "1679091c5a88",
+                "operation_type": "fbad4b6f1e71",
+                "model": "a8ef46d9f757",
+                "system_prompt": "7dce12200496",
+                "prompt_template": "3aad94a29133",
+                "hints": "d41d8cd98f00",
+                "glossary": "d41d8cd98f00",
+                "sampling": "64256d82f4e2",
+                "api_url": "789ecfa4fcf4",
+                "allowed_scripts": "d75171398898",
+                "content_rules": "0f86d120817b"
+            },
+            "value_hash": "b93e8b66b6319a40df9884bb15e6f990",
+            "review_operation": "0000000000000000000000000000002a"
+        },
+        "registration": {
+            "operation_id": "0000000000000000000000000000002a",
+            "address": {
+                "directory": "/fixture/cache",
+                "file_path": "/fixture/cache/verification_cache.json",
+                "operation": "verification",
+                "cache_schema_version": null,
+                "request_key_version": 6,
+                "request_key": "33d2b5160963682e935825ddc68da2e9"
+            },
+            "counterparts": [
+                {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                }
+            ],
+            "confirmed": true,
+            "revoked": true,
+            "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+            "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+            "resolution": "revoked_pending"
+        },
+        "after_cleanup": {
+            "operation_id": "0000000000000000000000000000002a",
+            "address": {
+                "directory": "/fixture/cache",
+                "file_path": "/fixture/cache/verification_cache.json",
+                "operation": "verification",
+                "cache_schema_version": null,
+                "request_key_version": 6,
+                "request_key": "33d2b5160963682e935825ddc68da2e9"
+            },
+            "counterparts": [
+                {
+                    "directory": "/fixture/new-cache",
+                    "file_path": "/fixture/new-cache/refine_cache.json",
+                    "operation": "refine",
+                    "cache_schema_version": 10,
+                    "request_key_version": 10,
+                    "request_key": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+                }
+            ],
+            "confirmed": true,
+            "revoked": true,
+            "value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+            "revoked_value_digest": "40f47a9eda2d9f63c5b6a79f4cd109a8bae5d1d85dd5ce841c5adb30bf02e0cd",
+            "resolution": "resolved"
+        },
+        "selected_cache": false,
+        "undo_reset": true,
+        "late_seed_allowed": false
+    }
+}

@@ -1,0 +1,4839 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:llm-conductor:contracts:managed-json:10",
+    "title": "LLM-Conductor v10 managed JSON and JSONL documents",
+    "oneOf": [
+        {
+            "$ref": "#/$defs/run_report"
+        },
+        {
+            "$ref": "#/$defs/leaf_sidecar"
+        },
+        {
+            "$ref": "#/$defs/usage_report"
+        },
+        {
+            "$ref": "#/$defs/heartbeat"
+        },
+        {
+            "$ref": "#/$defs/export_report"
+        },
+        {
+            "$ref": "#/$defs/review_package"
+        },
+        {
+            "$ref": "#/$defs/review_import_preview"
+        },
+        {
+            "$ref": "#/$defs/request_preview"
+        },
+        {
+            "$ref": "#/$defs/response_cache"
+        },
+        {
+            "$ref": "#/$defs/work_owner"
+        },
+        {
+            "$ref": "#/$defs/request_prefix_catalog"
+        },
+        {
+            "$ref": "#/$defs/request_prefix_binding"
+        },
+        {
+            "$ref": "#/$defs/request_prefix"
+        },
+        {
+            "$ref": "#/$defs/migration_guard"
+        },
+        {
+            "$ref": "#/$defs/migration_journal"
+        },
+        {
+            "$ref": "#/$defs/review_undo_journal"
+        },
+        {
+            "$ref": "#/$defs/rejected_reply_metadata"
+        }
+    ],
+    "$defs": {
+        "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+        },
+        "legacy_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "minLength": 32,
+            "maxLength": 32
+        },
+        "relative_path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)(?:\\.{1,2}|[A-Za-z]:[^/]*)(?:/|$))[^/\\\\\\x00-\\x1f]+(?:/[^/\\\\\\x00-\\x1f]+)*$(?![\\s\\S])"
+        },
+        "key_path": {
+            "type": "array",
+            "items": {
+                "oneOf": [
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                ]
+            }
+        },
+        "stage": {
+            "enum": [
+                "transform",
+                "refine"
+            ]
+        },
+        "usage_stage": {
+            "enum": [
+                "transform",
+                "refine",
+                "preflight"
+            ]
+        },
+        "protocol": {
+            "enum": [
+                "ollama",
+                "openai"
+            ]
+        },
+        "source_version": {
+            "enum": [
+                "1.1.4",
+                "1.1.5",
+                "1.2.0"
+            ]
+        },
+        "status": {
+            "enum": [
+                "accepted",
+                "skipped",
+                "blocked",
+                "degraded"
+            ]
+        },
+        "result_source": {
+            "enum": [
+                "model",
+                "cache",
+                "dedup",
+                "resume"
+            ]
+        },
+        "origin": {
+            "enum": [
+                "model",
+                "cache",
+                "dedup",
+                "resume",
+                "legacy",
+                "import"
+            ]
+        },
+        "input_kind": {
+            "enum": [
+                "original",
+                "accepted_transform",
+                "frozen_draft"
+            ]
+        },
+        "exit_code": {
+            "enum": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                130
+            ]
+        },
+        "error_code": {
+            "enum": [
+                "internal_error",
+                "invalid_argument",
+                "invalid_input",
+                "invalid_configuration",
+                "unsupported_version",
+                "invalid_format",
+                "invalid_path",
+                "path_conflict",
+                "owner_conflict",
+                "lock_unavailable",
+                "api_unavailable",
+                "network",
+                "parse",
+                "truncated",
+                "refusal",
+                "rejected",
+                "failure_ratio_exceeded",
+                "consecutive_failures",
+                "mandatory_write_failed",
+                "read_failed",
+                "cache_cleanup_failed",
+                "interrupted",
+                "write_failed",
+                "replace_failed",
+                "durability_failed",
+                "commit_unknown",
+                "rollback_failed",
+                "recovery_required",
+                "permission_denied",
+                "access_unverified",
+                "source_unavailable",
+                "source_conflict",
+                "request_incompatible",
+                "invalid_dependency",
+                "prefix_invalid",
+                "invalid_review",
+                "stale_review",
+                "conflicting_answers"
+            ]
+        },
+        "reason_code": {
+            "enum": [
+                "empty_input",
+                "whitespace_only",
+                "excluded_content",
+                "format_only",
+                "depth_limit",
+                "transform_missing",
+                "transform_degraded",
+                "refine_missing",
+                "input_missing",
+                "original_missing",
+                "draft_missing",
+                "dependency_missing",
+                "dependency_changed",
+                "provenance_unavailable",
+                "provenance_changed",
+                "source_changed",
+                "profile_changed",
+                "request_key_mismatch",
+                "stage_fingerprint_mismatch",
+                "invalid_identity",
+                "accepted_missing",
+                "candidate_unavailable",
+                "candidate_rejected",
+                "newline_in_reply",
+                "tag_marker_mismatch",
+                "fabricated_tag",
+                "invalid_tag_nesting",
+                "tag_nesting_skipped",
+                "response_too_long",
+                "foreign_script",
+                "unexpected_latin",
+                "response_type_invalid",
+                "network",
+                "parse",
+                "truncated",
+                "refusal",
+                "interrupted",
+                "cache_expired",
+                "cache_revoked",
+                "cache_conflict",
+                "cache_disabled",
+                "cache_not_checked",
+                "prefix_missing",
+                "prefix_duplicate",
+                "prefix_stale",
+                "prefix_corrupt",
+                "prefix_wrong_owner",
+                "prefix_unsupported_version",
+                "prefix_invalid_address",
+                "missing_marker",
+                "repeated_marker",
+                "unresolved_setup_marker",
+                "invalid_template",
+                "unused_context",
+                "unused_glossary",
+                "source_version_ambiguous",
+                "unsupported_source",
+                "source_evidence_missing",
+                "payload_mismatch",
+                "accepted_identity_mismatch",
+                "review_revision_changed",
+                "review_unchanged",
+                "review_conflict",
+                "path_alias",
+                "owner_mismatch",
+                "foreign_guard",
+                "external_change",
+                "missing_backup",
+                "permission_conflict",
+                "permission_unverified",
+                "commit_unknown",
+                "recovery_pending",
+                "not_selected",
+                "not_checked",
+                "forced_stop",
+                "write_failed",
+                "replace_failed",
+                "durability_failed",
+                "rollback_failed",
+                "internal_error"
+            ]
+        },
+        "address": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stage",
+                "key_path"
+            ],
+            "additionalProperties": false
+        },
+        "file_stage": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stage"
+            ],
+            "additionalProperties": false
+        },
+        "job": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "kind": {
+                    "enum": [
+                        "json",
+                        "manifest"
+                    ]
+                }
+            },
+            "required": [
+                "path",
+                "name",
+                "kind"
+            ],
+            "additionalProperties": false
+        },
+        "cause": {
+            "type": "object",
+            "properties": {
+                "exit_code": {
+                    "$ref": "#/$defs/exit_code"
+                },
+                "error_code": {
+                    "$ref": "#/$defs/error_code"
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "message": {
+                    "type": "string"
+                },
+                "relative_path": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/relative_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stage": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/stage"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "key_path": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/key_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "exit_code",
+                "error_code",
+                "reason_code",
+                "message",
+                "relative_path",
+                "stage",
+                "key_path"
+            ],
+            "additionalProperties": false
+        },
+        "execution": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "enum": [
+                        "running",
+                        "succeeded",
+                        "interrupted",
+                        "failed"
+                    ]
+                },
+                "exit_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/exit_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stop_requested": {
+                    "type": "boolean"
+                },
+                "causes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/cause"
+                    }
+                }
+            },
+            "required": [
+                "status",
+                "exit_code",
+                "stop_requested",
+                "causes"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "running"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "exit_code": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "succeeded"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "exit_code": {
+                                "const": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "interrupted"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "exit_code": {
+                                "const": 130
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "failed"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "exit_code": {
+                                "enum": [
+                                    1,
+                                    2,
+                                    3,
+                                    4,
+                                    5,
+                                    6,
+                                    7,
+                                    8
+                                ]
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "result": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "oneOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "complete"
+            ],
+            "additionalProperties": false
+        },
+        "receipt": {
+            "type": "object",
+            "properties": {
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "action": {
+                    "enum": [
+                        "create",
+                        "replace",
+                        "remove",
+                        "move",
+                        "unchanged",
+                        "skip"
+                    ]
+                },
+                "effect": {
+                    "enum": [
+                        "not_started",
+                        "unchanged",
+                        "replaced",
+                        "removed",
+                        "unknown"
+                    ]
+                },
+                "written": {
+                    "oneOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "durability": {
+                    "enum": [
+                        "not_applicable",
+                        "confirmed",
+                        "failed",
+                        "unknown"
+                    ]
+                },
+                "before_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "after_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "operation_id",
+                "path",
+                "action",
+                "effect",
+                "written",
+                "durability",
+                "before_digest",
+                "after_digest",
+                "error_code",
+                "reason_code"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "const": "replaced"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "written": {
+                                "const": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "const": "unknown"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "written": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "not_started",
+                                    "unchanged",
+                                    "removed"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "written": {
+                                "const": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "action": {
+                                "enum": [
+                                    "create",
+                                    "replace"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "not_started",
+                                    "replaced",
+                                    "unknown"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "action": {
+                                "const": "remove"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "not_started",
+                                    "removed",
+                                    "unknown"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "action": {
+                                "const": "move"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "not_started",
+                                    "replaced",
+                                    "removed",
+                                    "unknown"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "action": {
+                                "const": "unchanged"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "effect": {
+                                "const": "unchanged"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "action": {
+                                "const": "skip"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "effect": {
+                                "const": "not_started"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "not_started",
+                                    "unchanged"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "durability": {
+                                "const": "not_applicable"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "enum": [
+                                    "replaced",
+                                    "removed"
+                                ]
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "durability": {
+                                "enum": [
+                                    "confirmed",
+                                    "failed",
+                                    "unknown"
+                                ]
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "const": "removed"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "after_digest": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "effect": {
+                                "const": "unknown"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "durability": {
+                                "const": "unknown"
+                            },
+                            "error_code": {
+                                "$ref": "#/$defs/error_code"
+                            },
+                            "reason_code": {
+                                "$ref": "#/$defs/reason_code"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "durability": {
+                                "const": "failed"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "error_code": {
+                                "const": "durability_failed"
+                            },
+                            "reason_code": {
+                                "const": "durability_failed"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "durability": {
+                                "const": "unknown"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "error_code": {
+                                "$ref": "#/$defs/error_code"
+                            },
+                            "reason_code": {
+                                "$ref": "#/$defs/reason_code"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "commit_receipt": {
+            "type": "object",
+            "properties": {
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "commit": {
+                    "enum": [
+                        "not_committed",
+                        "committed",
+                        "unknown"
+                    ]
+                },
+                "rollback": {
+                    "enum": [
+                        "not_required",
+                        "restored",
+                        "pending",
+                        "unknown"
+                    ]
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "operation_id",
+                "commit",
+                "rollback",
+                "error_code",
+                "reason_code"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "commit": {
+                                "const": "committed"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "rollback": {
+                                "const": "not_required"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "rollback": {
+                                "const": "restored"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit": {
+                                "const": "not_committed"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "commit": {
+                                "const": "unknown"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "error_code": {
+                                "$ref": "#/$defs/error_code"
+                            },
+                            "reason_code": {
+                                "$ref": "#/$defs/reason_code"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "leaf_record": {
+            "type": "object",
+            "properties": {
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "status": {
+                    "$ref": "#/$defs/status"
+                },
+                "result_source": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/result_source"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "origin": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/origin"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "input_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "output_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "request_key": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/reason_code"
+                    },
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "key_path",
+                "stage",
+                "status",
+                "result_source",
+                "origin",
+                "input_digest",
+                "output_digest",
+                "request_key",
+                "reason_code",
+                "error_code",
+                "warnings"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "accepted"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "result_source": {
+                                "$ref": "#/$defs/result_source"
+                            },
+                            "origin": {
+                                "$ref": "#/$defs/origin"
+                            },
+                            "input_digest": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "output_digest": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "request_key": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "reason_code": {
+                                "type": "null"
+                            },
+                            "error_code": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "result_source": {
+                                "type": "null"
+                            },
+                            "origin": {
+                                "type": "null"
+                            },
+                            "reason_code": {
+                                "$ref": "#/$defs/reason_code"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "excluded_subtree": {
+            "type": "object",
+            "properties": {
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "reason_code": {
+                    "const": "depth_limit"
+                }
+            },
+            "required": [
+                "key_path",
+                "reason_code"
+            ],
+            "additionalProperties": false
+        },
+        "run_file": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/stage"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "complete": {
+                    "oneOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/leaf_record"
+                    }
+                },
+                "excluded_subtrees": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/excluded_subtree"
+                    }
+                },
+                "outputs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/receipt"
+                    }
+                }
+            },
+            "required": [
+                "relative_path",
+                "stages",
+                "complete",
+                "records",
+                "excluded_subtrees",
+                "outputs"
+            ],
+            "additionalProperties": false
+        },
+        "status_counts": {
+            "type": "object",
+            "properties": {
+                "accepted": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "skipped": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "blocked": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "degraded": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "accepted",
+                "skipped",
+                "blocked",
+                "degraded"
+            ],
+            "additionalProperties": false
+        },
+        "source_counts": {
+            "type": "object",
+            "properties": {
+                "model": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "cache": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "dedup": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "resume": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "model",
+                "cache",
+                "dedup",
+                "resume"
+            ],
+            "additionalProperties": false
+        },
+        "run_summary": {
+            "type": "object",
+            "properties": {
+                "stage_results": {
+                    "type": "object",
+                    "properties": {
+                        "transform": {
+                            "$ref": "#/$defs/status_counts"
+                        },
+                        "refine": {
+                            "$ref": "#/$defs/status_counts"
+                        }
+                    },
+                    "required": [
+                        "transform",
+                        "refine"
+                    ],
+                    "additionalProperties": false
+                },
+                "accepted_by_source": {
+                    "type": "object",
+                    "properties": {
+                        "transform": {
+                            "$ref": "#/$defs/source_counts"
+                        },
+                        "refine": {
+                            "$ref": "#/$defs/source_counts"
+                        }
+                    },
+                    "required": [
+                        "transform",
+                        "refine"
+                    ],
+                    "additionalProperties": false
+                },
+                "degraded_leaves": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "stage_results",
+                "accepted_by_source",
+                "degraded_leaves"
+            ],
+            "additionalProperties": false
+        },
+        "run_report": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "run_report"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "job": {
+                    "$ref": "#/$defs/job"
+                },
+                "work_dir": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "execution": {
+                    "$ref": "#/$defs/execution"
+                },
+                "result": {
+                    "$ref": "#/$defs/result"
+                },
+                "summary": {
+                    "$ref": "#/$defs/run_summary"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/run_file"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "run_id",
+                "job",
+                "work_dir",
+                "execution",
+                "result",
+                "summary",
+                "files"
+            ],
+            "additionalProperties": false
+        },
+        "leaf_sidecar": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "leaf_sidecar"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "owner_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "run_id": {
+                                "oneOf": [
+                                    {
+                                        "type": "string",
+                                        "minLength": 1
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "record": {
+                                "$ref": "#/$defs/sidecar_leaf_record"
+                            }
+                        },
+                        "required": [
+                            "run_id",
+                            "record"
+                        ],
+                        "additionalProperties": false,
+                        "allOf": [
+                            {
+                                "if": {
+                                    "properties": {
+                                        "run_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "then": {
+                                    "properties": {
+                                        "record": {
+                                            "$ref": "#/$defs/leaf_record"
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "owner_digest",
+                "relative_path",
+                "records"
+            ],
+            "additionalProperties": false
+        },
+        "attempt": {
+            "type": "object",
+            "properties": {
+                "attempt_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "attempt_number": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "protocol": {
+                    "$ref": "#/$defs/protocol"
+                },
+                "stage": {
+                    "$ref": "#/$defs/usage_stage"
+                },
+                "model": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "relative_path": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/relative_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "key_path": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/key_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "request_key": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outcome": {
+                    "enum": [
+                        "success",
+                        "failed",
+                        "rejected"
+                    ]
+                },
+                "input_tokens": {
+                    "oneOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "output_tokens": {
+                    "oneOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "usage_unknown": {
+                    "type": "boolean"
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "attempt_id",
+                "attempt_number",
+                "protocol",
+                "stage",
+                "model",
+                "relative_path",
+                "key_path",
+                "request_key",
+                "outcome",
+                "input_tokens",
+                "output_tokens",
+                "usage_unknown",
+                "error_code",
+                "reason_code"
+            ],
+            "additionalProperties": false
+        },
+        "usage_bucket": {
+            "type": "object",
+            "properties": {
+                "protocol": {
+                    "$ref": "#/$defs/protocol"
+                },
+                "model": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "stage": {
+                    "$ref": "#/$defs/usage_stage"
+                },
+                "attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "successful_attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "rejected_attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "failed_attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "unknown_usage_attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "input_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "output_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "total_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "protocol",
+                "model",
+                "stage",
+                "attempts",
+                "successful_attempts",
+                "rejected_attempts",
+                "failed_attempts",
+                "unknown_usage_attempts",
+                "input_tokens",
+                "output_tokens",
+                "total_tokens"
+            ],
+            "additionalProperties": false
+        },
+        "usage_report": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "usage_report"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "execution": {
+                    "$ref": "#/$defs/execution"
+                },
+                "by_protocol_model_stage": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/usage_bucket"
+                    }
+                },
+                "preflight": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/usage_bucket"
+                    }
+                },
+                "unknown_usage_attempts": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "non_api": {
+                    "type": "object",
+                    "properties": {
+                        "transform": {
+                            "$ref": "#/$defs/source_counts"
+                        },
+                        "refine": {
+                            "$ref": "#/$defs/source_counts"
+                        }
+                    },
+                    "required": [
+                        "transform",
+                        "refine"
+                    ],
+                    "additionalProperties": false
+                },
+                "attempts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/attempt"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "run_id",
+                "execution",
+                "by_protocol_model_stage",
+                "preflight",
+                "unknown_usage_attempts",
+                "non_api",
+                "attempts"
+            ],
+            "additionalProperties": false
+        },
+        "heartbeat": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "heartbeat"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "job": {
+                    "$ref": "#/$defs/job"
+                },
+                "work_dir": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "execution": {
+                    "$ref": "#/$defs/execution"
+                },
+                "result": {
+                    "$ref": "#/$defs/result"
+                },
+                "sequence": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "elapsed_seconds": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "last_progress_at": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "activity": {
+                    "enum": [
+                        "starting",
+                        "preflight",
+                        "processing",
+                        "waiting_http",
+                        "retry_backoff",
+                        "finalizing",
+                        "terminal"
+                    ]
+                },
+                "stop": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "accepted": {
+                                    "type": "boolean"
+                                },
+                                "signal": {
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "wait": {
+                                    "enum": [
+                                        "checkpoint",
+                                        "current_response",
+                                        "repeated"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "accepted",
+                                "signal",
+                                "wait"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/stage"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "profile": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "path",
+                        "name"
+                    ],
+                    "additionalProperties": false
+                },
+                "progress": {
+                    "type": "object",
+                    "properties": {
+                        "percent": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                        },
+                        "files_done": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "files_total": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "file_index": {
+                            "oneOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "current_file": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/$defs/relative_path"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "stage": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/$defs/stage"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "leaves_done": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "leaves_total": {
+                            "oneOf": [
+                                {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ]
+                        },
+                        "speed_leaves_per_min": {
+                            "type": "number",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "percent",
+                        "files_done",
+                        "files_total",
+                        "file_index",
+                        "current_file",
+                        "stage",
+                        "leaves_done",
+                        "leaves_total",
+                        "speed_leaves_per_min"
+                    ],
+                    "additionalProperties": false
+                },
+                "files": {
+                    "type": "object",
+                    "properties": {
+                        "done": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/relative_path"
+                            }
+                        },
+                        "failed": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "relative_path": {
+                                        "$ref": "#/$defs/relative_path"
+                                    },
+                                    "error_code": {
+                                        "$ref": "#/$defs/error_code"
+                                    },
+                                    "reason_code": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/$defs/reason_code"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "relative_path",
+                                    "error_code",
+                                    "reason_code"
+                                ],
+                                "additionalProperties": false
+                            }
+                        },
+                        "pending": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/relative_path"
+                            }
+                        }
+                    },
+                    "required": [
+                        "done",
+                        "failed",
+                        "pending"
+                    ],
+                    "additionalProperties": false
+                },
+                "problems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/cause"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "run_id",
+                "job",
+                "work_dir",
+                "execution",
+                "result",
+                "sequence",
+                "updated_at",
+                "elapsed_seconds",
+                "last_progress_at",
+                "activity",
+                "stop",
+                "stages",
+                "profile",
+                "progress",
+                "files",
+                "problems"
+            ],
+            "additionalProperties": false
+        },
+        "export_leaf": {
+            "type": "object",
+            "properties": {
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "output_origin": {
+                    "enum": [
+                        "refine",
+                        "transform",
+                        "original"
+                    ]
+                },
+                "status": {
+                    "enum": [
+                        "accepted",
+                        "skipped",
+                        "blocked",
+                        "missing"
+                    ]
+                },
+                "missing_stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/stage"
+                    },
+                    "uniqueItems": true
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "key_path",
+                "output_origin",
+                "status",
+                "missing_stages",
+                "reason_code"
+            ],
+            "additionalProperties": false
+        },
+        "export_file": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/stage"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "complete": {
+                    "oneOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "source_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "output_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/export_leaf"
+                    }
+                },
+                "excluded_subtrees": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/excluded_subtree"
+                    }
+                },
+                "output": {
+                    "$ref": "#/$defs/receipt"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stages",
+                "complete",
+                "source_digest",
+                "output_digest",
+                "records",
+                "excluded_subtrees",
+                "output"
+            ],
+            "additionalProperties": false
+        },
+        "export_report": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "export_report"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "export_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "job": {
+                    "$ref": "#/$defs/job"
+                },
+                "work_dir": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "execution": {
+                    "$ref": "#/$defs/execution"
+                },
+                "result": {
+                    "$ref": "#/$defs/result"
+                },
+                "summary": {
+                    "type": "object",
+                    "properties": {
+                        "files": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "written_files": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "incomplete_files": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "output_origins": {
+                            "type": "object",
+                            "properties": {
+                                "refine": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "transform": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "original": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "refine",
+                                "transform",
+                                "original"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "required": [
+                        "files",
+                        "written_files",
+                        "incomplete_files",
+                        "output_origins"
+                    ],
+                    "additionalProperties": false
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/export_file"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "export_id",
+                "job",
+                "work_dir",
+                "execution",
+                "result",
+                "summary",
+                "files"
+            ],
+            "additionalProperties": false
+        },
+        "review_record": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "request_key": {
+                    "$ref": "#/$defs/digest"
+                },
+                "stage_fingerprint": {
+                    "$ref": "#/$defs/digest"
+                },
+                "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "input_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "output_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "input_text": {
+                    "type": "string"
+                },
+                "original_text": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "input_kind": {
+                    "$ref": "#/$defs/input_kind"
+                },
+                "origin": {
+                    "$ref": "#/$defs/origin"
+                },
+                "baseline": {
+                    "type": "string"
+                },
+                "answer": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stage",
+                "key_path",
+                "request_key",
+                "stage_fingerprint",
+                "revision",
+                "input_digest",
+                "output_digest",
+                "input_text",
+                "original_text",
+                "input_kind",
+                "origin",
+                "baseline",
+                "answer"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "stage": {
+                                "const": "transform"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "input_kind": {
+                                "const": "original"
+                            },
+                            "original_text": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "input_kind": {
+                                "enum": [
+                                    "accepted_transform",
+                                    "frozen_draft"
+                                ]
+                            },
+                            "original_text": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "review_package": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "review_package"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/review_record"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "records"
+            ],
+            "additionalProperties": false
+        },
+        "review_import_preview": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "review_import_preview"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "dry_run": {
+                    "const": true
+                },
+                "status": {
+                    "enum": [
+                        "ok",
+                        "error"
+                    ]
+                },
+                "exit_code": {
+                    "$ref": "#/$defs/exit_code"
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "message": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "plan": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "direct_edits": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/address"
+                                    }
+                                },
+                                "propagated_updates": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/address"
+                                    }
+                                },
+                                "refine_resets": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/address"
+                                    }
+                                },
+                                "unchanged_records": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/address"
+                                    }
+                                },
+                                "affected_views": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/file_stage"
+                                    }
+                                },
+                                "counts": {
+                                    "type": "object",
+                                    "properties": {
+                                        "direct_edits": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        },
+                                        "propagated_updates": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        },
+                                        "refine_resets": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        },
+                                        "unchanged_records": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        },
+                                        "answer_updates": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        }
+                                    },
+                                    "required": [
+                                        "direct_edits",
+                                        "propagated_updates",
+                                        "refine_resets",
+                                        "unchanged_records",
+                                        "answer_updates"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "required": [
+                                "direct_edits",
+                                "propagated_updates",
+                                "refine_resets",
+                                "unchanged_records",
+                                "affected_views",
+                                "counts"
+                            ],
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "dry_run",
+                "status",
+                "exit_code",
+                "error_code",
+                "reason_code",
+                "message",
+                "plan"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "ok"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "exit_code": {
+                                "const": 0
+                            },
+                            "error_code": {
+                                "type": "null"
+                            },
+                            "reason_code": {
+                                "type": "null"
+                            },
+                            "plan": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "exit_code": {
+                                "enum": [
+                                    1,
+                                    2,
+                                    3,
+                                    7,
+                                    8,
+                                    130
+                                ]
+                            },
+                            "error_code": {
+                                "$ref": "#/$defs/error_code"
+                            },
+                            "plan": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "context_hint": {
+            "type": "object",
+            "properties": {
+                "slot": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "text": {
+                    "type": "string"
+                },
+                "origin": {
+                    "enum": [
+                        "exact",
+                        "rule",
+                        "inherited"
+                    ]
+                },
+                "rule": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "parent": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/key_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "slot",
+                "text",
+                "origin",
+                "rule",
+                "parent"
+            ],
+            "additionalProperties": false
+        },
+        "message": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "enum": [
+                        "system",
+                        "user"
+                    ]
+                },
+                "content": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "role",
+                "content"
+            ],
+            "additionalProperties": false
+        },
+        "ollama_payload": {
+            "type": "object",
+            "properties": {
+                "model": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "oneOf": [
+                        {
+                            "minItems": 1,
+                            "maxItems": 1,
+                            "prefixItems": [
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "user"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "prefixItems": [
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "system"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "user"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                "stream": {
+                    "const": false
+                },
+                "options": {
+                    "type": "object",
+                    "properties": {
+                        "temperature": {
+                            "type": "number"
+                        },
+                        "top_p": {
+                            "type": "number"
+                        },
+                        "top_k": {
+                            "type": "integer"
+                        },
+                        "num_predict": {
+                            "type": "integer"
+                        },
+                        "num_ctx": {
+                            "type": "integer"
+                        },
+                        "repeat_penalty": {
+                            "type": "number"
+                        },
+                        "frequency_penalty": {
+                            "type": "number"
+                        },
+                        "presence_penalty": {
+                            "type": "number"
+                        },
+                        "stop": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                },
+                "keep_alive": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "model",
+                "messages",
+                "stream",
+                "options"
+            ],
+            "additionalProperties": false
+        },
+        "openai_payload": {
+            "type": "object",
+            "properties": {
+                "model": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "oneOf": [
+                        {
+                            "minItems": 1,
+                            "maxItems": 1,
+                            "prefixItems": [
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "user"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "prefixItems": [
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "system"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/$defs/message"
+                                        },
+                                        {
+                                            "properties": {
+                                                "role": {
+                                                    "const": "user"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                "stream": {
+                    "const": false
+                },
+                "max_tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "max_completion_tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "temperature": {
+                    "type": "number"
+                },
+                "top_p": {
+                    "type": "number"
+                },
+                "frequency_penalty": {
+                    "type": "number"
+                },
+                "presence_penalty": {
+                    "type": "number"
+                },
+                "stop": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 4
+                }
+            },
+            "required": [
+                "model",
+                "messages",
+                "stream"
+            ],
+            "additionalProperties": false,
+            "not": {
+                "required": [
+                    "max_tokens",
+                    "max_completion_tokens"
+                ]
+            }
+        },
+        "request_preview": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "request_preview"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "protocol": {
+                    "$ref": "#/$defs/protocol"
+                },
+                "context": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/context_hint"
+                    }
+                },
+                "payload": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/ollama_payload"
+                        },
+                        {
+                            "$ref": "#/$defs/openai_payload"
+                        }
+                    ]
+                },
+                "preliminary": {
+                    "type": "boolean"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "request_key": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "run_id",
+                "relative_path",
+                "key_path",
+                "stage",
+                "protocol",
+                "context",
+                "payload",
+                "preliminary",
+                "note",
+                "request_key"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "protocol": {
+                                "const": "ollama"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "payload": {
+                                "$ref": "#/$defs/ollama_payload"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "payload": {
+                                "$ref": "#/$defs/openai_payload"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "preliminary": {
+                                "const": true
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "request_key": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "request_key": {
+                                "$ref": "#/$defs/digest"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "component_fingerprints": {
+            "type": "object",
+            "properties": {
+                "protocol": {
+                    "$ref": "#/$defs/digest"
+                },
+                "endpoint": {
+                    "$ref": "#/$defs/digest"
+                },
+                "model": {
+                    "$ref": "#/$defs/digest"
+                },
+                "system": {
+                    "$ref": "#/$defs/digest"
+                },
+                "prompt": {
+                    "$ref": "#/$defs/digest"
+                },
+                "sampling": {
+                    "$ref": "#/$defs/digest"
+                },
+                "content": {
+                    "$ref": "#/$defs/digest"
+                },
+                "input_text": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "protocol",
+                "endpoint",
+                "model",
+                "system",
+                "prompt",
+                "sampling",
+                "content",
+                "input_text"
+            ],
+            "additionalProperties": false
+        },
+        "cache_entry": {
+            "type": "object",
+            "properties": {
+                "value": {
+                    "type": "string"
+                },
+                "timestamp": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "fingerprints": {
+                    "$ref": "#/$defs/component_fingerprints"
+                },
+                "review_operation_id": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "value",
+                "timestamp",
+                "fingerprints",
+                "review_operation_id"
+            ],
+            "additionalProperties": false
+        },
+        "response_cache": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "response_cache"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "request_key_version": {
+                    "const": 10
+                },
+                "entries": {
+                    "type": "object",
+                    "propertyNames": {
+                        "$ref": "#/$defs/digest"
+                    },
+                    "additionalProperties": {
+                        "$ref": "#/$defs/cache_entry"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "stage",
+                "request_key_version",
+                "entries"
+            ],
+            "additionalProperties": false
+        },
+        "work_owner": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "work_owner"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "job": {
+                    "$ref": "#/$defs/job"
+                },
+                "work_dir": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "owner_digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "job",
+                "work_dir",
+                "owner_digest"
+            ],
+            "additionalProperties": false
+        },
+        "request_prefix_catalog": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "request_prefix_catalog"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "owner_digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "owner_digest"
+            ],
+            "additionalProperties": false
+        },
+        "request_prefix_binding": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "request_prefix_binding"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "source_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "context_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "glossary_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "content_digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "relative_path",
+                "stage",
+                "source_digest",
+                "context_digest",
+                "glossary_digest",
+                "content_digest"
+            ],
+            "additionalProperties": false
+        },
+        "request_prefix": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "request_prefix"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "prefix": {
+                    "type": "string"
+                },
+                "prefix_digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "relative_path",
+                "stage",
+                "key_path",
+                "prefix",
+                "prefix_digest"
+            ],
+            "additionalProperties": false
+        },
+        "posix_access": {
+            "type": "object",
+            "properties": {
+                "platform": {
+                    "const": "posix"
+                },
+                "uid": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "gid": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "mode": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4095
+                },
+                "access_acl": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "default_acl": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "platform",
+                "uid",
+                "gid",
+                "mode",
+                "access_acl",
+                "default_acl"
+            ],
+            "additionalProperties": false
+        },
+        "windows_access": {
+            "type": "object",
+            "properties": {
+                "platform": {
+                    "const": "windows"
+                },
+                "owner_sid": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "group_sid": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "dacl_sddl": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "dacl_protected": {
+                    "type": "boolean"
+                },
+                "dacl_auto_inherited": {
+                    "type": "boolean"
+                },
+                "file_attributes": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "platform",
+                "owner_sid",
+                "group_sid",
+                "dacl_sddl",
+                "dacl_protected",
+                "dacl_auto_inherited",
+                "file_attributes"
+            ],
+            "additionalProperties": false
+        },
+        "access": {
+            "oneOf": [
+                {
+                    "$ref": "#/$defs/posix_access"
+                },
+                {
+                    "$ref": "#/$defs/windows_access"
+                }
+            ]
+        },
+        "archive_reference": {
+            "type": "object",
+            "properties": {
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "archive_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "operation_id",
+                "archive_id",
+                "digest"
+            ],
+            "additionalProperties": false
+        },
+        "archive_entry": {
+            "type": "object",
+            "properties": {
+                "archive_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "enum": [
+                            "source",
+                            "recovery",
+                            "prepared"
+                        ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "size_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "source_version": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/source_version"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "source_path": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "owner_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "access": {
+                    "$ref": "#/$defs/access"
+                }
+            },
+            "required": [
+                "archive_id",
+                "relative_path",
+                "roles",
+                "digest",
+                "size_bytes",
+                "source_version",
+                "source_path",
+                "owner_digest",
+                "access"
+            ],
+            "additionalProperties": false
+        },
+        "source_binding": {
+            "type": "object",
+            "properties": {
+                "binding_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "source_version": {
+                    "enum": [
+                        "1.1.4",
+                        "1.1.5"
+                    ]
+                },
+                "original_path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "artifact_kind": {
+                    "$ref": "#/$defs/artifact_kind"
+                },
+                "source_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "source_ref": {
+                    "$ref": "#/$defs/archive_reference"
+                },
+                "target_path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "target_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "owner_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "dependencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/archive_reference"
+                    }
+                }
+            },
+            "required": [
+                "binding_id",
+                "source_version",
+                "original_path",
+                "artifact_kind",
+                "source_digest",
+                "source_ref",
+                "target_path",
+                "target_digest",
+                "owner_digest",
+                "dependencies"
+            ],
+            "additionalProperties": false
+        },
+        "migration_artifact": {
+            "type": "object",
+            "properties": {
+                "artifact_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "artifact_kind": {
+                    "$ref": "#/$defs/artifact_kind"
+                },
+                "owner_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "action": {
+                    "enum": [
+                        "create",
+                        "replace",
+                        "move",
+                        "unchanged",
+                        "archive",
+                        "remove"
+                    ]
+                },
+                "old_path": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "new_path": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "before_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "after_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "backup": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/archive_reference"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "prepared": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/archive_reference"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "original_access": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/access"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "installed_access": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/access"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "dependencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/archive_reference"
+                    }
+                },
+                "receipt": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/receipt"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "artifact_id",
+                "artifact_kind",
+                "owner_digest",
+                "action",
+                "old_path",
+                "new_path",
+                "before_digest",
+                "after_digest",
+                "backup",
+                "prepared",
+                "original_access",
+                "installed_access",
+                "dependencies",
+                "receipt"
+            ],
+            "additionalProperties": false
+        },
+        "guard": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "journal_path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "path",
+                "journal_path",
+                "operation_id"
+            ],
+            "additionalProperties": false
+        },
+        "migration_guard": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "migration_guard"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "journal_path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "path",
+                "journal_path",
+                "operation_id"
+            ],
+            "additionalProperties": false
+        },
+        "migration_journal": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "migration_journal"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "state": {
+                    "enum": [
+                        "PLANNED",
+                        "PREPARED",
+                        "APPLYING",
+                        "RESTORING",
+                        "COMMITTED",
+                        "RESTORED"
+                    ]
+                },
+                "commit_receipt": {
+                    "$ref": "#/$defs/commit_receipt"
+                },
+                "source_bindings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/source_binding"
+                    }
+                },
+                "archives": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/archive_entry"
+                    }
+                },
+                "artifacts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/migration_artifact"
+                    }
+                },
+                "guards": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/guard"
+                    }
+                },
+                "locks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                },
+                "prior_archives": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/archive_reference"
+                    }
+                },
+                "causes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/cause"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "operation_id",
+                "state",
+                "commit_receipt",
+                "source_bindings",
+                "archives",
+                "artifacts",
+                "guards",
+                "locks",
+                "prior_archives",
+                "causes"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "PLANNED"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "not_committed"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "not_required"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "PREPARED"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "not_committed"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "not_required"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "APPLYING"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "not_committed",
+                                            "unknown"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "not_required",
+                                            "pending",
+                                            "unknown"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "COMMITTED"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "committed"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "not_required"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "RESTORING"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "not_committed",
+                                            "unknown"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "pending",
+                                            "unknown"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "state": {
+                                "const": "RESTORED"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "commit_receipt": {
+                                "properties": {
+                                    "commit": {
+                                        "enum": [
+                                            "not_committed"
+                                        ]
+                                    },
+                                    "rollback": {
+                                        "enum": [
+                                            "restored"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "cache_address": {
+            "type": "object",
+            "properties": {
+                "directory": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "file_path": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "operation": {
+                    "enum": [
+                        "translation",
+                        "verification",
+                        "transform",
+                        "refine"
+                    ]
+                },
+                "cache_schema_version": {
+                    "enum": [
+                        null,
+                        10
+                    ]
+                },
+                "request_key_version": {
+                    "enum": [
+                        5,
+                        6,
+                        10
+                    ]
+                },
+                "request_key": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "$ref": "#/$defs/legacy_digest"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "directory",
+                "file_path",
+                "operation",
+                "cache_schema_version",
+                "request_key_version",
+                "request_key"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "request_key_version": {
+                                "const": 10
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "request_key": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "operation": {
+                                "$ref": "#/$defs/stage"
+                            },
+                            "cache_schema_version": {
+                                "const": 10
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "request_key": {
+                                "$ref": "#/$defs/legacy_digest"
+                            },
+                            "operation": {
+                                "enum": [
+                                    "translation",
+                                    "verification"
+                                ]
+                            },
+                            "cache_schema_version": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "cache_obligation": {
+            "type": "object",
+            "properties": {
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "address": {
+                    "$ref": "#/$defs/cache_address"
+                },
+                "counterparts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/cache_address"
+                    }
+                },
+                "confirmed": {
+                    "type": "boolean"
+                },
+                "revoked": {
+                    "type": "boolean"
+                },
+                "value_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "revoked_value_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "resolution": {
+                    "enum": [
+                        "pending",
+                        "confirmed",
+                        "revoked_pending",
+                        "resolved",
+                        "conflict"
+                    ]
+                }
+            },
+            "required": [
+                "operation_id",
+                "address",
+                "counterparts",
+                "confirmed",
+                "revoked",
+                "value_digest",
+                "revoked_value_digest",
+                "resolution"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "resolution": {
+                                "const": "pending"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "confirmed": {
+                                "const": false
+                            },
+                            "revoked": {
+                                "const": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "resolution": {
+                                "const": "confirmed"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "confirmed": {
+                                "const": true
+                            },
+                            "revoked": {
+                                "const": false
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "resolution": {
+                                "const": "revoked_pending"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "revoked": {
+                                "const": true
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "address": {
+                                "properties": {
+                                    "request_key_version": {
+                                        "const": 10
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "value_digest": {
+                                "$ref": "#/$defs/digest"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "address": {
+                                "properties": {
+                                    "request_key_version": {
+                                        "const": 10
+                                    }
+                                }
+                            },
+                            "revoked": {
+                                "const": true
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "revoked_value_digest": {
+                                "$ref": "#/$defs/digest"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "revoked": {
+                                "const": false
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "revoked_value_digest": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "artifact_kind": {
+            "enum": [
+                "conductor",
+                "profile",
+                "context",
+                "manifest",
+                "glossary",
+                "source",
+                "draft",
+                "work_owner",
+                "work_lock",
+                "cache_lock",
+                "progress",
+                "cache",
+                "stage_view",
+                "final_output",
+                "leaf_sidecar",
+                "review_package",
+                "review_preview",
+                "request_preview",
+                "run_report",
+                "usage_report",
+                "export_report",
+                "heartbeat",
+                "prefix_catalog",
+                "migration_journal",
+                "migration_guard",
+                "archive",
+                "prepared",
+                "temporary",
+                "diagnostic_log",
+                "legacy_resume",
+                "progress_backup",
+                "progress_quarantine",
+                "rejected_reply",
+                "rejected_reply_metadata"
+            ]
+        },
+        "stage_fingerprints": {
+            "type": "object",
+            "properties": {
+                "stage": {
+                    "$ref": "#/$defs/digest"
+                },
+                "protocol": {
+                    "$ref": "#/$defs/digest"
+                },
+                "endpoint": {
+                    "$ref": "#/$defs/digest"
+                },
+                "model": {
+                    "$ref": "#/$defs/digest"
+                },
+                "system": {
+                    "$ref": "#/$defs/digest"
+                },
+                "prompt": {
+                    "$ref": "#/$defs/digest"
+                },
+                "sampling": {
+                    "$ref": "#/$defs/digest"
+                },
+                "content_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "source_digest": {
+                    "$ref": "#/$defs/digest"
+                }
+            },
+            "required": [
+                "stage",
+                "protocol",
+                "endpoint",
+                "model",
+                "system",
+                "prompt",
+                "sampling",
+                "content_digest",
+                "source_digest"
+            ],
+            "additionalProperties": false
+        },
+        "accepted_leaf": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "request_key": {
+                    "$ref": "#/$defs/digest"
+                },
+                "input_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "output_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "value": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "origin": {
+                    "$ref": "#/$defs/origin"
+                },
+                "input_kind": {
+                    "$ref": "#/$defs/input_kind"
+                },
+                "dependency_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "draft_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "fingerprints": {
+                    "$ref": "#/$defs/component_fingerprints"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stage",
+                "key_path",
+                "request_key",
+                "input_digest",
+                "output_digest",
+                "value",
+                "revision",
+                "origin",
+                "input_kind",
+                "dependency_digest",
+                "draft_digest",
+                "fingerprints"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "stage": {
+                                "const": "transform"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "input_kind": {
+                                "const": "original"
+                            },
+                            "dependency_digest": {
+                                "type": "null"
+                            },
+                            "draft_digest": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "input_kind": {
+                                "enum": [
+                                    "accepted_transform",
+                                    "frozen_draft"
+                                ]
+                            },
+                            "dependency_digest": {
+                                "$ref": "#/$defs/digest"
+                            }
+                        }
+                    }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "input_kind": {
+                                "const": "frozen_draft"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "draft_digest": {
+                                "$ref": "#/$defs/digest"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "draft_digest": {
+                                "type": "null"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "stage_header": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "$ref": "#/$defs/relative_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "source_digest": {
+                    "$ref": "#/$defs/digest"
+                },
+                "stage_fingerprint": {
+                    "$ref": "#/$defs/digest"
+                },
+                "components": {
+                    "$ref": "#/$defs/stage_fingerprints"
+                }
+            },
+            "required": [
+                "relative_path",
+                "stage",
+                "source_digest",
+                "stage_fingerprint",
+                "components"
+            ],
+            "additionalProperties": false
+        },
+        "review_undo_journal": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "review_undo_journal"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "operation_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/digest"
+                    }
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/address"
+                    }
+                },
+                "before": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/accepted_leaf"
+                    }
+                },
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/accepted_leaf"
+                    }
+                },
+                "generations": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "relative_path": {
+                                "$ref": "#/$defs/relative_path"
+                            },
+                            "stage": {
+                                "$ref": "#/$defs/stage"
+                            },
+                            "generation": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "relative_path",
+                            "stage",
+                            "generation"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "stale": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/file_stage"
+                    }
+                },
+                "cache_answers": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "relative_path": {
+                                "$ref": "#/$defs/relative_path"
+                            },
+                            "stage": {
+                                "$ref": "#/$defs/stage"
+                            },
+                            "key_path": {
+                                "$ref": "#/$defs/key_path"
+                            },
+                            "request_key": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "value": {
+                                "type": "string"
+                            },
+                            "revision": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "origin": {
+                                "$ref": "#/$defs/origin"
+                            },
+                            "expected_revision": {
+                                "type": "integer",
+                                "minimum": 1
+                            }
+                        },
+                        "required": [
+                            "relative_path",
+                            "stage",
+                            "key_path",
+                            "request_key",
+                            "value",
+                            "revision",
+                            "origin",
+                            "expected_revision"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "headers": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "relative_path": {
+                                "$ref": "#/$defs/relative_path"
+                            },
+                            "stage": {
+                                "$ref": "#/$defs/stage"
+                            },
+                            "before": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/$defs/stage_header"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "relative_path",
+                            "stage",
+                            "before"
+                        ],
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "operation_id",
+                "keys",
+                "points",
+                "before",
+                "expected",
+                "generations",
+                "stale",
+                "cache_answers",
+                "headers"
+            ],
+            "additionalProperties": false
+        },
+        "sidecar_leaf_record": {
+            "type": "object",
+            "properties": {
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "status": {
+                    "$ref": "#/$defs/status"
+                },
+                "result_source": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/result_source"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "origin": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/origin"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "input_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "output_digest": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "request_key": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/digest"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/reason_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "error_code": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/error_code"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/reason_code"
+                    },
+                    "uniqueItems": true
+                }
+            },
+            "required": [
+                "key_path",
+                "stage",
+                "status",
+                "result_source",
+                "origin",
+                "input_digest",
+                "output_digest",
+                "request_key",
+                "reason_code",
+                "error_code",
+                "warnings"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "status": {
+                                "const": "accepted"
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "result_source": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/$defs/result_source"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "origin": {
+                                "$ref": "#/$defs/origin"
+                            },
+                            "input_digest": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "output_digest": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "request_key": {
+                                "$ref": "#/$defs/digest"
+                            },
+                            "reason_code": {
+                                "type": "null"
+                            },
+                            "error_code": {
+                                "type": "null"
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "result_source": {
+                                "type": "null"
+                            },
+                            "origin": {
+                                "type": "null"
+                            },
+                            "reason_code": {
+                                "$ref": "#/$defs/reason_code"
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "rejected_reply_metadata": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "const": "rejected_reply_metadata"
+                },
+                "schema_version": {
+                    "const": 10,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "relative_path": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/relative_path"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "key_path": {
+                    "$ref": "#/$defs/key_path"
+                },
+                "key_path_display": {
+                    "type": "string"
+                },
+                "stage": {
+                    "$ref": "#/$defs/stage"
+                },
+                "attempt_id": {
+                    "oneOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "dump": {
+                    "type": "string",
+                    "pattern": "^[^/\\\\\\x00-\\x1f]+\\.txt$(?![\\s\\S])",
+                    "minLength": 5
+                }
+            },
+            "required": [
+                "kind",
+                "schema_version",
+                "run_id",
+                "relative_path",
+                "key_path",
+                "key_path_display",
+                "stage",
+                "attempt_id",
+                "dump"
+            ],
+            "additionalProperties": false
+        }
+    }
+}

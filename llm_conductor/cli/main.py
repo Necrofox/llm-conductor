@@ -31,7 +31,6 @@ from llm_conductor.cli.dry_run import run_dry_run
 from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
-from llm_conductor.cli.migrate import UpgradePlanner
 from llm_conductor.cli.paths import (
     host_relative_path,
     validate_package_path,
@@ -98,11 +97,6 @@ from llm_conductor.constants import (
 from llm_conductor.core.cache import GlossaryPatternCache
 from llm_conductor.core.environment import EnvironmentSnapshot
 from llm_conductor.core.io import FileOperations
-from llm_conductor.core.migration_transaction import (
-    apply_migration,
-    pending_migration,
-    recover_migrations,
-)
 from llm_conductor.core.progress import probe_progress, sqlite_runtime_version
 from llm_conductor.core.request_identity import RequestIdentity
 from llm_conductor.core.shutdown import (
@@ -417,6 +411,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _command_migrate(args: argparse.Namespace, app_dir: str) -> int:
     """Plan and apply one coordinated configuration and accepted-state upgrade."""
+    from llm_conductor.cli.migrate import UpgradePlanner
+    from llm_conductor.core.migration_transaction import (
+        apply_migration,
+        pending_migration,
+        recover_migrations,
+    )
+
     locations = ConfigLocations.resolve(app_dir, args.llm_config)
     base = os.path.dirname(locations.conductor_path)
     logger = ConfigLogger.create(log_to_file=False)

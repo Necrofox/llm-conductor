@@ -1,0 +1,973 @@
+{
+    "documents": {
+        "run_report": {
+            "kind": "run_report",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "execution": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stop_requested": false,
+                "causes": []
+            },
+            "result": {
+                "complete": true
+            },
+            "summary": {
+                "stage_results": {
+                    "transform": {
+                        "accepted": 1,
+                        "skipped": 0,
+                        "blocked": 0,
+                        "degraded": 0
+                    },
+                    "refine": {
+                        "accepted": 0,
+                        "skipped": 0,
+                        "blocked": 0,
+                        "degraded": 0
+                    }
+                },
+                "accepted_by_source": {
+                    "transform": {
+                        "model": 1,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    },
+                    "refine": {
+                        "model": 0,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    }
+                },
+                "degraded_leaves": 0
+            },
+            "files": [
+                {
+                    "relative_path": "input.json",
+                    "stages": [
+                        "transform"
+                    ],
+                    "complete": true,
+                    "records": [
+                        {
+                            "key_path": [
+                                "items",
+                                0
+                            ],
+                            "stage": "transform",
+                            "status": "accepted",
+                            "result_source": "model",
+                            "origin": "model",
+                            "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                            "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                            "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                            "reason_code": null,
+                            "error_code": null,
+                            "warnings": []
+                        }
+                    ],
+                    "excluded_subtrees": [],
+                    "outputs": [
+                        {
+                            "operation_id": "run-1",
+                            "path": "/fixture/result/final/input.json",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    ]
+                }
+            ]
+        },
+        "leaf_sidecar": {
+            "kind": "leaf_sidecar",
+            "schema_version": 10,
+            "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+            "relative_path": "input.json",
+            "records": [
+                {
+                    "run_id": "run-1",
+                    "record": {
+                        "key_path": [
+                            "items",
+                            0
+                        ],
+                        "stage": "transform",
+                        "status": "accepted",
+                        "result_source": "model",
+                        "origin": "model",
+                        "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                        "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                        "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                        "reason_code": null,
+                        "error_code": null,
+                        "warnings": []
+                    }
+                }
+            ]
+        },
+        "usage_report": {
+            "kind": "usage_report",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "execution": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stop_requested": false,
+                "causes": []
+            },
+            "by_protocol_model_stage": [
+                {
+                    "protocol": "ollama",
+                    "model": "fixture",
+                    "stage": "transform",
+                    "attempts": 1,
+                    "successful_attempts": 1,
+                    "rejected_attempts": 0,
+                    "failed_attempts": 0,
+                    "unknown_usage_attempts": 1,
+                    "input_tokens": 2,
+                    "output_tokens": 0,
+                    "total_tokens": 2
+                }
+            ],
+            "preflight": [],
+            "unknown_usage_attempts": 1,
+            "non_api": {
+                "transform": {
+                    "model": 0,
+                    "cache": 0,
+                    "dedup": 0,
+                    "resume": 0
+                },
+                "refine": {
+                    "model": 0,
+                    "cache": 0,
+                    "dedup": 0,
+                    "resume": 0
+                }
+            },
+            "attempts": [
+                {
+                    "attempt_id": "run-1-a1",
+                    "attempt_number": 1,
+                    "protocol": "ollama",
+                    "stage": "transform",
+                    "model": "fixture",
+                    "relative_path": "input.json",
+                    "key_path": [
+                        "items",
+                        0
+                    ],
+                    "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                    "outcome": "success",
+                    "input_tokens": 2,
+                    "output_tokens": null,
+                    "usage_unknown": true,
+                    "error_code": null,
+                    "reason_code": null
+                }
+            ]
+        },
+        "heartbeat": {
+            "kind": "heartbeat",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "execution": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stop_requested": false,
+                "causes": []
+            },
+            "result": {
+                "complete": true
+            },
+            "sequence": 3,
+            "updated_at": "2030-03-17T17:46:40Z",
+            "elapsed_seconds": 0.1,
+            "last_progress_at": "2030-03-17T17:46:40Z",
+            "activity": "terminal",
+            "stop": null,
+            "stages": [
+                "transform"
+            ],
+            "profile": {
+                "path": "/fixture/profile.toml",
+                "name": "fixture"
+            },
+            "progress": {
+                "percent": 100,
+                "files_done": 1,
+                "files_total": 1,
+                "file_index": null,
+                "current_file": null,
+                "stage": null,
+                "leaves_done": 1,
+                "leaves_total": 1,
+                "speed_leaves_per_min": 0
+            },
+            "files": {
+                "done": [
+                    "input.json"
+                ],
+                "failed": [],
+                "pending": []
+            },
+            "problems": []
+        },
+        "export_report": {
+            "kind": "export_report",
+            "schema_version": 10,
+            "export_id": "export-1",
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "execution": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stop_requested": false,
+                "causes": []
+            },
+            "result": {
+                "complete": true
+            },
+            "summary": {
+                "files": 1,
+                "written_files": 1,
+                "incomplete_files": 0,
+                "output_origins": {
+                    "refine": 0,
+                    "transform": 1,
+                    "original": 0
+                }
+            },
+            "files": [
+                {
+                    "relative_path": "input.json",
+                    "stages": [
+                        "transform"
+                    ],
+                    "complete": true,
+                    "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f",
+                    "output_digest": "2a61adafe2ebead4aa01c369b900c30d2761c9bb5464307b92073fdf64b39f79",
+                    "records": [
+                        {
+                            "key_path": [
+                                "items",
+                                0
+                            ],
+                            "output_origin": "transform",
+                            "status": "accepted",
+                            "missing_stages": [],
+                            "reason_code": null
+                        }
+                    ],
+                    "excluded_subtrees": [],
+                    "output": {
+                        "operation_id": "export-1",
+                        "path": "/fixture/result/final/input.json",
+                        "action": "create",
+                        "effect": "replaced",
+                        "written": true,
+                        "durability": "confirmed",
+                        "before_digest": null,
+                        "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "error_code": null,
+                        "reason_code": null
+                    }
+                }
+            ]
+        },
+        "review_package": {
+            "kind": "review_package",
+            "schema_version": 10,
+            "records": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0
+                    ],
+                    "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                    "stage_fingerprint": "3e2814b2d09ef95e50998fa604a91f3bb1f769f60d27a7f0762e5220c8b27ab8",
+                    "revision": 1,
+                    "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                    "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                    "input_text": "  Guild\r\n",
+                    "original_text": null,
+                    "input_kind": "original",
+                    "origin": "model",
+                    "baseline": "  Гильдия\r\n",
+                    "answer": "  Гильдия\r\n"
+                }
+            ]
+        },
+        "review_import_preview": {
+            "kind": "review_import_preview",
+            "schema_version": 10,
+            "dry_run": true,
+            "status": "ok",
+            "exit_code": 0,
+            "error_code": null,
+            "reason_code": null,
+            "message": null,
+            "plan": {
+                "direct_edits": [],
+                "propagated_updates": [],
+                "refine_resets": [],
+                "unchanged_records": [
+                    {
+                        "relative_path": "input.json",
+                        "stage": "transform",
+                        "key_path": [
+                            "items",
+                            0
+                        ]
+                    }
+                ],
+                "affected_views": [],
+                "counts": {
+                    "direct_edits": 0,
+                    "propagated_updates": 0,
+                    "refine_resets": 0,
+                    "unchanged_records": 1,
+                    "answer_updates": 0
+                }
+            }
+        },
+        "request_preview": {
+            "kind": "request_preview",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "relative_path": "input.json",
+            "stage": "transform",
+            "key_path": [
+                "items",
+                0
+            ],
+            "protocol": "ollama",
+            "context": [],
+            "payload": {
+                "model": "fixture",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Rewrite"
+                    },
+                    {
+                        "role": "user",
+                        "content": "Text: Guild"
+                    }
+                ],
+                "stream": false,
+                "options": {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                }
+            },
+            "preliminary": false,
+            "note": "",
+            "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6"
+        },
+        "response_cache": {
+            "kind": "response_cache",
+            "schema_version": 10,
+            "stage": "transform",
+            "request_key_version": 10,
+            "entries": {
+                "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6": {
+                    "value": "  Гильдия\r\n",
+                    "timestamp": 1900000000.0,
+                    "fingerprints": {
+                        "protocol": "8b33816de1f295e481fa6b8f1e568733f28bbe05561d26a4ce2ac06ecba81548",
+                        "endpoint": "58e0f277a2155f9ffee8a82daa091becf6928175dc339628a8b6c9f372361f54",
+                        "model": "77309e58407ed790f8bf07d6da50cc1ecfc3a203ef99a39577c8a4ad4cbb2967",
+                        "system": "924412fd0adc0127b21fdfc331383989f0e7fcd19a795d0c35ca3cec51d7e9e9",
+                        "prompt": "f10e98b5eae2007e78d450304f8088735727ec7caf918795295bfce95467ec6a",
+                        "sampling": "83c865efe47322934a07b887c83367c24f7bd3cafb956de021dae956a6949b67",
+                        "content": "1c92b722b9881022a336e5fd58e600488395592121c3edaf1228ad36b7bc305b",
+                        "input_text": "88637bb8e15837a00078b9531da76177579c1e536e35117f5aefedb8fc8800cd"
+                    },
+                    "review_operation_id": null
+                }
+            }
+        },
+        "work_owner": {
+            "kind": "work_owner",
+            "schema_version": 10,
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35"
+        },
+        "request_prefix_catalog": {
+            "kind": "request_prefix_catalog",
+            "schema_version": 10,
+            "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35"
+        },
+        "request_prefix_binding": {
+            "kind": "request_prefix_binding",
+            "schema_version": 10,
+            "relative_path": "input.json",
+            "stage": "transform",
+            "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f",
+            "context_digest": "69fabdffb794ad47ff0126b5e9abae396685f457bb1306e05b00eb4f04c3866f",
+            "glossary_digest": "28fdbdfb3bd35f132f7eee05ae42d154389acb8ce0fe9d0475321114f9b7a61d",
+            "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+        },
+        "request_prefix": {
+            "kind": "request_prefix",
+            "schema_version": 10,
+            "relative_path": "input.json",
+            "stage": "transform",
+            "key_path": [
+                "items",
+                0
+            ],
+            "prefix": "literal {TEXT}\r\n",
+            "prefix_digest": "f21578926572dd4063adc3783940b58d90a7e4e2336e7a20455a34505e6f5935"
+        },
+        "migration_guard": {
+            "kind": "migration_guard",
+            "schema_version": 10,
+            "path": "/fixture/profile.toml",
+            "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+            "operation_id": "migration-1"
+        },
+        "migration_journal": {
+            "kind": "migration_journal",
+            "schema_version": 10,
+            "operation_id": "migration-1",
+            "state": "COMMITTED",
+            "commit_receipt": {
+                "operation_id": "migration-1",
+                "commit": "committed",
+                "rollback": "not_required",
+                "error_code": null,
+                "reason_code": null
+            },
+            "source_bindings": [
+                {
+                    "binding_id": "b1",
+                    "source_version": "1.1.5",
+                    "original_path": "/fixture/llm.toml",
+                    "artifact_kind": "profile",
+                    "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                    "source_ref": {
+                        "operation_id": "migration-1",
+                        "archive_id": "source-1",
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                    },
+                    "target_path": "/fixture/profile.toml",
+                    "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                    "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                    "dependencies": []
+                }
+            ],
+            "archives": [
+                {
+                    "archive_id": "source-1",
+                    "relative_path": "source/source-1",
+                    "roles": [
+                        "source",
+                        "recovery"
+                    ],
+                    "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                    "size_bytes": 9,
+                    "source_version": "1.1.5",
+                    "source_path": "/fixture/llm.toml",
+                    "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                    "access": {
+                        "platform": "posix",
+                        "uid": 1000,
+                        "gid": 1000,
+                        "mode": 384,
+                        "access_acl": null,
+                        "default_acl": null
+                    }
+                },
+                {
+                    "archive_id": "prepared-1",
+                    "relative_path": "recovery/prepared-1",
+                    "roles": [
+                        "prepared"
+                    ],
+                    "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                    "size_bytes": 8,
+                    "source_version": null,
+                    "source_path": null,
+                    "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                    "access": {
+                        "platform": "posix",
+                        "uid": 1000,
+                        "gid": 1000,
+                        "mode": 384,
+                        "access_acl": null,
+                        "default_acl": null
+                    }
+                }
+            ],
+            "artifacts": [
+                {
+                    "artifact_id": "a1",
+                    "artifact_kind": "profile",
+                    "owner_digest": null,
+                    "action": "create",
+                    "old_path": null,
+                    "new_path": "/fixture/profile.toml",
+                    "before_digest": null,
+                    "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                    "backup": null,
+                    "prepared": {
+                        "operation_id": "migration-1",
+                        "archive_id": "prepared-1",
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                    },
+                    "original_access": null,
+                    "installed_access": {
+                        "platform": "posix",
+                        "uid": 1000,
+                        "gid": 1000,
+                        "mode": 384,
+                        "access_acl": null,
+                        "default_acl": null
+                    },
+                    "dependencies": [
+                        {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        }
+                    ],
+                    "receipt": {
+                        "operation_id": "migration-1",
+                        "path": "/fixture/profile.toml",
+                        "action": "create",
+                        "effect": "replaced",
+                        "written": true,
+                        "durability": "confirmed",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "error_code": null,
+                        "reason_code": null
+                    }
+                }
+            ],
+            "guards": [
+                {
+                    "path": "/fixture/profile.toml",
+                    "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                    "operation_id": "migration-1"
+                }
+            ],
+            "locks": [
+                "/fixture/.llmc.lock"
+            ],
+            "prior_archives": [],
+            "causes": []
+        },
+        "review_undo_journal": {
+            "kind": "review_undo_journal",
+            "schema_version": 10,
+            "operation_id": "review-1",
+            "keys": [
+                "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6"
+            ],
+            "points": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0
+                    ]
+                }
+            ],
+            "before": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0
+                    ],
+                    "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                    "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                    "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                    "value": "  Гильдия\r\n",
+                    "revision": 1,
+                    "origin": "model",
+                    "input_kind": "original",
+                    "dependency_digest": null,
+                    "draft_digest": null,
+                    "fingerprints": {
+                        "protocol": "8b33816de1f295e481fa6b8f1e568733f28bbe05561d26a4ce2ac06ecba81548",
+                        "endpoint": "58e0f277a2155f9ffee8a82daa091becf6928175dc339628a8b6c9f372361f54",
+                        "model": "77309e58407ed790f8bf07d6da50cc1ecfc3a203ef99a39577c8a4ad4cbb2967",
+                        "system": "924412fd0adc0127b21fdfc331383989f0e7fcd19a795d0c35ca3cec51d7e9e9",
+                        "prompt": "f10e98b5eae2007e78d450304f8088735727ec7caf918795295bfce95467ec6a",
+                        "sampling": "83c865efe47322934a07b887c83367c24f7bd3cafb956de021dae956a6949b67",
+                        "content": "1c92b722b9881022a336e5fd58e600488395592121c3edaf1228ad36b7bc305b",
+                        "input_text": "88637bb8e15837a00078b9531da76177579c1e536e35117f5aefedb8fc8800cd"
+                    }
+                }
+            ],
+            "expected": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0
+                    ],
+                    "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                    "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                    "output_digest": "81adb60ba87e2c83c24bcf5d066a813609b99da800cb47d9b758a89fbaab0840",
+                    "value": "Correction",
+                    "revision": 2,
+                    "origin": "import",
+                    "input_kind": "original",
+                    "dependency_digest": null,
+                    "draft_digest": null,
+                    "fingerprints": {
+                        "protocol": "8b33816de1f295e481fa6b8f1e568733f28bbe05561d26a4ce2ac06ecba81548",
+                        "endpoint": "58e0f277a2155f9ffee8a82daa091becf6928175dc339628a8b6c9f372361f54",
+                        "model": "77309e58407ed790f8bf07d6da50cc1ecfc3a203ef99a39577c8a4ad4cbb2967",
+                        "system": "924412fd0adc0127b21fdfc331383989f0e7fcd19a795d0c35ca3cec51d7e9e9",
+                        "prompt": "f10e98b5eae2007e78d450304f8088735727ec7caf918795295bfce95467ec6a",
+                        "sampling": "83c865efe47322934a07b887c83367c24f7bd3cafb956de021dae956a6949b67",
+                        "content": "1c92b722b9881022a336e5fd58e600488395592121c3edaf1228ad36b7bc305b",
+                        "input_text": "88637bb8e15837a00078b9531da76177579c1e536e35117f5aefedb8fc8800cd"
+                    }
+                }
+            ],
+            "generations": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "generation": 1
+                }
+            ],
+            "stale": [],
+            "cache_answers": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0
+                    ],
+                    "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                    "value": "Correction",
+                    "revision": 2,
+                    "origin": "import",
+                    "expected_revision": 1
+                }
+            ],
+            "headers": [
+                {
+                    "relative_path": "input.json",
+                    "stage": "transform",
+                    "before": {
+                        "relative_path": "input.json",
+                        "stage": "transform",
+                        "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f",
+                        "stage_fingerprint": "3e2814b2d09ef95e50998fa604a91f3bb1f769f60d27a7f0762e5220c8b27ab8",
+                        "components": {
+                            "stage": "27422d1fe4a2390af7d01911ce2b4dabf3e844052a91915ed50c9d3550d91b50",
+                            "protocol": "3c1345b41fa81968460a9fb06cb292c0548b85a52b19c18549ffa0f7de01e681",
+                            "endpoint": "4819f345b0c032cfaec598423022b3c5b3ca80cf6402a45f55ad65c92804db7b",
+                            "model": "e0ec8a2af018afa28066db2ced485fb4515f0f3838463ac232cdb6ab0bc24c6a",
+                            "system": "f763c47846553ed57f87d6b3481da508683bb1003882c12ed43e38e37b9d5623",
+                            "prompt": "e1c60ee1bafe2ad153b47e64d4c49899e9838589c11bfb15136d7bd6af6a4074",
+                            "sampling": "e26857857cee67e641897988c3e60b0f932469d7da813602791067b3532a8f0d",
+                            "content_digest": "bdeb609e7fcd5422d1ff739a422746d080a39a988c839ae2d61f4623b5950991",
+                            "source_digest": "4ddf03ba667e0899d012268fe4ceb99ccd5e39b7e531ce9fd22ae7ad20b66445"
+                        }
+                    }
+                }
+            ]
+        },
+        "rejected_reply_metadata": {
+            "kind": "rejected_reply_metadata",
+            "schema_version": 10,
+            "run_id": "fixture-run",
+            "relative_path": "one.json",
+            "key_path": [
+                "items",
+                0,
+                "text"
+            ],
+            "key_path_display": "items[0].text",
+            "stage": "transform",
+            "attempt_id": "fixture-attempt",
+            "dump": "rejected-reply.txt"
+        }
+    },
+    "additional": {
+        "confirmed-replace-fsync-failure": {
+            "kind": "run_report",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "execution": {
+                "status": "failed",
+                "exit_code": 8,
+                "stop_requested": false,
+                "causes": [
+                    {
+                        "exit_code": 8,
+                        "error_code": "durability_failed",
+                        "reason_code": "durability_failed",
+                        "message": "Output was replaced but durability failed.",
+                        "relative_path": "input.json",
+                        "stage": null,
+                        "key_path": null
+                    }
+                ]
+            },
+            "result": {
+                "complete": true
+            },
+            "summary": {
+                "stage_results": {
+                    "transform": {
+                        "accepted": 1,
+                        "skipped": 0,
+                        "blocked": 0,
+                        "degraded": 0
+                    },
+                    "refine": {
+                        "accepted": 0,
+                        "skipped": 0,
+                        "blocked": 0,
+                        "degraded": 0
+                    }
+                },
+                "accepted_by_source": {
+                    "transform": {
+                        "model": 1,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    },
+                    "refine": {
+                        "model": 0,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    }
+                },
+                "degraded_leaves": 0
+            },
+            "files": [
+                {
+                    "relative_path": "input.json",
+                    "stages": [
+                        "transform"
+                    ],
+                    "complete": true,
+                    "records": [
+                        {
+                            "key_path": [
+                                "items",
+                                0
+                            ],
+                            "stage": "transform",
+                            "status": "accepted",
+                            "result_source": "model",
+                            "origin": "model",
+                            "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                            "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                            "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                            "reason_code": null,
+                            "error_code": null,
+                            "warnings": []
+                        }
+                    ],
+                    "excluded_subtrees": [],
+                    "outputs": [
+                        {
+                            "operation_id": "run-1",
+                            "path": "/fixture/result/final/input.json",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "failed",
+                            "before_digest": null,
+                            "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                            "error_code": "durability_failed",
+                            "reason_code": "durability_failed"
+                        }
+                    ]
+                }
+            ]
+        },
+        "incomplete-success": {
+            "kind": "run_report",
+            "schema_version": 10,
+            "run_id": "run-1",
+            "job": {
+                "path": "/fixture/input.json",
+                "name": "input.json",
+                "kind": "json"
+            },
+            "work_dir": "/fixture/result",
+            "execution": {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stop_requested": false,
+                "causes": []
+            },
+            "result": {
+                "complete": false
+            },
+            "summary": {
+                "stage_results": {
+                    "transform": {
+                        "accepted": 0,
+                        "skipped": 0,
+                        "blocked": 1,
+                        "degraded": 0
+                    },
+                    "refine": {
+                        "accepted": 0,
+                        "skipped": 0,
+                        "blocked": 0,
+                        "degraded": 0
+                    }
+                },
+                "accepted_by_source": {
+                    "transform": {
+                        "model": 0,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    },
+                    "refine": {
+                        "model": 0,
+                        "cache": 0,
+                        "dedup": 0,
+                        "resume": 0
+                    }
+                },
+                "degraded_leaves": 0
+            },
+            "files": [
+                {
+                    "relative_path": "input.json",
+                    "stages": [
+                        "transform"
+                    ],
+                    "complete": false,
+                    "records": [
+                        {
+                            "key_path": [
+                                "items",
+                                0
+                            ],
+                            "stage": "transform",
+                            "status": "blocked",
+                            "result_source": null,
+                            "origin": null,
+                            "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                            "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                            "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                            "reason_code": "input_missing",
+                            "error_code": null,
+                            "warnings": []
+                        }
+                    ],
+                    "excluded_subtrees": [],
+                    "outputs": [
+                        {
+                            "operation_id": "run-1",
+                            "path": "/fixture/result/final/input.json",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    ]
+                }
+            ]
+        },
+        "review-refusal": {
+            "kind": "review_import_preview",
+            "schema_version": 10,
+            "dry_run": true,
+            "status": "error",
+            "exit_code": 2,
+            "error_code": "stale_review",
+            "reason_code": "review_revision_changed",
+            "message": "Review record is stale.",
+            "plan": null
+        },
+        "historical-acquisition-unknown": {
+            "kind": "leaf_sidecar",
+            "schema_version": 10,
+            "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+            "relative_path": "input.json",
+            "records": [
+                {
+                    "run_id": null,
+                    "record": {
+                        "key_path": [
+                            "items",
+                            0
+                        ],
+                        "stage": "transform",
+                        "status": "accepted",
+                        "result_source": null,
+                        "origin": "model",
+                        "input_digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf",
+                        "output_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                        "request_key": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6",
+                        "reason_code": null,
+                        "error_code": null,
+                        "warnings": []
+                    }
+                }
+            ]
+        }
+    }
+}

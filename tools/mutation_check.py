@@ -151,8 +151,8 @@ MUTANTS = [
     ("upgrade_shared_revocation_late", "llm_conductor/core/migration.py",
      "(row for selected_snapshot in snapshots.values()\n                                   for row in selected_snapshot.cache_writes)",
      "snapshot.cache_writes", "a later work's revocation arrives after its shared cache answer was cloned"),
-    ("upgrade_resource_marker_origin", "llm_conductor/core/migration.py",
-     "    if 'resource_key' in request.fingerprints:", "    if '{RESOURCE_KEY}' in runtime['prompt']:",
+    ("upgrade_resource_marker_origin", "llm_conductor/source_contracts/request.py",
+     "    if RESOURCE_KEY_MARKER in enhanced_prompt:", "    if RESOURCE_KEY_MARKER in prompt_template:",
      "legacy key namespace ignores substitution originating from hints or glossary"),
     ("upgrade_ambiguous_shape_guessed", "llm_conductor/cli/migrate.py",
      "            if not is_legacy_profile(document) and self.source_version != MIGRATION_SOURCE_VERSION:",
@@ -167,7 +167,7 @@ MUTANTS = [
      "                text = imports.get(old_key, text)", "                text = text",
      "stale model cache replaces the canonical imported answer during upgrade"),
     ("upgrade_dependency_unchecked", "llm_conductor/core/migration.py",
-     "    if row.input_digest is not None and row.input_digest != leaf_input_digest(value):",
+     "    if row.input_digest is not None and row.input_digest != source_leaf_input_digest(value):",
      "    if False:", "upgrade ignores changed accepted input dependencies"),
     ("upgrade_collision_selected", "llm_conductor/core/migration.py",
      "    if len(group) > 1 and len(set().union(*group.values())) > 1:",
@@ -182,9 +182,76 @@ MUTANTS = [
     ("upgrade_guard_ignored", "llm_conductor/core/migration_guard.py",
      "    if os.path.exists(path + MIGRATION_GUARD_SUFFIX):", "    if False:",
      "normal commands use partially migrated files without recovery"),
-    ("upgrade_recovery_overwrites_edit", "llm_conductor/core/migration_transaction.py",
+    ("upgrade_recovery_overwrites_edit", "llm_conductor/source_contracts/recovery.py",
      "            if actual != item['after']:", "            if False:",
      "recovery overwrites an external edit after interruption"),
+    ("source_key_version_confused", "llm_conductor/source_contracts/identity.py",
+     "return V114_KEY_VERSION if self.mode is not None else V115_KEY_VERSION",
+     "return V115_KEY_VERSION", "a v1.1.4 source key uses the newer v6 namespace"),
+    ("source_glossary_order_lost", "llm_conductor/source_contracts/context.py",
+     "        for term, translation in glossary.items():\n            if use_word_boundaries:",
+     "        for term, translation in sorted(glossary.items()):\n            if use_word_boundaries:",
+     "a source glossary stops preserving file order"),
+    ("source_cached_glossary_order_lost", "llm_conductor/source_contracts/context.py",
+     "        for term, translation in glossary.items():\n            # Cached pattern",
+     "        for term, translation in sorted(glossary.items()):\n            # Cached pattern",
+     "the source glossary cache changes the selected entry order"),
+    ("source_pending_cache_lost", "llm_conductor/source_contracts/state.py",
+     "return ReviewSnapshot(leaves, headers, generations, journal, stale, writes, revisions, metadata)",
+     "return ReviewSnapshot(leaves, headers, generations, journal, stale, (), revisions, metadata)",
+     "a frozen source reader discards cache-write obligations"),
+    ("source_physical_tables_unchecked", "llm_conductor/source_contracts/state.py",
+     "        if not _TABLES <= tables:", "        if False:",
+     "a view can impersonate a required released SQLite table"),
+    ("source_allocator_lost", "llm_conductor/source_contracts/state.py",
+     "return ReviewSnapshot(leaves, headers, generations, journal, stale, writes, revisions, metadata)",
+     "return ReviewSnapshot(leaves, headers, generations, journal, stale, writes, {}, metadata)",
+     "deleted leaves lose their historical revision allocation"),
+    ("source_allocator_unchecked", "llm_conductor/source_contracts/state.py",
+     "or revisions.get((row.relative_path, row.stage, row.leaf_path)) != row.revision",
+     "or False", "accepted leaves may be detached from revision high-water marks"),
+    ("source_cache_version_confused", "llm_conductor/source_contracts/cache.py",
+     "or entry.get('cache_key_version') != key_version:", "or False:",
+     "a source cache entry of another key format can seed a proof"),
+    ("source_cache_timestamp_imputed", "llm_conductor/source_contracts/cache.py",
+     "if loaded is None or 'timestamp' not in entry:", "if loaded is None:",
+     "source transfer claims timestamp evidence imputed by a runtime cache load"),
+    ("source_cache_tuple_inverted", "llm_conductor/source_contracts/cache.py",
+     "            value = value[1]", "            value = value[0]",
+     "historical verification tuple stops yielding the saved string"),
+    ("source_cache_ownership_lost", "llm_conductor/source_contracts/cache.py",
+     "return confirmed or (isinstance(entry, dict)", "return confirmed and (isinstance(entry, dict)",
+     "confirmed or marker-proved old cache ownership is lost"),
+    ("source_cache_operation_unchecked", "llm_conductor/source_contracts/cache.py",
+     "    if operation not in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):", "    if False:",
+     "an unrecognized historical cache operation becomes a physical path"),
+    ("contract_empty_regex_rejected", "doc/contracts/configuration-v10.schema.json",
+     '"pattern": {\n                                "type": "string",\n                                "default": ""',
+     '"pattern": {\n                                "type": "string",\n                                "minLength": 1,\n                                "default": ""',
+     "the v10 schema refuses a valid released catch-all context regex"),
+    ("contract_native_obligation_digest_missing", "doc/contracts/progress-v10.sql",
+     "    CHECK (request_key_version != 10 OR value_digest IS NOT NULL),\n", "",
+     "native cache registrations lose their required value evidence"),
+    ("contract_revoked_digest_mismatch", "doc/contracts/progress-v10.sql",
+     "revoked_value_digest IS NOT NULL AND revoked_value_digest = value_digest",
+     "revoked_value_digest IS NOT NULL", "a native revocation can refer to an unrelated value"),
+    ("contract_committed_state_unchecked", "doc/contracts/managed-v10.schema.json",
+     '"const": "COMMITTED"', '"const": "UNUSED"',
+     "a terminal committed migration can report an uncommitted effect"),
+    ("contract_failed_durability_unchecked", "doc/contracts/managed-v10.schema.json",
+     '"durability": {\n                                "const": "failed"',
+     '"durability": {\n                                "const": "UNUSED"',
+     "a failed durability effect can omit its required error"),
+    ("contract_digest_trailing_lf", "doc/contracts/managed-v10.schema.json",
+     '"minLength": 64,\n            "maxLength": 64', '"minLength": 64',
+     "a digest may acquire a trailing newline"),
+    ("source_progress_version_ignored", "llm_conductor/source_contracts/state.py",
+     "        if connection.execute('PRAGMA user_version').fetchone()[0] != PROGRESS_SCHEMA_VERSION:",
+     "        if False:", "source SQLite format is treated as version-agnostic"),
+    ("source_validation_nesting_skipped", "llm_conductor/source_contracts/validation.py",
+     "    if tag_nesting is not None and (problem := tag_nesting.problem(unmasked_reply)) is not None:",
+     "    if False and tag_nesting is not None and (problem := tag_nesting.problem(unmasked_reply)) is not None:",
+     "released 1.1.5 tag nesting validation is silently ignored"),
     ("review_reindexes_every_record", "llm_conductor/cli/review.py",
      "classify_edits(ReviewPackage((record,)), leaves_by_identity)",
      "classify_edits(ReviewPackage((record,)), index_leaves(leaves))",
@@ -802,7 +869,13 @@ def _run_pytest(work: Path, *, priority: str = ""):
         # Catch command regressions before expensive packaging checks. Every
         # non-live tier remains selected, including for the unmutated baseline.
         tiers = ["tests/unit", "tests/system", "tests/integration"] if (work / "tests/unit").is_dir() else []
-        if priority and tiers:
+        markers = "not live and not meta"
+        if priority == 'v10_contracts':
+            # Only this independent meta suite reads the normative contract
+            # files. Other meta tests need tools that the mutation copy omits.
+            tiers = ['tests/meta/test_v10_contracts.py']
+            markers = 'not live'
+        elif priority and tiers:
             files = [path for tier in tiers for path in sorted((work / tier).rglob("test_*.py"))]
             # Stable ordering keeps all selected tests exactly once; only their
             # order changes so -x can detect component regressions sooner.
@@ -810,12 +883,16 @@ def _run_pytest(work: Path, *, priority: str = ""):
                 'api_client': ('http_wait', 'api_call', 'api_clients'),
                 'shutdown': ('shutdown', 'signals', 'http_wait', 'soft_stop', 'resume'),
                 'runner': ('undo_import', 'soft_stop', 'pipeline', 'resume'),
-                'cache': ('publication', 'cache_memory', 'cache_manager', 'undo_import'),
+                'cache': ('source_contracts', 'publication', 'cache_memory', 'cache_manager', 'undo_import'),
                 'heartbeat': ('heartbeat', 'soft_stop'),
                 'legacy_resume': ('resume', 'progress'),
                 'processor': ('processor', 'soft_stop', 'resume'),
                 'progress': ('publication', 'review_v2', 'progress', 'resume', 'review'),
-                'migration': ('migration_contract', 'state_migration'),
+                'migration': ('migration_contract', 'state_migration', 'source_contracts'),
+                'identity': ('source_contracts',),
+                'context': ('source_contracts', 'context'),
+                'state': ('source_contracts', 'state_migration'),
+                'validation': ('source_contracts', 'validation'),
                 'migration_proof': ('migration_contract',),
                 'migration_types': ('state_migration',),
                 'migration_guard': ('state_migration',),
@@ -842,7 +919,7 @@ def _run_pytest(work: Path, *, priority: str = ""):
         try:
             result = subprocess.run(
                 [sys.executable, "-m", "pytest", *tiers, "-x", "-q", "-p", "no:cacheprovider",
-                 "-m", "not live and not meta", "--basetemp", str(Path(report_dir) / "tmp"),
+                 "-m", markers, "--basetemp", str(Path(report_dir) / "tmp"),
                  "--junitxml", str(report_path)],
                 cwd=work, capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=PYTEST_TIMEOUT_SECONDS, check=False,
@@ -881,11 +958,19 @@ def main(selected) -> int:
             print(f"HARNESS_ERROR baseline: unmutated copy did not pass\n{detail}")
             return 1
         print("Baseline: unmutated copy passed")
+        if any(mutant[0].startswith('contract_') for mutant in mutants):
+            baseline, detail = _run_pytest(work, priority='v10_contracts')
+            if baseline != 'SURVIVED':
+                print(f'HARNESS_ERROR contract baseline: unmutated copy did not pass\n{detail}')
+                return 1
+            print('Contract baseline: unmutated specifications passed')
         for mutant_id, rel, old, new, description, *rest in mutants:
             equivalent = bool(rest and rest[0])
             priority = ''
             if mutant_id.startswith('upgrade_'):
                 priority = 'migration'
+            elif mutant_id.startswith('contract_'):
+                priority = 'v10_contracts'
             elif mutant_id.startswith('tag_nesting_'):
                 priority = 'tag_nesting'
             status, detail = _run_mutant(work, rel, old, new, priority)
