@@ -1,5 +1,12 @@
 # CLI and results
 
+The [version 10 CLI contract](contracts/configuration.md#cli-and-precedence)
+defines the development command tree. Its parser, configuration templates
+and read-only job preparation are staged for integration. The commands
+below remain valid for the currently connected released pipeline.
+The native contract also describes the command-specific option table,
+readiness diagnostics, filesystem guards and offline cache policy.
+
 ## Commands
 
 ```text

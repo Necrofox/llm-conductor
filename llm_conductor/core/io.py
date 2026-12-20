@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional, TextIO, Union
+from typing import Any, Callable, Optional, TextIO, Union
 
 from llm_conductor.constants import (
     BYTES_PER_MIB,
@@ -22,6 +22,23 @@ from llm_conductor.constants import (
 from llm_conductor.exceptions import FileDurabilityError, FileOperationError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 from llm_conductor.utils import run_with_timeout
+
+
+def parse_json_with_duplicate_count(text: str) -> tuple[Any, int]:
+    """Parse JSON with last-wins semantics and count repeated object keys."""
+    count = 0
+
+    def hook(pairs: list) -> dict:
+        nonlocal count
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                count += 1
+            result[key] = value
+        return result
+
+    value = json.loads(text, object_pairs_hook=hook)
+    return value, count
 
 
 class FileOperations:
@@ -231,7 +248,8 @@ class FileOperations:
 
     def _write_atomic(self, file_path: str, encoding: str, writer: Callable[[TextIO], object], *,
                       sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
-                      use_timeout: bool = True) -> None:
+                      use_timeout: bool = True, replace_existing: bool = True,
+                      newline: Optional[str] = None) -> None:
         """
         Shared atomic write via a temporary file.
 
@@ -252,6 +270,8 @@ class FileOperations:
                 size after a successful write. May run in the IO worker thread.
                 Diagnostic callback failures are logged without failing the write.
             use_timeout: Apply the configured IO deadline to the write.
+            replace_existing: Replace the destination; false creates it exclusively.
+            newline: Text newline handling for the temporary file.
 
         Raises:
             TimeoutError: If the write exceeds the timeout.
@@ -275,7 +295,7 @@ class FileOperations:
             )
 
             try:
-                with os.fdopen(temp_fd, 'w', encoding=encoding) as tmp_file:
+                with os.fdopen(temp_fd, 'w', encoding=encoding, newline=newline) as tmp_file:
                     writer(tmp_file)
                     tmp_file.flush()
                     written_size = os.fstat(tmp_file.fileno()).st_size
@@ -285,13 +305,19 @@ class FileOperations:
                 with commit_lock:
                     if cancelled:
                         return
-                    os.replace(temp_path, file_path)
+                    if replace_existing:
+                        os.replace(temp_path, file_path)
+                    elif os.name == 'nt':
+                        os.rename(temp_path, file_path)
+                    else:
+                        os.link(temp_path, file_path)
                     if sync:
                         try:
                             self._sync_parent_directory(dir_name)
                         except OSError as exc:
+                            action = 'Replaced' if replace_existing else 'Created'
                             raise FileDurabilityError(
-                                f"Replaced {file_path}, but parent directory synchronization failed; "
+                                f"{action} {file_path}, but parent directory synchronization failed; "
                                 "durability is not confirmed"
                             ) from exc
                 if on_written is not None:
@@ -359,6 +385,15 @@ class FileOperations:
             FileDurabilityError: Replacement succeeded but directory sync failed.
         """
         self._write_atomic(file_path, encoding, lambda f: f.write(data), sync=sync, on_written=on_written)
+
+    def create_text_if_absent(self, file_path: str, data: str) -> bool:
+        """Atomically create UTF-8 text without replacing an existing destination."""
+        try:
+            self._write_atomic(file_path, 'utf-8', lambda stream: stream.write(data),
+                               replace_existing=False, newline='\n')
+        except FileExistsError:
+            return False
+        return True
 
     def _write_with_retry(self, file_path: str, encodings: list[str], max_retries: int, retry_delay: float,
                            atomic_write: Callable[[str, str], None]) -> bool:

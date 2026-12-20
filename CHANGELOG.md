@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Prepare versioned native configuration, profile and manifest readers,
+  template generation, command routing and job/work ownership checks for
+  the 1.2.0 CLI (#52). Add read-only job preparation, independent profile
+  settings and configuration conformance tests. The native command cutover
+  and first-result acceptance require integration with the native pipeline
+  producers.
+
 - Define the [1.2.0 v10 contracts](doc/contracts.md) for managed TOML,
   SQLite, request identities, reports, protected migration artifacts,
   review, cache obligations and prepared request prefixes. Include
@@ -21,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Harden native job preparation against redirected stage views, foreign work,
+  pending migration guards, protected resource aliases and conflicting file
+  and directory roles. Validate canonical JSON material in originals and
+  frozen drafts, retain duplicate-key diagnostics and effective per-file
+  dry-run settings, honor command-specific cache access and conductor IO
+  limits, accept manifest/context UTF-8 BOMs, and reduce path alias checks
+  to indexed filesystem identities (#52).
 - Refuse damaged or unsupported released SQLite layouts before migration
   writes, including views substituted for required tables and inconsistent
   revision/generation allocators. Preserve the historical high-water records

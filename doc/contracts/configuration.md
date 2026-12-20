@@ -108,10 +108,49 @@ Filters require a preview sink. Preview filters never change processing
 selection. Run still executes unless --dry-run was selected.
 Review import --json and/or --preview-output require --dry-run.
 
+The command-specific options are:
+
+| Command | Additional options |
+| --- | --- |
+| init | Global configuration selection only |
+| validate | --profile |
+| run | --stage, --profile, --context, --glossary, --work-dir, --cache-dir, --log-level, --resume, --no-cache, --dry-run, --preview-requests, --preview-output, --preview-path, --preview-limit |
+| export | --stage, --profile, --context, --glossary, --work-dir, --log-level, --details |
+| review export | --profile, --context, --glossary, --work-dir, --log-level, --file, --stage (repeatable filters) |
+| review import | --profile, --context, --glossary, --work-dir, --log-level, --dry-run, --details, --json, --preview-output |
+| review undo | --work-dir, --log-level, --dry-run, --details, --no-cache |
+| migrate | --profile, --context, --glossary, --work-dir, --cache-dir, --source-version, --dry-run, --no-cache |
+
+The job selectors above are subject to manifest ownership of common
+and per-job bindings. CLI --log-level takes precedence over manifest
+log_level and conductor logging.level. After conductor bootstrap,
+command file operations use limits.file_operation_timeout_seconds and
+limits.large_file_threshold_mib. Manifest and context TOML accept an
+initial UTF-8 BOM. Conductor and profile TOML retain strict UTF-8 parsing.
+Filesystem paths require nonblank text without NUL characters. Invalid
+context and content regular expressions, including expressions that
+exceed compilation limits, are configuration errors.
+
 Default work root is `result/<input or manifest name>/` beside conductor.
 Cache root defaults to the resolved cache.dir. An explicit work_dir
 selects another work. Work and cache locations are independent and
 verified against ownership, aliases, protected inputs and locks.
+The checks distinguish planned file destinations and directories, including
+file ancestors of future outputs. Active managed views and lock paths
+must preserve their physical locations within the resolved roots.
+Existing historical views, retained databases and cache evidence remain
+protected within the selected locations, including filesystem aliases.
+Work, cache, review packages and explicit preview outputs are checked
+against enclosing foreign work roots. Pending migration guards protect
+the selected destination at its explicit and resolved addresses.
+Existing default context and glossary files are also protected when
+the job selects another resource.
+
+Final export, review export/import and review undo dry-run require no
+cache access or cache locks. Actual review undo uses the applicable
+cache policy and --no-cache switch. Configured cache locations remain
+reserved for external package and preview destinations. Run --no-cache
+and a disabled conductor cache likewise skip cache artifact checks.
 See [Artifact inventory](artifacts.md).
 
 ## Context catalog
@@ -202,3 +241,41 @@ is unconfigured. Export/review check required prompts and dependencies
 for their selected data. Init and migrate can create/preserve an
 incomplete template; source request conversion and accepted-work proof
 cannot hide unresolved setup markers or claim ready requests.
+
+Original and frozen-draft JSON must have a non-null root, finite numbers
+and valid Unicode scalar values in keys and strings. Nested null values
+and other supported JSON root types remain valid. Duplicate object keys
+use the last value; a dry-run emits a warning for each affected file at
+the effective console log level. The plain readiness output lists the
+effective work and cache locations, cache participation, log level and
+each entry's input, stage, profile, context, glossary and draft. It
+displays resource paths without credential values or authored prompts.
+
+### Native configuration and job preparation
+
+The versioned declarations in `schema.py` are shared by the native
+configuration readers and the template renderer. See the
+[example profile](../../examples/profile.example.toml),
+[empty context catalog](../../examples/context-v10.example.toml),
+[job manifest](../../examples/job-manifest.example.toml) and
+[example input](../../examples/tickets.example.json).
+
+After the native pipeline is connected, this example can be checked with
+the job-specific readiness command:
+
+```text
+llm-conductor --config conductor.toml run --job examples/job-manifest.example.toml --dry-run
+```
+
+The manifest selects transform only, using its complete profile and
+context catalog. `validate --profile examples/profile.example.toml`
+reports the unfinished refine task with exit 3. The selected transform
+dry-run checks job readiness without an endpoint probe or work write.
+
+During development integration, the native parser and job preparation
+are tested independently of persistent writers. A native mutating command
+requires the production request, identity, state and report components;
+the currently connected released pipeline remains available until the
+coordinated command cutover. The versioned and released file formats have
+separate immutable configuration and path ownership boundaries. Existing
+released-source fixtures remain unchanged.

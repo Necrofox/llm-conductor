@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -58,6 +57,7 @@ from llm_conductor.constants import (
 )
 from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
 from llm_conductor.core.migration_guard import require_no_migration
+from llm_conductor.core.paths import is_remote_path as _is_remote_path
 from llm_conductor.core.progress_review import (
     create_v2,
     journal_document,
@@ -82,7 +82,6 @@ from llm_conductor.interfaces import FileOperationsProtocol, Logger
 if TYPE_CHECKING:
     from llm_conductor.core.migration_types import DatabaseMigration
 
-_DRIVE_REMOTE = 4
 _SCHEMA_TABLES = frozenset({'meta', 'file_stage', 'leaf'})
 _CREATE_SCHEMA = """
 CREATE TABLE meta (
@@ -142,20 +141,6 @@ class LegacyIndexFile:
 def _utc_stamp() -> str:
     """UTC timestamp that sorts in chronological order."""
     return datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')
-
-
-def _is_remote_path(path: str) -> bool:
-    normalized = os.path.abspath(path)
-    if normalized.startswith(('\\\\', '//')):
-        return True
-    if sys.platform != 'win32':
-        return False
-    drive = os.path.splitdrive(normalized)[0]
-    if not drive:
-        return False
-    import ctypes
-    kind = ctypes.windll.kernel32.GetDriveTypeW(drive + '\\')
-    return int(kind) == _DRIVE_REMOTE
 
 
 def _require_local_directory(path: str) -> None:

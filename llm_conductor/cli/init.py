@@ -13,12 +13,16 @@ from typing import Any, List, Optional, Tuple
 from llm_conductor.constants import CONTEXT_FILENAME
 from llm_conductor.core.io import FileOperations, safe_write_file
 from llm_conductor.core.migration_guard import require_no_migration
-from llm_conductor.exceptions import FileOperationError
-from llm_conductor.interfaces import FileOperationsProtocol
+from llm_conductor.core.paths import canonical_path, paths_alias
+from llm_conductor.exceptions import ConfigValidationError, FileOperationError
+from llm_conductor.interfaces import FileOperationsProtocol, TemplateWriterProtocol
 from llm_conductor.schema import (
     CONDUCTOR_SCHEMA,
     CONTEXT_SCHEMA,
     LLM_SCHEMA,
+    NATIVE_CONDUCTOR_SCHEMA,
+    NATIVE_CONTEXT_SCHEMA,
+    PROFILE_SCHEMA,
     FileSchema,
     Setting,
 )
@@ -105,7 +109,8 @@ class TomlTemplateRenderer:
         for section in self._schema.sections:
             lines.append("")
             lines += self._comment(section.description)
-            lines.append(f"[{section.name}]")
+            if section.path:
+                lines.append(f"[{section.name}]")
             for setting in section.settings:
                 lines += self._render_setting(setting)
         for table_map in self._schema.maps:
@@ -121,7 +126,8 @@ class TomlTemplateRenderer:
                 lines.append(f"# [[{array.name}]]")
                 for setting in array.row:
                     lines += self._comment(setting.description)
-                    lines.append(f"# {setting.key} = {format_toml_value(setting.default)}")
+                    if setting.default is not None:
+                        lines.append(f"# {setting.key} = {format_toml_value(setting.default)}")
                 continue
             for row in array.init_rows:
                 lines.append(f"[[{array.name}]]")
@@ -201,3 +207,29 @@ def create_config_files(conductor_path: str, llm_path: str,
         print("For OpenAI-compatible APIs (OpenAI, DeepSeek, OpenRouter), edit llm.toml:")
         print("  - set type = \"openai\" and url in [translation.api] / [verification.api]")
         print("  - set key_env to the environment variable holding the key (or key to the key itself)")
+
+
+def create_native_config_files(conductor_path: str, profile_path: str,
+                               file_ops: TemplateWriterProtocol | None = None) -> None:
+    """Create the three missing native templates, preserving all existing files."""
+    context_path = os.path.join(os.path.dirname(conductor_path), CONTEXT_FILENAME)
+    targets = ((conductor_path, NATIVE_CONDUCTOR_SCHEMA), (profile_path, PROFILE_SCHEMA),
+               (context_path, NATIVE_CONTEXT_SCHEMA))
+    for index, (path, _) in enumerate(targets):
+        require_no_migration(path)
+        require_no_migration(canonical_path(path))
+        if any(paths_alias(path, other) for other, _ in targets[:index]):
+            raise ConfigValidationError('Configuration templates must have distinct destination paths.')
+    writer = file_ops if file_ops is not None else FileOperations()
+    for path, schema in targets:
+        if os.path.lexists(path):
+            print(f'Skipped {path} (already exists)')
+            continue
+        try:
+            writer.create_directory(os.path.dirname(os.path.abspath(path)))
+            created = writer.create_text_if_absent(path, TomlTemplateRenderer(schema).render())
+        except (OSError, TimeoutError) as exc:
+            raise FileOperationError(f'Failed to create {path}') from exc
+        print(f'Created {path}' if created else f'Skipped {path} (already exists)')
+    print('Configure the selected endpoint, model, credentials and task in profile.toml.')
+    print('Use run --job PATH --stage transform --dry-run to check your first job. See doc/contracts/configuration.md.')

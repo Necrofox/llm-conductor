@@ -31,6 +31,7 @@ from llm_conductor.cli.dry_run import run_dry_run
 from llm_conductor.cli.glossary import GlossarySource
 from llm_conductor.cli.init import create_config_files
 from llm_conductor.cli.locations import ConfigLocations, resolve_app_dir
+from llm_conductor.cli.native_commands import dispatch_native, parse_native_args
 from llm_conductor.cli.paths import (
     host_relative_path,
     validate_package_path,
@@ -73,6 +74,9 @@ from llm_conductor.config import (
 from llm_conductor.constants import (
     CONTEXT_FILENAME,
     CONTEXT_ORIGIN_PROGRAM,
+    DEFAULT_FILE_OPERATION_TIMEOUT,
+    DEFAULT_LARGE_FILE_THRESHOLD_MB,
+    DEFAULT_LOG_LEVEL,
     EXIT_CONFIG_ERROR,
     EXIT_INTERNAL_ERROR,
     EXIT_INTERRUPTED,
@@ -113,6 +117,7 @@ from llm_conductor.exceptions import (
     RunInterrupted,
     TargetError,
 )
+from llm_conductor.interfaces import PromptReadinessProtocol
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
 from llm_conductor.schema import CONDUCTOR_SCHEMA
 
@@ -1183,6 +1188,23 @@ def _dispatch(argv=None) -> int:
     if args.command == 'undo-import':
         return _command_undo(args, app_dir)
     return _command_run(args, app_dir)
+
+
+def _native_read_services(timeout: int, threshold_mib: int, log_level: str
+                          ) -> Tuple[ConfigFileLoader, FileOperations, ConfigLogger]:
+    """Compose console-only services for native read-only preparation."""
+    logger = ConfigLogger.create(log_to_file=False, log_level=log_level, console_stream=sys.stderr)
+    ops = FileOperations(logger=logger, timeout=timeout, large_file_threshold_mb=threshold_mib)
+    return ConfigFileLoader(logger=logger, file_ops=ops), ops, logger
+
+
+def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol) -> int:
+    """Compose native CLI preparation with its production prompt checker."""
+    args = parse_native_args(argv)
+    reader, file_ops, _ = _native_read_services(DEFAULT_FILE_OPERATION_TIMEOUT, DEFAULT_LARGE_FILE_THRESHOLD_MB,
+                                                DEFAULT_LOG_LEVEL)
+    return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
+                           template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt)
 
 
 def main() -> None:

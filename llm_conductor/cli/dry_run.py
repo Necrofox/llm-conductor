@@ -20,6 +20,7 @@ from llm_conductor.constants import (
     STAGE_REDACTED,
     STAGE_TRANSLATED,
 )
+from llm_conductor.core.io import parse_json_with_duplicate_count
 from llm_conductor.exceptions import FileOperationError
 from llm_conductor.interfaces import (
     ConfigProtocol,
@@ -30,30 +31,8 @@ from llm_conductor.interfaces import (
 
 
 def count_duplicate_json_keys(text: str) -> int:
-    """
-    Count repeated object keys in JSON text (last-wins semantics).
-
-    Args:
-        text: Raw JSON document.
-
-    Returns:
-        Number of duplicate key occurrences (nested objects included).
-    """
-    count = 0
-
-    def hook(pairs: list) -> dict:
-        nonlocal count
-        seen = set()
-        result = {}
-        for key, value in pairs:
-            if key in seen:
-                count += 1
-            seen.add(key)
-            result[key] = value
-        return result
-
-    json.loads(text, object_pairs_hook=hook)
-    return count
+    """Count repeated object keys in JSON text (last-wins semantics)."""
+    return parse_json_with_duplicate_count(text)[1]
 
 
 def scan_file_duplicate_keys(path: str, file_ops: FileOperationsProtocol) -> int:

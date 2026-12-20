@@ -1,5 +1,15 @@
 # Configuration
 
+The [version 10 configuration contract](contracts/configuration.md) describes
+the upcoming native profile, manifest and job layout. The versioned declarations
+and read-only job preparation are available in the development integration.
+The current command dispatch in this branch still uses the released layout
+until its native request, state and report producers are connected. The
+configuration below describes that released dispatch.
+The native contract specifies the effective IO limits, session
+logging precedence, JSON readiness constraints and UTF-8 BOM support
+for manifest and context catalogs.
+
 Configuration files, split by what changes when you switch models:
 
 | File | Role |

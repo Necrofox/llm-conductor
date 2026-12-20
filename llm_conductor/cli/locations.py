@@ -16,7 +16,10 @@ from llm_conductor.constants import (
     CONDUCTOR_CONFIG_FILENAME,
     CONFIG_PATH_ENV_VAR,
     LLM_CONFIG_FILENAME,
+    PROFILE_FILENAME,
 )
+from llm_conductor.core.paths import validate_path_text
+from llm_conductor.exceptions import ConfigValidationError
 
 
 def resolve_app_dir(entry_file: Optional[str] = None) -> str:
@@ -78,3 +81,26 @@ class ConfigLocations:
         llm_path = (os.path.abspath(llm_override) if llm_override
                     else os.path.join(os.path.dirname(conductor_path), LLM_CONFIG_FILENAME))
         return cls(conductor_path, llm_path)
+
+
+@dataclass(frozen=True)
+class NativeConfigLocations:
+    """Configuration locations for a versioned native invocation."""
+
+    conductor_path: str
+    profile_path: str
+
+    @classmethod
+    def resolve(cls, app_dir: str, config: Optional[str] = None, profile: Optional[str] = None,
+                environ: Optional[Mapping[str, str]] = None) -> 'NativeConfigLocations':
+        """Resolve explicit, environment and entry-point defaults in that order."""
+        environment = os.environ if environ is None else environ
+        override = config if config is not None else environment.get(CONFIG_PATH_ENV_VAR, '').strip()
+        try:
+            conductor = (os.path.abspath(validate_path_text(override)) if override
+                         else os.path.join(app_dir, CONDUCTOR_CONFIG_FILENAME))
+            selected_profile = (os.path.abspath(validate_path_text(profile)) if profile is not None
+                                else os.path.join(os.path.dirname(conductor), PROFILE_FILENAME))
+        except (ValueError, OSError) as exc:
+            raise ConfigValidationError(f'Invalid configuration path: {exc}') from exc
+        return cls(conductor, selected_profile)

@@ -627,3 +627,29 @@ class ConfigProtocol(ProcessorConfigProtocol, CacheConfigProtocol, Protocol):
     def print_token_metrics(self) -> None: ...
     def print_leaf_outcome_banner(self) -> None: ...
     def failure_ratio_violations(self) -> List[Tuple[str, float]]: ...
+
+
+class PromptReadinessProtocol(Protocol):
+    """Validate authored prompt grammar for one selected native stage."""
+
+    def __call__(self, stage: str, system: str, user: str) -> Tuple[str, ...]: ...
+
+
+class TomlReaderProtocol(Protocol):
+    """Read a TOML document through the configured file operations."""
+
+    def read_document(self, path: str, description: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]: ...
+
+
+class NativeReadServicesFactoryProtocol(Protocol):
+    """Create read-only command services using effective conductor settings."""
+
+    def __call__(self, timeout: int, threshold_mib: int, log_level: str
+                 ) -> Tuple[TomlReaderProtocol, FileOperationsProtocol, Logger]: ...
+
+
+class TemplateWriterProtocol(Protocol):
+    """Exclusive creation operations needed by native init."""
+
+    def create_directory(self, path: str) -> None: ...
+    def create_text_if_absent(self, file_path: str, data: str) -> bool: ...

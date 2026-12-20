@@ -637,3 +637,46 @@ CACHE_SAMPLING_IDENTITY_FIELDS = (
 # (CacheManager.diagnose_miss) and are not part of the cache key, so the
 # truncated MD5 does not affect caching correctness.
 CACHE_FINGERPRINT_LENGTH = 12
+# Native 1.2 configuration and artifact names. Released source contracts
+# retain their own version-specific constants.
+NATIVE_SCHEMA_VERSION = 10
+NATIVE_IDENTITY_VERSION = 10
+SQLITE_AUXILIARY_SUFFIXES = ('-wal', '-shm', '-journal')
+WINDOWS_DRIVE_REMOTE = 4
+PROFILE_FILENAME = 'profile.toml'
+STAGE_TRANSFORM = 'transform'
+STAGE_REFINE = 'refine'
+NATIVE_STAGES = (STAGE_TRANSFORM, STAGE_REFINE)
+NATIVE_RUN_STAGES = (*NATIVE_STAGES, RUN_STAGE_ALL)
+NATIVE_SAMPLING_OMITTABLE_PARAMETERS = (
+    'temperature', 'top_p', 'top_k', 'repeat_penalty', 'frequency_penalty',
+    'presence_penalty', 'max_output_tokens', 'context_window_tokens', 'stop_sequences',
+)
+WORK_OWNER_FILENAME = '.llmc.owner'
+NATIVE_EXPORT_REPORT_FILENAME = 'export_report.json'
+NATIVE_USAGE_REPORT_FILENAME = 'usage_report.json'
+NATIVE_HEARTBEAT_FILENAME = 'heartbeat.json'
+REQUEST_PREFIXES_FILENAME = 'request_prefixes.jsonl'
+NATIVE_PROFILE_DESCRIPTION = 'Text transformation and refinement on a local Ollama server'
+TRANSFORM_TASK_MARKER = '<TRANSFORM_TASK>'
+REFINE_TASK_MARKER = '<REFINE_TASK>'
+DEFAULT_TRANSFORM_SYSTEM_PROMPT = (
+    'You transform one text value according to the task in the user message.\n'
+    'Return only the resulting text, without explanations, alternatives, or Markdown fences.\n'
+    'Preserve every protected-fragment marker exactly once. Do not invent markers.\n'
+)
+DEFAULT_TRANSFORM_USER_PROMPT = (
+    f'Task:\n{TRANSFORM_TASK_MARKER}\n\nContext:\n{{CONTEXT}}\n\n'
+    'Glossary:\n{GLOSSARY}\n\nText:\n{TEXT}\n'
+)
+DEFAULT_REFINE_SYSTEM_PROMPT = (
+    'You refine one draft text value according to the task in the user message.\n'
+    'If the draft already satisfies the task, return it unchanged.\n'
+    'Return only the resulting text, without explanations, alternatives, or Markdown fences.\n'
+    'Preserve every protected-fragment marker exactly once. Do not invent markers.\n'
+    'Original text is reference material only; do not copy its markers into the result.\n'
+)
+DEFAULT_REFINE_USER_PROMPT = (
+    f'Task:\n{REFINE_TASK_MARKER}\n\nContext:\n{{CONTEXT}}\n\n'
+    'Glossary:\n{GLOSSARY}\n\nOriginal text (reference only):\n{ORIGINAL_TEXT}\n\nDraft:\n{TEXT}\n'
+)

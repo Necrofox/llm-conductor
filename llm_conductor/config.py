@@ -44,6 +44,7 @@ from llm_conductor.constants import (
     TRACE_LOG_FILE_PREFIX,
     TRACE_LOG_LEVEL,
     TRACE_LOG_LEVEL_NAME,
+    UTF8_BOM,
     VALID_ALLOWED_SCRIPTS,
     VALID_API_TYPES,
     VALID_LATIN_POLICIES,
@@ -1034,13 +1035,14 @@ class ConfigFileLoader:
         self._file_ops = file_ops or FileOperations(logger=self._logger)
         self._environ = environ
 
-    def read_document(self, path: str, description: str) -> Dict[str, Any]:
+    def read_document(self, path: str, description: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]:
         """
         Read and parse one TOML file.
 
         Args:
             path: Path to the file.
             description: Human-readable name of the file for messages.
+            allow_utf8_bom: Accept a leading BOM for manifest or context documents.
 
         Returns:
             The parsed document.
@@ -1053,6 +1055,8 @@ class ConfigFileLoader:
         require_no_migration(path)
         text = cast(str, safe_read_file(path, description, self._file_ops, self._logger,
                                         critical=True, as_text=True))
+        if allow_utf8_bom:
+            text = text.lstrip(UTF8_BOM)
         try:
             return tomllib.loads(text)
         except tomllib.TOMLDecodeError as e:
