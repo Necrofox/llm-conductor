@@ -36,6 +36,8 @@ from llm_conductor.core.progress_types import (
 if TYPE_CHECKING:
     import sqlite3
 
+    from llm_conductor.l10n.native_request import NativeLeafRequest
+
 
 # ============================================================================
 # LOGGING INTERFACE (Logger ABC)
@@ -185,6 +187,8 @@ class FileOperationsProtocol(Protocol):
     def remove_path(self, path: str) -> None: ...
 
     def read_json(self, file_path: str) -> dict: ...
+    def read_regular_bytes(self, file_path: str, max_retries: int = 3,
+                           retry_delay: float = 1.0) -> tuple[bytes, tuple[int, int] | None]: ...
     def read_text_with_retry(self, file_path: str, encoding: str = 'utf-8',
                               max_retries: int = 3, retry_delay: float = 1.0) -> str: ...
     def write_json_atomic(self, file_path: str, data: dict, encoding: str = 'utf-8', *,
@@ -192,6 +196,9 @@ class FileOperationsProtocol(Protocol):
                           use_timeout: bool = True) -> None: ...
     def write_text_atomic(self, file_path: str, data: str, encoding: str = 'utf-8', *,
                           sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None: ...
+    def write_guarded_text_atomic(self, file_path: str, data: str,
+                                   check_destination: Callable[[str], None], *,
+                                   before_commit: Callable[[], None]) -> None: ...
     def write_json_with_retry(self, file_path: str, data: dict,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
@@ -635,10 +642,43 @@ class PromptReadinessProtocol(Protocol):
     def __call__(self, stage: str, system: str, user: str) -> Tuple[str, ...]: ...
 
 
+class NativeRequestEndpointProtocol(Protocol):
+    """Provider settings needed for native payload preparation."""
+
+    @property
+    def protocol(self) -> str: ...
+    @property
+    def model(self) -> str: ...
+    @property
+    def endpoint(self) -> str: ...
+
+
+class NativeRequestStageProtocol(Protocol):
+    """One native stage's effective generation settings."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def api(self) -> NativeRequestEndpointProtocol: ...
+    @property
+    def system(self) -> str: ...
+    @property
+    def user(self) -> str: ...
+
+    def transport_sampling(self) -> Dict[str, Any]: ...
+
+
+class NativeRequestKeyProtocol(Protocol):
+    """Supply the full native identity of an actual, nonpreliminary request."""
+
+    def __call__(self, request: 'NativeLeafRequest') -> str: ...
+
+
 class TomlReaderProtocol(Protocol):
     """Read a TOML document through the configured file operations."""
 
     def read_document(self, path: str, description: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]: ...
+    def parse_document(self, path: str, text: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]: ...
 
 
 class NativeReadServicesFactoryProtocol(Protocol):

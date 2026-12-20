@@ -9,17 +9,17 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from llm_conductor.constants import (
-    LANGUAGE_SETUP_MARKERS,
     MAX_OPENAI_STOP_SEQUENCES,
+    NATIVE_SETUP_MARKERS,
     NATIVE_STAGES,
-    REFINE_TASK_MARKER,
-    TRANSFORM_TASK_MARKER,
     VALID_LOG_LEVELS,
 )
 from llm_conductor.core.paths import validate_path_text
 from llm_conductor.exceptions import ConfigValidationError
 from llm_conductor.interfaces import PromptReadinessProtocol
 from llm_conductor.l10n.content import ContentRules
+from llm_conductor.l10n.native_context import resolve_instruction
+from llm_conductor.l10n.native_prompt import check_prompt_readiness
 from llm_conductor.l10n.tag_nesting import validate_void_tag_names
 from llm_conductor.schema import (
     NATIVE_CONDUCTOR_SCHEMA,
@@ -27,7 +27,6 @@ from llm_conductor.schema import (
     PROFILE_SCHEMA,
 )
 
-_SETUP_MARKERS = (*LANGUAGE_SETUP_MARKERS, TRANSFORM_TASK_MARKER, REFINE_TASK_MARKER)
 _ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 _TRANSPORT_SAMPLING_NAMES = {
     'max_output_tokens': 'num_predict', 'context_window_tokens': 'num_ctx', 'stop_sequences': 'stop',
@@ -101,9 +100,9 @@ class NativeStage:
     def setup_errors(self) -> tuple[str, ...]:
         """Report unresolved authored setup markers in both prompt fields."""
         return tuple(
-            f'{self.name}.prompts.{name}: replace {marker} with task instructions.'
+            f'{self.name}.prompts.{name}: replace {marker} at offset {prompt.index(marker)} with task instructions.'
             for name, prompt in (('system', self.system), ('user', self.user))
-            for marker in _SETUP_MARKERS if marker in prompt
+            for marker in NATIVE_SETUP_MARKERS if marker in prompt
         )
 
     def transport_sampling(self) -> dict[str, Any]:
@@ -150,13 +149,17 @@ class NativeProfile:
                    validation, stages)
 
     def readiness_errors(self, selected: tuple[str, ...],
-                         check_prompt: PromptReadinessProtocol) -> tuple[str, ...]:
+                         check_prompt: PromptReadinessProtocol | None = None) -> tuple[str, ...]:
         """Collect setup and grammar diagnostics for the required stages only."""
         errors: list[str] = []
         for name in selected:
             stage = self.stages[name]
-            errors.extend(stage.setup_errors())
-            errors.extend(check_prompt(name, stage.system, stage.user))
+            setup = stage.setup_errors()
+            errors.extend(setup)
+            if check_prompt is not None:
+                errors.extend(check_prompt(name, stage.system, stage.user))
+            elif not setup:
+                errors.extend(check_prompt_readiness(name, stage.system, stage.user))
         return tuple(errors)
 
 
@@ -250,6 +253,10 @@ def resolve_context(document: Mapping[str, Any], source: str) -> Mapping[str, An
         if text.strip() and template == '':
             continue
         if template.strip() and text == '' and template in templates:
+            try:
+                resolve_instruction(instruction, templates)
+            except ConfigValidationError as error:
+                raise ConfigValidationError(f'Invalid {source}: {error}') from error
             continue
         raise ConfigValidationError(f'Invalid {source}: each context instruction needs text or a known template.')
     return resolved

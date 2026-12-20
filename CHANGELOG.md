@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Implement the native prompt compiler, literal markers and optional sections,
+  ordered glossary and context selection, and owner-bound prepared prefix
+  catalog validation (#53). Share a native provider payload producer with
+  read-only request previews and the later identity, inference and migration
+  consumers. Add independent system escape vectors, production catalog
+  conformance tests and full frozen request payload replay. Verify exact-byte
+  input snapshots, preserve immutable request material, and guard external
+  preview publication against directory redirection.
+
 - Prepare versioned native configuration, profile and manifest readers,
   template generation, command routing and job/work ownership checks for
   the 1.2.0 CLI (#52). Add read-only job preparation, independent profile

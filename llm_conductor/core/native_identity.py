@@ -2,9 +2,41 @@
 import hashlib
 import json
 import math
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 from llm_conductor.constants import NATIVE_IDENTITY_VERSION
+
+
+def freeze_json(value: Any) -> Any:
+    """Store JSON material recursively in immutable containers."""
+    if isinstance(value, dict):
+        frozen = {}
+        for key, item in value.items():
+            frozen[key] = freeze_json(item)
+        return MappingProxyType(frozen)
+    if isinstance(value, list):
+        items = []
+        for item in value:
+            items.append(freeze_json(item))
+        return tuple(items)
+    return value
+
+
+def thaw_json(value: Any) -> Any:
+    """Return a detached, JSON-serializable view of immutable material."""
+    if isinstance(value, Mapping):
+        view = {}
+        for key, item in value.items():
+            view[key] = thaw_json(item)
+        return view
+    if isinstance(value, tuple):
+        items = []
+        for item in value:
+            items.append(thaw_json(item))
+        return items
+    return value
 
 
 def canonical_json(value: Any) -> bytes:

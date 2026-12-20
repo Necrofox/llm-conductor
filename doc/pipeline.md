@@ -3,6 +3,39 @@
 Operator-facing view of what happens to each string leaf. For architecture
 rationale kept locally, see `history/` on a maintainer checkout.
 
+## Native v10 request preparation
+
+The native job resolver compiles the selected authored prompts and resolves
+each profile, source/independent draft, context and glossary. For stages with
+an active `{REQUEST_PREFIX}`, it also reads one complete native catalog and
+verifies its owner, live dependency bindings and all required structural
+addresses before request handling. Prefix lookups use this checked snapshot.
+Read-only preparation rechecks inputs and guards before reporting success or
+publishing the explicitly requested preview.
+Each parser consumes the exact byte observation used for its input stamp.
+Default resource presence is captured with selection, including absence.
+Read-only preparation refuses changed stamps or a changed default selection.
+
+For each eligible string, the native request builder separates boundary
+whitespace, applies the selected mask policy and prepares reference original,
+context, glossary and prefix values. Refine reference masking uses an
+independent replacement map. The compiled template inserts these values
+literally, and the selected provider's wire builder produces the actual JSON
+body. Nothing automatically appends the input or adds block headings.
+
+The prepared request includes its structural address, current unmasked input,
+restoration data, effective content identity, context provenance and provider
+payload. The same producer supplies the native preview and the later identity,
+inference and migration consumers. The prepared catalog supplies inputs for a
+request. Its lookup records no accepted answer and does not warm the cache.
+Source, draft and request payload are stored as immutable material; consumers
+receive detached JSON views. A compiled template must match its effective
+stage and authored fields. Explicit preview publication pins the verified
+physical destination directory and rechecks the inputs and output guard
+before atomic replacement.
+See the [native authoring grammar](prompts.md#native-v10-prompt-templates)
+and [canonical request contract](contracts/requests.md).
+
 ## Leaf processing (order)
 
 `publish` has a separate path from this inference walk: it reads one accepted

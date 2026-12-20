@@ -1,2 +1,10 @@
 schema_version = 10
-inherited_prefix = ""
+inherited_prefix = "Parent: "
+
+[[rules]]
+name = "related-ticket"
+match_on = "key"
+pattern = "^related$"
+slot = "subject"
+priority = 10
+text = " Related ticket title "

@@ -34,7 +34,10 @@ escaped      = "{{" text_name "}}" | "{{#" condition "}}" | "{{/" condition "}}"
 ```
 
 In an escaped construct, remove one outer brace at each end and emit the
-literal reserved construct. For example, `{{TEXT}}` emits `{TEXT}`.
+literal reserved construct. For example, `{{TEXT}}` emits `{TEXT}` in either
+authored field. The system field decodes escapes as static text; active
+dynamic constructs there are configuration errors. The actual sent system
+string also follows the provider's existing empty/blank message policy.
 Section closing conditions must match the opening literal condition
 exactly, including order. Conditions may nest; there is no else, loop,
 or expression evaluation. Empty, duplicate or unrecognized subjects in
@@ -75,6 +78,8 @@ whitespace-only original gives an empty ORIGINAL_TEXT block. Context
 selection uses the current key/path, first matching rule per slot,
 exact overrides before regex matches for their slots, and stable
 descending priority between slots. Exact overrides do not inherit.
+For `match_on=key`, the current path's final segment must be a string;
+array indices retain ordinary ancestor matching and inherited provenance.
 For each inherited selected instruction prepend `inherited_prefix` once.
 Glossary matches use the original when a string original exists in
 refine; otherwise use the current input. Terms match case-insensitively
@@ -92,7 +97,8 @@ human diagnostics. All storage and catalog paths use typed JSON arrays.
 ## 2. Prepared prefix catalog
 
 The file is `work_dir/request_prefixes.jsonl`, UTF-8 JSONL, one object
-per line. The first object is the single `request_prefix_catalog`
+per line separated by LF or CRLF. A bare CR separator is invalid.
+The first object is the single `request_prefix_catalog`
 header with the native `owner_digest`. Each subsequent
 `request_prefix_binding` associates source, context, glossary and
 content digests with exactly one (relative_path, stage).
@@ -111,7 +117,12 @@ address, owner and live binding before any model calls or mutation of
 accepted state. Corrupt prefix bytes, invalid version/path or stale
 dependencies refuse the selection. Catalog producers can include valid
 unused entries; extra entries cannot silently satisfy other addresses.
-The loader uses the native schema and one index per invocation.
+The loader uses the native schema and one index per invocation. Duplicate
+JSON object member names and malformed physical JSONL lines are rejected.
+An unsupported strict integer schema version is diagnosed before validating
+the other fields of an unambiguous JSON object. The native file identity is
+an exact slash-separated UTF-8 path without empty/dot/drive components,
+literal backslash or C0 control characters.
 
 Only a profile with active REQUEST_PREFIX uses the catalog. A refine
 prefix intended for future draft variations must have a known original

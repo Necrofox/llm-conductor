@@ -31,6 +31,10 @@ def test_all_mutation_anchors_match_exactly_once(runner):
                     'tests/system/test_api_clients.py']),
     ('request_identity', ['tests/integration/test_cache_manager.py', 'tests/unit/test_cache_memory.py',
                           'tests/system/test_resume.py', 'tests/system/test_publication.py']),
+    ('io', ['tests/unit/test_io_sync.py', 'tests/integration/test_io.py', 'tests/unit/test_native_input_snapshot.py',
+            'tests/integration/test_native_configuration_cli.py', 'tests/integration/test_native_prompt_cli.py']),
+    ('native_request', ['tests/unit/test_native_request.py', 'tests/integration/test_native_request_replay.py',
+                        'tests/integration/test_native_prompt_cli.py']),
 ])
 def test_priority_aliases_reorder_but_do_not_drop_or_duplicate_tests(
         runner, tmp_path, monkeypatch, priority, related_paths):

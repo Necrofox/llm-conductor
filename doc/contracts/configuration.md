@@ -160,15 +160,18 @@ rules/overrides/templates. Rule `name`, `match_on` and `slot` are required.
 Rule names are unique. `pattern` is a string with default `""`, which
 is the empty regex matching any eligible subject. A whitespace-only
 pattern is a literal regex with its normal matching behavior.
-match_on=key matches
-the last string key, path matches the human structural path.
+match_on=key matches the final segment of the current path when it is a
+string key. A final array index cannot match a key rule locally; a matching
+parent key contributes its inherited hint through the ordinary ancestor scan.
+match_on=path matches the human structural path.
 Compile regex rules with the existing path-matching semantics.
 Each rule or override has priority (default 0) and exactly one
 nonblank instruction text or valid template name (and optional value).
 The default value is the empty string. Template body substitutes the
 literal `{value}` once per occurrence. A textual instruction ignores
-the value field and cannot also select a template. Preserve decoded text and whitespace for native
-instructions rather than applying the historical source trimming.
+the value field and cannot also select a template. A template expansion must yield
+a nonblank instruction. Preserve all decoded text and whitespace in valid
+native instructions.
 Exact overrides use typed key_path arrays, with root [] valid.
 Reject duplicates for the same typed path and slot.
 
@@ -272,9 +275,9 @@ context catalog. `validate --profile examples/profile.example.toml`
 reports the unfinished refine task with exit 3. The selected transform
 dry-run checks job readiness without an endpoint probe or work write.
 
-During development integration, the native parser and job preparation
-are tested independently of persistent writers. A native mutating command
-requires the production request, identity, state and report components;
+During development integration, the native parser, readiness, request
+preparation and stdout payload preview are tested independently of persistent
+writers. A native mutating command requires the production identity, state and report components;
 the currently connected released pipeline remains available until the
 coordinated command cutover. The versioned and released file formats have
 separate immutable configuration and path ownership boundaries. Existing

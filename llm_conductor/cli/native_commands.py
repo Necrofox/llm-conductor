@@ -16,8 +16,12 @@ from llm_conductor.cli.native_jobs import (
     configured_read_services,
     read_native_document,
 )
+from llm_conductor.cli.native_preview import preview_native_job
 from llm_conductor.constants import (
     CONTEXT_FILENAME,
+    DEFAULT_FILE_OPERATION_TIMEOUT,
+    DEFAULT_LARGE_FILE_THRESHOLD_MB,
+    DEFAULT_LOG_LEVEL,
     EXIT_CONFIG_ERROR,
     EXIT_INTERNAL_ERROR,
     EXIT_SUCCESS,
@@ -27,6 +31,7 @@ from llm_conductor.constants import (
     STAGE_REFINE,
     VALID_LOG_LEVELS,
 )
+from llm_conductor.core.input_snapshot import read_input_snapshot, recheck_input_stamps
 from llm_conductor.core.paths import host_relative_path, validate_path_text
 from llm_conductor.core.progress import sqlite_runtime_version
 from llm_conductor.exceptions import (
@@ -37,10 +42,12 @@ from llm_conductor.exceptions import (
 )
 from llm_conductor.interfaces import (
     NativeReadServicesFactoryProtocol,
+    NativeRequestKeyProtocol,
     PromptReadinessProtocol,
     TemplateWriterProtocol,
     TomlReaderProtocol,
 )
+from llm_conductor.l10n.native_prompt import PromptSyntaxError, compile_prompt
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
 from llm_conductor.native_config import NativeConductor, NativeProfile, resolve_context
 
@@ -226,7 +233,8 @@ def _print_readiness(prepared: PreparedJob) -> None:
 
 def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReaderProtocol,
                     template_writer: TemplateWriterProtocol, services_factory: NativeReadServicesFactoryProtocol,
-                    check_prompt: PromptReadinessProtocol) -> int:
+                    check_prompt: PromptReadinessProtocol | None = None,
+                    identity: NativeRequestKeyProtocol | None = None) -> int:
     """Dispatch implemented native checks without opening any historical writer."""
     try:
         locations = NativeConfigLocations.resolve(app_dir, args.config, getattr(args, 'profile', None))
@@ -234,19 +242,45 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
             create_native_config_files(locations.conductor_path, locations.profile_path, template_writer)
             return EXIT_SUCCESS
         if args.command == 'validate':
+            _, bootstrap_ops, _ = services_factory(DEFAULT_FILE_OPERATION_TIMEOUT,
+                                                   DEFAULT_LARGE_FILE_THRESHOLD_MB, DEFAULT_LOG_LEVEL)
+            conductor_snapshot = read_input_snapshot(locations.conductor_path, bootstrap_ops)
             conductor = NativeConductor.from_toml(
-                read_native_document(reader, locations.conductor_path, 'conductor configuration'), locations.conductor_path)
-            reader, file_ops, _ = configured_read_services(conductor, services_factory)
-            profile = NativeProfile.from_toml(read_native_document(reader, locations.profile_path, 'model profile'),
+                read_native_document(reader, locations.conductor_path, 'conductor configuration',
+                                     snapshot=conductor_snapshot), locations.conductor_path)
+            reader, file_ops, logger = configured_read_services(conductor, services_factory)
+            profile_snapshot = read_input_snapshot(locations.profile_path, file_ops)
+            stamps = [(locations.conductor_path, conductor_snapshot.stamp), (locations.profile_path, profile_snapshot.stamp)]
+            profile = NativeProfile.from_toml(read_native_document(reader, locations.profile_path, 'model profile',
+                                                                   snapshot=profile_snapshot),
                                               source=locations.profile_path)
             context_path = os.path.join(os.path.dirname(locations.conductor_path), CONTEXT_FILENAME)
-            if os.path.isfile(context_path):
-                resolve_context(read_native_document(reader, context_path, 'context catalog', allow_utf8_bom=True),
+            context_present = os.path.isfile(context_path)
+            if context_present:
+                context_snapshot = read_input_snapshot(context_path, file_ops)
+                stamps.append((context_path, context_snapshot.stamp))
+                resolve_context(read_native_document(reader, context_path, 'context catalog', allow_utf8_bom=True,
+                                                     snapshot=context_snapshot),
                                 context_path)
             sqlite_version = sqlite_runtime_version(file_ops)
-            errors = profile.readiness_errors(NATIVE_STAGES, check_prompt)
+            errors = list(profile.readiness_errors(NATIVE_STAGES, check_prompt)) if check_prompt is not None else []
+            for name in NATIVE_STAGES:
+                stage = profile.stages[name]
+                try:
+                    prompt = compile_prompt(name, stage.system, stage.user)
+                except PromptSyntaxError as error:
+                    if error.code == 'unresolved_setup_marker':
+                        errors.extend(f'{error.code}: {message}' for message in stage.setup_errors())
+                    else:
+                        errors.append(str(error))
+                    continue
+                for code in prompt.warnings():
+                    logger.warning(f'{name}.prompts.user: {code}')
             if errors:
-                raise ConfigValidationError('\n'.join(errors))
+                raise ConfigValidationError('\n'.join(f'{locations.profile_path}: {error}' for error in errors))
+            recheck_input_stamps(stamps, file_ops)
+            if os.path.isfile(context_path) != context_present:
+                raise ConfigValidationError(f'external_change: default resource selection changed: {context_path}')
             print(f'OK: {locations.conductor_path}\nOK: {locations.profile_path}\nOK: SQLite {sqlite_version}')
             return EXIT_SUCCESS
         if args.command == 'migrate':
@@ -271,9 +305,15 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
             preview = native_preview_selection(args)
             prepared = resolver.prepare(job, check_prompt, can_call_api=not args.dry_run,
                                         warn_duplicates=args.dry_run)
-            if args.dry_run and not preview.captures and not args.resume and not os.path.exists(job.layout.progress_path):
+            if args.dry_run and not args.resume and not os.path.exists(job.layout.progress_path):
                 if any(entry.entry.stage == STAGE_REFINE and entry.entry.draft_path is None for entry in prepared.entries):
                     raise TargetError('Refine requires compatible accepted transform work or a frozen draft.')
+                if preview.captures:
+                    _, file_ops, logger = configured_read_services(job.conductor, services_factory)
+                    displayed = preview_native_job(prepared, preview, file_ops, logger, identity)
+                    for message in displayed:
+                        print(message)
+                    return EXIT_SUCCESS
                 _print_readiness(prepared)
                 return EXIT_SUCCESS
         action = args.command if args.command != 'review' else f'review {args.review_command}'
@@ -286,7 +326,7 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
         return EXIT_CONFIG_ERROR if args.command in ('init', 'validate') else EXIT_USAGE_ERROR
     except TargetError as exc:
         print(f'Error: {exc}', file=sys.stderr)
-        return EXIT_USAGE_ERROR
+        return EXIT_CONFIG_ERROR if args.command == 'validate' else EXIT_USAGE_ERROR
     except ProgressError as exc:
         print(f'Error: {exc}', file=sys.stderr)
         return EXIT_INTERNAL_ERROR

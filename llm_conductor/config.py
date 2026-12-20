@@ -1055,6 +1055,11 @@ class ConfigFileLoader:
         require_no_migration(path)
         text = cast(str, safe_read_file(path, description, self._file_ops, self._logger,
                                         critical=True, as_text=True))
+        return self.parse_document(path, text, allow_utf8_bom=allow_utf8_bom)
+
+    @staticmethod
+    def parse_document(path: str, text: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]:
+        """Parse TOML from the supplied exact input material."""
         if allow_utf8_bom:
             text = text.lstrip(UTF8_BOM)
         try:

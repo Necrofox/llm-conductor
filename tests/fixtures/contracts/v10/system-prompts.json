@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {"system": "Example {{TEXT}}", "effective": "Example {TEXT}", "ollama": "Example {TEXT}", "openai": "Example {TEXT}"},
+    {"system": "{{#CONTEXT}}literal{{/CONTEXT}}", "effective": "{#CONTEXT}literal{/CONTEXT}", "ollama": "{#CONTEXT}literal{/CONTEXT}", "openai": "{#CONTEXT}literal{/CONTEXT}"},
+    {"system": "{{ordinary}} {0}\r\n", "effective": "{{ordinary}} {0}\r\n", "ollama": "{{ordinary}} {0}\r\n", "openai": "{{ordinary}} {0}\r\n"},
+    {"system": "", "effective": "", "ollama": null, "openai": null},
+    {"system": " \r\n", "effective": " \r\n", "ollama": null, "openai": " \r\n"}
+  ]
+}

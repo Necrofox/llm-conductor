@@ -1,4 +1,5 @@
 {
     "ticket": "The printer on the second floor is showing a paper jam error even after I removed the paper.",
-    "ticket_id": 42
+    "ticket_id": 42,
+    "related": ["  <b>Printer</b> jams again  "]
 }

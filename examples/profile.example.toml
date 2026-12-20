@@ -14,13 +14,13 @@ user = '''
 Task:
 Rewrite the text as a concise support ticket title, preserving its meaning.
 
-Context:
+{#CONTEXT}Context:
 {CONTEXT}
 
-Glossary:
+{/CONTEXT}{#GLOSSARY}Glossary:
 {GLOSSARY}
 
-Text:
+{/GLOSSARY}Text:
 {TEXT}
 '''
 

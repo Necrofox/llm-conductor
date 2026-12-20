@@ -1,11 +1,48 @@
 # CLI and results
 
 The [version 10 CLI contract](contracts/configuration.md#cli-and-precedence)
-defines the development command tree. Its parser, configuration templates
-and read-only job preparation are staged for integration. The commands
+defines the development command tree. Its parser, configuration templates,
+native request preparation and read-only preview are staged for integration. The commands
 below remain valid for the currently connected released pipeline.
 The native contract also describes the command-specific option table,
 readiness diagnostics, filesystem guards and offline cache policy.
+
+## Native request readiness and preview
+
+The development native `validate` checks both profile stages. `run --dry-run`
+checks the selected job stages and the required dependencies, so a ready
+transform-only job can use a profile with an unfinished refine task. An
+independent frozen-draft refine does not require a ready transform prompt.
+
+After native command cutover, an explicit request preview uses:
+
+```text
+llm-conductor --config conductor.toml run --job job.json --stage transform --dry-run --preview-requests
+llm-conductor --config conductor.toml run --job job.json --dry-run --preview-output requests.jsonl --preview-path '["items",0,"text"]'
+```
+
+The stdout preview shows the prepared provider JSON body, stable relative
+file path, typed key path, stage, protocol and selected context provenance.
+Future refine requests with an unknown draft are marked preliminary and
+use source text as a placeholder. Machine previews carry `request_preview`
+records with schema version 10 and a full request key for nonpreliminary
+requests, or a null key for preliminary ones. The two explicit sinks are
+independent. `--preview-path` filters exact structural paths and
+`--preview-limit` counts displayed records across the entire selection,
+including zero. Neither changes the required job or catalog coverage.
+
+Read-only native preparation checks all required prefix bindings before
+publishing a preview. An invalid selection makes no model calls and writes
+no accepted state, locks or preview file. Preview destinations must not alias
+the original, profile, catalog or other protected inputs.
+Readiness and publication also refuse changes to the selected file material,
+default resource selection and destination directory during preparation.
+
+During development, the native dispatcher supports stdout request previews
+for fresh transform and independent frozen drafts. Publishing a nonpreliminary
+native JSONL preview requires the native identity consumer, and previews of
+accepted transform inputs require the native accepted-state reader. The public
+entry point remains connected to the released command tree below.
 
 ## Commands
 

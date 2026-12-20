@@ -8,6 +8,18 @@ verification, and external-draft marker checks. They do not change JSON keys,
 non-string values, or the prompt-defined language pair. Outputs remain strings,
 including numeric-looking replies such as `"42"`.
 
+Native v10 profiles use `[content].include_pattern` and
+`[content].protect_pattern`, retaining the preparation and eligibility
+semantics below. `{TEXT}` inserts the protected core of the current stage
+input, and its outer whitespace remains restoration data.
+
+In a refine template, `{ORIGINAL_TEXT}` inserts a separately protected
+reference original with its original boundary whitespace. The
+`ORIGINAL_IS_MASKED` section predicate uses that original's actual
+replacement map. Missing or blank originals, disabled protection and
+zero replacements all yield false, even when the input contains literal
+marker-looking strings. See [native prompt templates](prompts.md#native-v10-prompt-templates).
+
 ## Contract
 
 - Missing settings use the defaults below. An empty `required_content_pattern`

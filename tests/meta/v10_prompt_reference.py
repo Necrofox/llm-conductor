@@ -49,7 +49,7 @@ def _render(template, stage, values, replacements, *, system=False):
                 if escaped and item.startswith(('#', '/')):
                     _condition(item[1:])
                     is_escape = True
-                output.append('{' + item + '}' if escaped and is_escape and not system else literal)
+                output.append('{' + item + '}' if escaped and is_escape else literal)
             continue
         if system:
             raise InvalidTemplate('invalid_template')
@@ -97,3 +97,9 @@ def authored_prompt_outcome(case):
         if case['blocks'].get(block, '') and not (markers[block] or markers['REQUEST_PREFIX']):
             warnings.append('unused_' + block.lower())
     return {'rendered_user': rendered, 'reason_code': None, 'warnings': warnings}
+
+
+def effective_system_reference(template, stage):
+    """Return a static system prompt with only authored escapes decoded."""
+    rendered, _, _ = _render(template, stage, {}, {}, system=True)
+    return rendered

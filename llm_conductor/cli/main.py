@@ -117,7 +117,7 @@ from llm_conductor.exceptions import (
     RunInterrupted,
     TargetError,
 )
-from llm_conductor.interfaces import PromptReadinessProtocol
+from llm_conductor.interfaces import NativeRequestKeyProtocol, PromptReadinessProtocol
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
 from llm_conductor.schema import CONDUCTOR_SCHEMA
 
@@ -1198,13 +1198,15 @@ def _native_read_services(timeout: int, threshold_mib: int, log_level: str
     return ConfigFileLoader(logger=logger, file_ops=ops), ops, logger
 
 
-def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol) -> int:
+def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol | None = None, *,
+                     identity: NativeRequestKeyProtocol | None = None) -> int:
     """Compose native CLI preparation with its production prompt checker."""
     args = parse_native_args(argv)
     reader, file_ops, _ = _native_read_services(DEFAULT_FILE_OPERATION_TIMEOUT, DEFAULT_LARGE_FILE_THRESHOLD_MB,
                                                 DEFAULT_LOG_LEVEL)
     return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
-                           template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt)
+                           template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt,
+                           identity=identity)
 
 
 def main() -> None:

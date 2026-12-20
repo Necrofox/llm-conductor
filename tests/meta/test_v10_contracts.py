@@ -11,7 +11,10 @@ import pytest
 from jsonschema import Draft202012Validator, validators
 
 from llm_conductor.core.io import FileOperations
-from tests.meta.v10_prompt_reference import authored_prompt_outcome
+from tests.meta.v10_prompt_reference import (
+    authored_prompt_outcome,
+    effective_system_reference,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / 'doc' / 'contracts'
@@ -67,6 +70,14 @@ def test_native_authored_prompt_vectors():
     assert len({case['id'] for case in cases}) == len(cases)
     for case in cases:
         assert authored_prompt_outcome(case) == case['expected'], case['id']
+
+
+def test_static_system_prompt_vectors():
+    for case in read(FIXTURES / 'system-prompts.json')['cases']:
+        decoded = effective_system_reference(case['system'], 'transform')
+        assert decoded == case['effective']
+        assert (decoded if decoded.strip() else None) == case['ollama']
+        assert (decoded or None) == case['openai']
 
 
 def _effective_identity(raw):

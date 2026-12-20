@@ -449,7 +449,7 @@ def test_native_examples_follow_the_current_contract():
     assert not profile.readiness_errors(('transform',), _checker)
     assert profile.readiness_errors(('refine',), _checker)
     context = resolve_context(tomllib.loads((examples / 'context-v10.example.toml').read_text(encoding='utf-8')), 'example')
-    assert not context['rules'] and not context['overrides']
+    assert [rule['name'] for rule in context['rules']] == ['related-ticket'] and not context['overrides']
     manifest = MANIFEST_SCHEMA.resolve_document(tomllib.loads((examples / 'job-manifest.example.toml').read_text(encoding='utf-8')))
     assert manifest['stage'] == 'transform'
     for job in manifest['jobs']:
@@ -704,9 +704,9 @@ def test_native_reads_use_actual_effective_limits_and_logging(tmp_path, native_j
     reads = []
 
     class ObservedOperations(FileOperations):
-        def read_text_with_retry(self, file_path, *args, **kwargs):
+        def read_regular_bytes(self, file_path, *args, **kwargs):
             reads.append((Path(file_path).name, self.timeout, self.large_file_threshold_mb))
-            return super().read_text_with_retry(file_path, *args, **kwargs)
+            return super().read_regular_bytes(file_path, *args, **kwargs)
 
     monkeypatch.setattr(cli, 'FileOperations', ObservedOperations)
     prefix = ['--config', str(conductor), 'run', '--job']
@@ -715,7 +715,8 @@ def test_native_reads_use_actual_effective_limits_and_logging(tmp_path, native_j
     assert 'duplicate key(s); last value wins' in captured.err
     assert 'Log level: WARNING' in captured.out
     assert reads[0] == ('conductor.toml', 30, 100)
-    assert reads[1:] == [('job.toml', 1, 2), ('profile.toml', 1, 2), ('job.json', 1, 2)]
+    assert reads[1:] == [('job.toml', 1, 2), ('profile.toml', 1, 2), ('job.json', 1, 2),
+                         ('conductor.toml', 1, 2), ('job.toml', 1, 2), ('profile.toml', 1, 2), ('job.json', 1, 2)]
     assert _dispatch_native([*prefix, str(manifest), '--dry-run', '--log-level', 'ERROR'], _checker) == 0
     captured = capsys.readouterr()
     assert 'Log level: ERROR' in captured.out

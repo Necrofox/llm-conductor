@@ -2,41 +2,62 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Mapping, cast
+from typing import Any, Mapping
 
 from llm_conductor.cli.draft_validate import (
     compare_draft_markers,
     compare_json_structure,
 )
-from llm_conductor.cli.glossary import GlossaryResolver
+from llm_conductor.cli.glossary import validate_glossary
 from llm_conductor.cli.paths import (
     is_inside,
-    manifest_relative_identity,
     resolve_under_base,
 )
 from llm_conductor.cli.work_layout import NativeWorkLayout
 from llm_conductor.constants import (
     CONTEXT_FILENAME,
+    DEFAULT_FILE_OPERATION_TIMEOUT,
+    DEFAULT_LARGE_FILE_THRESHOLD_MB,
+    DEFAULT_LOG_LEVEL,
     GLOSSARY_FILENAME,
     LEGACY_LIST_EXTENSION,
     MANIFEST_EXTENSION,
     NATIVE_RUN_STAGES,
     NATIVE_STAGES,
     PROFILE_FILENAME,
+    REQUEST_PREFIXES_FILENAME,
     RESULT_DIR_NAME,
     RUN_STAGE_ALL,
     STAGE_REFINE,
 )
-from llm_conductor.core.io import parse_json_with_duplicate_count, safe_read_file
+from llm_conductor.core.input_snapshot import (
+    InputSnapshot,
+    InputStamp,
+    read_input_snapshot,
+    recheck_input_stamps,
+)
+from llm_conductor.core.io import parse_json_with_duplicate_count
 from llm_conductor.core.migration_guard import require_no_migration
-from llm_conductor.core.native_identity import validate_json_value
+from llm_conductor.core.native_identity import (
+    domain_digest,
+    freeze_json,
+    thaw_json,
+    validate_json_value,
+)
 from llm_conductor.core.paths import (
     PathInspection,
     canonical_path,
     host_relative_path,
+    native_relative_identity,
+    valid_native_relative_path,
     validate_path_text,
+)
+from llm_conductor.core.request_prefixes import (
+    PrefixCatalog,
+    load_prefix_catalog,
+    read_prefix_snapshot,
 )
 from llm_conductor.exceptions import (
     ConfigValidationError,
@@ -49,6 +70,17 @@ from llm_conductor.interfaces import (
     NativeReadServicesFactoryProtocol,
     PromptReadinessProtocol,
     TomlReaderProtocol,
+)
+from llm_conductor.l10n.native_context import NativeContext
+from llm_conductor.l10n.native_prompt import (
+    CompiledPrompt,
+    PromptSyntaxError,
+    compile_prompt,
+)
+from llm_conductor.l10n.native_request import (
+    NativeGlossary,
+    content_digest,
+    string_leaves,
 )
 from llm_conductor.native_config import NativeConductor, NativeProfile, resolve_context
 from llm_conductor.schema import MANIFEST_SCHEMA
@@ -114,6 +146,8 @@ class ResolvedJob:
     layout: NativeWorkLayout
     entries: tuple[JobEntry, ...]
     default_resources: tuple[str, ...] = ()
+    default_selection: tuple[tuple[str, bool], ...] = ()
+    selection_stamps: tuple[tuple[str, InputStamp], ...] = ()
 
     @property
     def protected_inputs(self) -> tuple[str, ...]:
@@ -131,6 +165,25 @@ class PreparedEntry:
     profile: NativeProfile
     context: Mapping[str, Any] | None
     glossary: Mapping[str, str] | None
+    _original: Any = field(repr=False)
+    _draft: Any = field(repr=False)
+    prompts: Mapping[str, CompiledPrompt]
+    context_selector: NativeContext
+    glossary_selector: NativeGlossary
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, '_original', freeze_json(self._original))
+        object.__setattr__(self, '_draft', freeze_json(self._draft))
+
+    @property
+    def original(self) -> Any:
+        """Return a detached JSON view of the verified source."""
+        return thaw_json(self._original)
+
+    @property
+    def draft(self) -> Any:
+        """Return a detached JSON view of the verified independent draft."""
+        return thaw_json(self._draft)
 
 
 @dataclass(frozen=True)
@@ -139,11 +192,24 @@ class PreparedJob:
 
     job: ResolvedJob
     entries: tuple[PreparedEntry, ...]
+    prefix_catalog: PrefixCatalog | None
+    input_stamps: tuple[tuple[str, InputStamp], ...]
+
+    def recheck(self, file_ops: FileOperationsProtocol, logger: Logger) -> None:
+        """Refuse a changed read-only preparation before reporting success or publishing preview."""
+        job = self.job
+        job.layout.check_paths(job.protected_inputs, (entry.relative_path for entry in job.entries),
+                               include_cache=job.conductor.cache_enabled)
+        job.layout.check_owner(file_ops, logger)
+        recheck_input_stamps(self.input_stamps, file_ops)
+        for path, present in job.default_selection:
+            if os.path.isfile(path) != present:
+                raise TargetError(f'external_change: default resource selection changed: {path}')
 
 
-def _existing_resource(directory: str, filename: str) -> str | None:
+def _existing_resource(directory: str, filename: str, selection: Mapping[str, bool]) -> str | None:
     candidate = os.path.join(directory, filename)
-    return candidate if os.path.isfile(candidate) else None
+    return candidate if selection[candidate] else None
 
 
 def _resolve_resource(value: str | None, base: str) -> str | None:
@@ -169,10 +235,13 @@ def _explicit_path(value: str | None) -> str | None:
 
 
 def read_native_document(reader: TomlReaderProtocol, path: str, description: str, *,
-                         allow_utf8_bom: bool = False) -> Mapping[str, Any]:
+                         snapshot: InputSnapshot, allow_utf8_bom: bool = False) -> Mapping[str, Any]:
     """Read one guarded native TOML resource with role-specific BOM handling."""
     require_no_migration(canonical_path(path))
-    return reader.read_document(path, description, allow_utf8_bom=allow_utf8_bom)
+    try:
+        return reader.parse_document(path, snapshot.text(), allow_utf8_bom=allow_utf8_bom)
+    except UnicodeDecodeError as error:
+        raise ConfigValidationError(f'Invalid {description} {path}: expected UTF-8.') from error
 
 
 def configured_read_services(conductor: NativeConductor, factory: NativeReadServicesFactoryProtocol
@@ -182,11 +251,10 @@ def configured_read_services(conductor: NativeConductor, factory: NativeReadServ
                    conductor.log_level)
 
 
-def _read_json_material(path: str, description: str, file_ops: FileOperationsProtocol, logger: Logger,
+def _read_json_material(path: str, description: str, snapshot: InputSnapshot, logger: Logger,
                         *, warn_duplicates: bool) -> Any:
-    text = cast(str, safe_read_file(path, description, file_ops, logger, critical=True, as_text=True))
     try:
-        value, duplicates = parse_json_with_duplicate_count(text)
+        value, duplicates = parse_json_with_duplicate_count(snapshot.text())
         if value is None:
             raise ValueError('The JSON root must not be null.')
         validate_json_value(value)
@@ -219,22 +287,33 @@ class NativeJobResolver:
             raise TargetError(f'Job flags {", ".join(conflicts)} belong in the manifest.')
         conductor_path = os.path.abspath(conductor_path)
         conductor_dir = os.path.dirname(conductor_path)
+        _, bootstrap_ops, _ = self._services_factory(DEFAULT_FILE_OPERATION_TIMEOUT,
+                                                     DEFAULT_LARGE_FILE_THRESHOLD_MB, DEFAULT_LOG_LEVEL)
         try:
+            conductor_snapshot = read_input_snapshot(conductor_path, bootstrap_ops)
             conductor = NativeConductor.from_toml(
-                read_native_document(self._reader, conductor_path, 'conductor configuration'), conductor_path)
-        except FileOperationError as exc:
+                read_native_document(self._reader, conductor_path, 'conductor configuration',
+                                     snapshot=conductor_snapshot), conductor_path)
+        except (FileOperationError, TargetError) as exc:
             raise ConfigValidationError(str(exc)) from exc
+        selection_stamps = [(conductor_path, conductor_snapshot.stamp)]
         base = os.path.dirname(path)
+        defaults = {candidate: os.path.isfile(candidate) for candidate in (
+            os.path.join(base, CONTEXT_FILENAME), os.path.join(base, GLOSSARY_FILENAME),
+            os.path.join(conductor_dir, CONTEXT_FILENAME), os.path.join(conductor_dir, PROFILE_FILENAME))}
         if extension == MANIFEST_EXTENSION:
             bootstrap = conductor.with_session(log_level=options.log_level, cache_dir=conductor.cache_dir,
                                                no_cache=options.no_cache)
-            reader, _, _ = configured_read_services(bootstrap, self._services_factory)
+            reader, manifest_ops, _ = configured_read_services(bootstrap, self._services_factory)
             try:
+                manifest_snapshot = read_input_snapshot(path, manifest_ops)
+                selection_stamps.append((path, manifest_snapshot.stamp))
                 manifest = MANIFEST_SCHEMA.resolve_document(
-                    read_native_document(reader, path, 'job manifest', allow_utf8_bom=True), path)
+                    read_native_document(reader, path, 'job manifest', allow_utf8_bom=True,
+                                         snapshot=manifest_snapshot), path)
             except ConfigValidationError as exc:
                 raise TargetError(str(exc)) from exc
-            entries = self._manifest_entries(manifest, base, conductor_dir)
+            entries = self._manifest_entries(manifest, base, conductor_dir, defaults)
             work = self._directory(manifest.get('work_dir'), base)
             cache = self._directory(manifest.get('cache_dir'), base)
             log_level = options.log_level or manifest.get('log_level')
@@ -246,9 +325,9 @@ class NativeJobResolver:
             entries = (JobEntry(
                 path, os.path.basename(path), stage,
                 _explicit_path(options.profile) or os.path.join(conductor_dir, PROFILE_FILENAME),
-                _explicit_path(options.context) or _existing_resource(base, CONTEXT_FILENAME)
-                or _existing_resource(conductor_dir, CONTEXT_FILENAME),
-                _explicit_path(options.glossary) or _existing_resource(base, GLOSSARY_FILENAME),
+                _explicit_path(options.context) or _existing_resource(base, CONTEXT_FILENAME, defaults)
+                or _existing_resource(conductor_dir, CONTEXT_FILENAME, defaults),
+                _explicit_path(options.glossary) or _existing_resource(base, GLOSSARY_FILENAME, defaults),
             ),)
             work = _explicit_path(options.work_dir)
             cache = _explicit_path(options.cache_dir)
@@ -264,11 +343,9 @@ class NativeJobResolver:
         include_cache = conductor.cache_enabled
         if include_cache:
             require_no_migration(cache_root)
-        default_resources = tuple(candidate for directory, filename in (
-            (base, CONTEXT_FILENAME), (base, GLOSSARY_FILENAME), (conductor_dir, CONTEXT_FILENAME),
-            (conductor_dir, PROFILE_FILENAME),
-        ) if (candidate := _existing_resource(directory, filename)) is not None)
-        job = ResolvedJob(path, conductor_path, conductor, layout, entries, default_resources)
+        default_resources = tuple(defaults)
+        job = ResolvedJob(path, conductor_path, conductor, layout, entries, default_resources,
+                          tuple(defaults.items()), tuple(selection_stamps))
         job.layout.check_paths(job.protected_inputs, (entry.relative_path for entry in entries), include_cache=include_cache)
         _, file_ops, logger = configured_read_services(conductor, self._services_factory)
         job.layout.check_owner(file_ops, logger)
@@ -284,20 +361,27 @@ class NativeJobResolver:
             raise TargetError(f'Invalid manifest directory: {exc}') from exc
 
     @staticmethod
-    def _manifest_entries(manifest: Mapping[str, Any], base: str, conductor_dir: str) -> tuple[JobEntry, ...]:
+    def _manifest_entries(manifest: Mapping[str, Any], base: str, conductor_dir: str,
+                          defaults: Mapping[str, bool]) -> tuple[JobEntry, ...]:
         profile = _resolve_resource(manifest.get('profile'), base) or os.path.join(conductor_dir, PROFILE_FILENAME)
-        context = (_resolve_resource(manifest.get('context'), base) or _existing_resource(base, CONTEXT_FILENAME)
-                   or _existing_resource(conductor_dir, CONTEXT_FILENAME))
-        glossary = _resolve_resource(manifest.get('glossary'), base) or _existing_resource(base, GLOSSARY_FILENAME)
+        context = (_resolve_resource(manifest.get('context'), base) or _existing_resource(base, CONTEXT_FILENAME, defaults)
+                   or _existing_resource(conductor_dir, CONTEXT_FILENAME, defaults))
+        glossary = _resolve_resource(manifest.get('glossary'), base) or _existing_resource(base, GLOSSARY_FILENAME, defaults)
         entries = []
         for row in manifest['jobs']:
             if 'stage' in row and 'draft' in row:
                 raise TargetError('A manifest job with a draft implies refine; omit its stage.')
+            if os.sep == '/' and '\\' in row['input']:
+                raise TargetError(f'Invalid job file identity: {row["input"]!r}')
             original = _resolve_resource(row['input'], base)
             assert original is not None
             draft = _resolve_resource(row.get('draft'), base)
+            try:
+                relative = native_relative_identity(original, base)
+            except ValueError as error:
+                raise TargetError(f'Invalid job file identity: {original!r}') from error
             entries.append(JobEntry(
-                original, manifest_relative_identity(original, base),
+                original, relative,
                 STAGE_REFINE if draft is not None else row.get('stage', manifest['stage']),
                 _resolve_resource(row.get('profile'), base) or profile,
                 _resolve_resource(row.get('context'), base) or context,
@@ -313,8 +397,8 @@ class NativeJobResolver:
         identities: set[tuple[int, int]] = set()
         for entry in entries:
             try:
-                if '\\' in entry.relative_path:
-                    raise ValueError('A native portable file identity uses slash separators.')
+                if not valid_native_relative_path(entry.relative_path):
+                    raise ValueError('Expected an exact portable native file identity.')
                 key = os.path.normcase(host_relative_path(entry.relative_path))
                 info = inspection.inspect(entry.input_path)
             except (ValueError, OSError) as exc:
@@ -326,58 +410,137 @@ class NativeJobResolver:
             if info.identity is not None:
                 identities.add(info.identity)
 
-    def prepare(self, job: ResolvedJob, check_prompt: PromptReadinessProtocol, *, can_call_api: bool,
+    def prepare(self, job: ResolvedJob, check_prompt: PromptReadinessProtocol | None = None, *, can_call_api: bool,
                 warn_duplicates: bool = False) -> PreparedJob:
         """Load all selected inputs and profiles before a native stage may execute."""
         reader, file_ops, logger = configured_read_services(job.conductor, self._services_factory)
         profiles: dict[str, NativeProfile] = {}
+        templates: dict[tuple[str, str], CompiledPrompt] = {}
         contexts: dict[str, Mapping[str, Any]] = {}
         glossaries: dict[str, Mapping[str, str]] = {}
+        context_selectors: dict[str | None, NativeContext] = {}
+        glossary_selectors: dict[str | None, NativeGlossary] = {}
         entries = []
         errors: list[str] = []
+        stamps = dict(job.selection_stamps)
+        physical_stamps = {stamp.physical: stamp for stamp in stamps.values()}
+
+        def capture(path: str) -> InputSnapshot:
+            snapshot = read_input_snapshot(path, file_ops)
+            previous = stamps.get(path, physical_stamps.get(snapshot.stamp.physical))
+            if previous is not None and previous != snapshot.stamp:
+                raise TargetError(f'external_change: input changed during preparation: {path}')
+            stamps[path] = snapshot.stamp
+            physical_stamps[snapshot.stamp.physical] = snapshot.stamp
+            return snapshot
+
+        def check_shared_path(path: str, physical: str) -> None:
+            if path not in stamps:
+                capture(path)
+            if stamps[path] != physical_stamps.get(physical):
+                raise TargetError(f'external_change: input changed during preparation: {path}')
+
         for entry in job.entries:
             profile_key = canonical_path(entry.profile_path)
             if profile_key not in profiles:
                 try:
                     profiles[profile_key] = NativeProfile.from_toml(
-                        read_native_document(reader, entry.profile_path, 'model profile'), source=entry.profile_path,
+                        read_native_document(reader, entry.profile_path, 'model profile',
+                                             snapshot=capture(entry.profile_path)), source=entry.profile_path,
                         environ=self._environ,
                     )
-                except FileOperationError as exc:
+                except (FileOperationError, TargetError) as exc:
                     raise ConfigValidationError(str(exc)) from exc
+            check_shared_path(entry.profile_path, profile_key)
             profile = profiles[profile_key]
-            errors.extend(f'{entry.relative_path}: {error}' for error in
-                          profile.readiness_errors(entry.required_stages, check_prompt))
+            diagnostic = f'{entry.relative_path} ({entry.profile_path})'
+            if check_prompt is not None:
+                errors.extend(f'{diagnostic}: {error}' for error in
+                              profile.readiness_errors(entry.required_stages, check_prompt))
+            prompts: dict[str, CompiledPrompt] = {}
+            for stage in entry.required_stages:
+                stage_settings = profile.stages[stage]
+                template_key = (profile_key, stage)
+                try:
+                    if template_key not in templates:
+                        templates[template_key] = compile_prompt(stage, stage_settings.system, stage_settings.user)
+                    prompts[stage] = templates[template_key]
+                except PromptSyntaxError as error:
+                    if error.code == 'unresolved_setup_marker':
+                        errors.extend(f'{diagnostic}: {error.code}: {message}'
+                                      for message in stage_settings.setup_errors())
+                    else:
+                        errors.append(f'{diagnostic}: {error}')
             if can_call_api:
                 for stage in entry.selected_stages:
                     profile.stages[stage].api.require_credentials(stage)
             context = None
+            context_key = None
             if entry.context_path is not None:
                 context_key = canonical_path(entry.context_path)
                 if context_key not in contexts:
                     contexts[context_key] = resolve_context(
-                        read_native_document(reader, entry.context_path, 'context catalog', allow_utf8_bom=True),
+                        read_native_document(reader, entry.context_path, 'context catalog', allow_utf8_bom=True,
+                                             snapshot=capture(entry.context_path)),
                         entry.context_path)
+                check_shared_path(entry.context_path, context_key)
                 context = contexts[context_key]
             glossary = None
+            glossary_key = None
             if entry.glossary_path is not None:
                 glossary_key = canonical_path(entry.glossary_path)
                 if glossary_key not in glossaries:
-                    terms = GlossaryResolver(file_ops, logger).load_path(entry.glossary_path).terms
+                    material = _read_json_material(entry.glossary_path, 'glossary', capture(entry.glossary_path),
+                                                   logger, warn_duplicates=warn_duplicates)
+                    terms = validate_glossary(material, entry.glossary_path)
                     glossaries[glossary_key] = MappingProxyType(terms)
+                check_shared_path(entry.glossary_path, glossary_key)
                 glossary = glossaries[glossary_key]
-            original = _read_json_material(entry.input_path, 'job input', file_ops, logger,
+            try:
+                if context_key not in context_selectors:
+                    context_selectors[context_key] = NativeContext.compile(context)
+                if glossary_key not in glossary_selectors:
+                    glossary_selectors[glossary_key] = NativeGlossary.compile(glossary)
+            except (ValueError, TypeError) as exc:
+                raise TargetError(f'Invalid context or glossary material for {entry.relative_path}.') from exc
+            original = _read_json_material(entry.input_path, 'job input', capture(entry.input_path), logger,
                                            warn_duplicates=warn_duplicates)
             draft = None
             if entry.draft_path is not None:
-                draft = _read_json_material(entry.draft_path, 'frozen draft', file_ops, logger,
+                draft = _read_json_material(entry.draft_path, 'frozen draft', capture(entry.draft_path), logger,
                                             warn_duplicates=warn_duplicates)
                 issues = compare_json_structure(original, draft)
                 if not issues:
                     issues = compare_draft_markers(original, draft, profile.content)
                 if issues:
                     raise TargetError(f'Invalid frozen draft {entry.draft_path}:\n' + '\n'.join(issues))
-            entries.append(PreparedEntry(entry, profile, context, glossary))
+            entries.append(PreparedEntry(entry, profile, context, glossary, original, draft,
+                                         MappingProxyType(prompts), context_selectors[context_key],
+                                         glossary_selectors[glossary_key]))
         if errors:
             raise ConfigValidationError('\n'.join(errors))
-        return PreparedJob(job, tuple(entries))
+        catalog = None
+        if any(prompt.uses_prefix for item in entries for prompt in item.prompts.values()):
+            path = os.path.join(job.layout.work_dir, REQUEST_PREFIXES_FILENAME)
+            job.layout.check_paths(job.protected_inputs, (entry.relative_path for entry in job.entries),
+                                   include_cache=job.conductor.cache_enabled)
+            snapshot = read_prefix_snapshot(path, file_ops)
+            stamps[path] = snapshot.stamp
+            catalog = load_prefix_catalog(path, job.layout.owner_digest, file_ops, snapshot=snapshot)
+        for item in entries:
+            prefix_stages = tuple(stage for stage, prompt in item.prompts.items() if prompt.uses_prefix)
+            if prefix_stages and catalog is not None:
+                original = item.original
+                live = {'source': domain_digest('source', original), 'context': item.context_selector.digest,
+                        'glossary': item.glossary_selector.digest, 'content': content_digest(item.profile.content)}
+                paths = tuple(path.segments for path, _ in string_leaves(original))
+                for stage in prefix_stages:
+                    catalog.validate_binding(item.entry.relative_path, stage, live, paths)
+            for stage, prompt in item.prompts.items():
+                for code in prompt.warnings(context_selected=item.context is not None,
+                                            glossary_selected=item.glossary is not None,
+                                            prefix_verified=stage in prefix_stages):
+                    logger.warning(f'{item.entry.relative_path} {stage}.prompts.user: {code}')
+        prepared = PreparedJob(job, tuple(entries), catalog, tuple(stamps.items()))
+        prepared.recheck(file_ops, logger)
+        return prepared

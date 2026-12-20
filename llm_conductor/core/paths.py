@@ -126,3 +126,40 @@ def host_relative_path(portable: str) -> str:
     return os.path.join(*parts)
 
 
+def valid_native_relative_path(value: object) -> bool:
+    """Check the exact portable spelling accepted by native v10 addresses."""
+    if not isinstance(value, str) or '\\' in value or any(ord(char) < 32 for char in value):
+        return False
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    return all(part and part not in ('.', '..') and not MANIFEST_DRIVE_PATTERN.match(part)
+               for part in value.split('/'))
+
+
+def native_relative_identity(path: str, base: str) -> str:
+    """Produce a native identity from host-relative components without lossy normalization."""
+    relative = os.path.relpath(path, base)
+    portable = relative.replace(os.sep, '/')
+    if not valid_native_relative_path(portable):
+        raise ValueError('Expected an exact portable native file identity.')
+    return portable
+
+
+def valid_native_key_path(value: object) -> bool:
+    """Check typed structural segments for a native JSON string-leaf address."""
+    if not isinstance(value, (list, tuple)):
+        return False
+    for segment in value:
+        if type(segment) is int and segment >= 0:
+            continue
+        if type(segment) is not str:
+            return False
+        try:
+            segment.encode('utf-8')
+        except UnicodeEncodeError:
+            return False
+    return True
+
+

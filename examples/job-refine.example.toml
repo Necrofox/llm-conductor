@@ -1,0 +1,7 @@
+schema_version = 10
+profile = "profile-refine.example.toml"
+work_dir = "result/tickets-refine"
+
+[[jobs]]
+input = "tickets.example.json"
+draft = "tickets-draft.example.json"
