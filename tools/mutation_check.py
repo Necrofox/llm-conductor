@@ -48,6 +48,39 @@ COPIED_FILES = (
 
 # (id, file, old, new, description[, equivalent])
 MUTANTS = [
+    ('secure_recovery_selection', 'llm_conductor/core/migration_journal.py',
+     "require([a['artifact_id'] for a in journal['artifacts']] == artifact_ids(journal), path)",
+     "require(True, path)", 'a guard-only input disappears from a complete selection'),
+    ('secure_recovery_create', 'llm_conductor/core/migration_recovery.py',
+     "if item['action'] == 'create' and receipt['effect'] != 'replaced':", 'if False:',
+     'rollback deletes a file whose creation was never acknowledged'),
+    ('secure_recovery_access', 'llm_conductor/core/migration_archive.py',
+     'if shared_target is not None:', 'if False:',
+     'a private archived contributor can be published to a shared target'),
+    ('secure_recovery_early', 'llm_conductor/core/migration_recovery.py',
+     '            save(path, candidate, io)', '            journal.update(candidate)\n            save(path, candidate, io)',
+     'recovery claims a terminal state before the checkpoint is durable'),
+    ('secure_guard_owner', 'llm_conductor/core/migration_journal.py',
+     'require(read_document(guard, io) == expected, guard)', 'require(True, guard)',
+     'recovery accepts another operation guard'),
+    ('secure_external_acl', 'llm_conductor/core/migration_recovery.py',
+     "if access != item['installed_access']:", "if False:",
+     'rollback overwrites an external change of access only'),
+    ('secure_late_digest', 'llm_conductor/core/migration_archive.py',
+     "entry['digest'] == ref['digest'] == proof.digest", "entry['digest'] == ref['digest']",
+     'late source lookup ignores changed bytes'),
+    ('secure_prepared_guard', 'llm_conductor/core/native_migration.py',
+     "    for guard in journal['guards']:", "    for guard in []:",
+     'preparation proceeds without protecting all paths'),
+    ('secure_durability', 'llm_conductor/core/native_migration.py',
+     "effect, 'failed', 'durability_failed'", "'unknown', 'unknown', 'replace_failed'",
+     'a confirmed replacement disappears after sync failure'),
+    ('secure_commit', 'llm_conductor/core/native_migration.py',
+     "if disk['state'] in TERMINAL:", "if False:",
+     'cleanup failure attempts restoration of committed work'),
+    ('secure_fallback', 'llm_conductor/core/io.py',
+     "emit, sync=sync, replace_existing=False", "emit, sync=sync, replace_existing=True",
+     'fallback overwrites a colliding emergency copy'),
     ('native_prompt_conditional_text', 'llm_conductor/l10n/native_prompt.py',
      'unconditional_text |= name == NATIVE_PROMPT_TEXT and not sections',
      'unconditional_text |= name == NATIVE_PROMPT_TEXT', 'conditional-only TEXT satisfies readiness'),
@@ -358,7 +391,7 @@ MUTANTS = [
      "        file_ops.write_binary_atomic(backup, capture)", "        pass",
      "accepted-state conversion proceeds without its recoverable original snapshot"),
     ("upgrade_guard_ignored", "llm_conductor/core/migration_guard.py",
-     "    if os.path.exists(path + MIGRATION_GUARD_SUFFIX):", "    if False:",
+     "        os.lstat(path + MIGRATION_GUARD_SUFFIX)", "        return",
      "normal commands use partially migrated files without recovery"),
     ("upgrade_recovery_overwrites_edit", "llm_conductor/source_contracts/recovery.py",
      "            if actual != item['after']:", "            if False:",
@@ -1163,7 +1196,11 @@ def main(selected) -> int:
         for mutant_id, rel, old, new, description, *rest in mutants:
             equivalent = bool(rest and rest[0])
             priority = ''
-            if mutant_id.startswith('upgrade_'):
+            if mutant_id.startswith('secure_recovery_'):
+                priority = 'secure_migration_recovery'
+            elif mutant_id.startswith('secure_'):
+                priority = 'secure_migration'
+            elif mutant_id.startswith('upgrade_'):
                 priority = 'migration'
             elif mutant_id.startswith('contract_'):
                 priority = 'v10_contracts'

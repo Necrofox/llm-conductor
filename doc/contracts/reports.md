@@ -160,6 +160,9 @@ Unknown old exception names are diagnosed safely using internal_error.
 
 ## Write and commit receipts
 
+[Recovery examples](../migration.md#what-the-coordinator-protects) show when to
+retain evidence after an uncertain write or failed cleanup.
+
 One receipt belongs to a physical path and correlation operation_id.
 Its action is create/replace/remove/move/unchanged/skip. Record before
 and after raw-byte digests when established; absent or unavailable

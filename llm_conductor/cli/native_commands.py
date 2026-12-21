@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import Sequence
+from typing import Callable, Sequence
 
 from llm_conductor import __version__
 from llm_conductor.cli.init import create_native_config_files
@@ -32,6 +32,7 @@ from llm_conductor.constants import (
     VALID_LOG_LEVELS,
 )
 from llm_conductor.core.input_snapshot import read_input_snapshot, recheck_input_stamps
+from llm_conductor.core.migration_recovery import recover
 from llm_conductor.core.paths import host_relative_path, validate_path_text
 from llm_conductor.core.progress import sqlite_runtime_version
 from llm_conductor.exceptions import (
@@ -44,6 +45,7 @@ from llm_conductor.interfaces import (
     NativeReadServicesFactoryProtocol,
     NativeRequestKeyProtocol,
     PromptReadinessProtocol,
+    ProtectedFileProtocol,
     TemplateWriterProtocol,
     TomlReaderProtocol,
 )
@@ -234,7 +236,9 @@ def _print_readiness(prepared: PreparedJob) -> None:
 def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReaderProtocol,
                     template_writer: TemplateWriterProtocol, services_factory: NativeReadServicesFactoryProtocol,
                     check_prompt: PromptReadinessProtocol | None = None,
-                    identity: NativeRequestKeyProtocol | None = None) -> int:
+                    identity: NativeRequestKeyProtocol | None = None,
+                    recovery_io: ProtectedFileProtocol | None = None,
+                    recovery_checkpoint: Callable[[], None] = lambda: None) -> int:
     """Dispatch implemented native checks without opening any historical writer."""
     try:
         locations = NativeConfigLocations.resolve(app_dir, args.config, getattr(args, 'profile', None))
@@ -284,6 +288,17 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
             print(f'OK: {locations.conductor_path}\nOK: {locations.profile_path}\nOK: SQLite {sqlite_version}')
             return EXIT_SUCCESS
         if args.command == 'migrate':
+            if recovery_io is not None:
+                result = recover(os.path.dirname(locations.conductor_path), recovery_io, dry_run=args.dry_run,
+                                 checkpoint=recovery_checkpoint)
+                for notice in result.notices:
+                    print(notice, file=sys.stderr)
+                for _, message in result.problems:
+                    print(message, file=sys.stderr)
+                if result.problems:
+                    for path in result.paths:
+                        print(f'Migration path: {path}', file=sys.stderr)
+                    return result.code
             return _writer_unavailable('migrate')
 
         resolver = NativeJobResolver(reader, services_factory)

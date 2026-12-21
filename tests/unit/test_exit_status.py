@@ -13,6 +13,7 @@ from llm_conductor.constants import (
     EXIT_FAILURE_RATIO_EXCEEDED,
     EXIT_INTERNAL_ERROR,
     EXIT_INTERRUPTED,
+    EXIT_MANDATORY_WRITE,
     EXIT_SUCCESS,
     EXIT_TARGET_LOCKED,
     EXIT_USAGE_ERROR,
@@ -20,18 +21,19 @@ from llm_conductor.constants import (
 
 
 def test_priority_is_the_agreed_order():
-    """1 > 3 > 4 > 7 > 6 > 5 > 130 > 0; 2 never combines with others and sits after 3."""
-    assert EXIT_CODE_PRIORITY == (1, 3, 2, 4, 7, 6, 5, 130, 0)
+    """Mandatory writes outrank other expected failures."""
+    assert EXIT_CODE_PRIORITY == (1, 8, 3, 2, 4, 7, 6, 5, 130, 0)
 
 
 def test_every_exit_constant_has_a_rank():
-    codes = {EXIT_SUCCESS, EXIT_INTERNAL_ERROR, EXIT_USAGE_ERROR, EXIT_CONFIG_ERROR, EXIT_API_UNAVAILABLE,
+    codes = {EXIT_MANDATORY_WRITE, EXIT_SUCCESS, EXIT_INTERNAL_ERROR, EXIT_USAGE_ERROR, EXIT_CONFIG_ERROR, EXIT_API_UNAVAILABLE,
              EXIT_FAILURE_RATIO_EXCEEDED, EXIT_CONSECUTIVE_FAILURES, EXIT_TARGET_LOCKED, EXIT_INTERRUPTED}
     assert codes == set(EXIT_CODE_PRIORITY)
 
 
 @pytest.mark.parametrize("codes, expected", [
     ([], EXIT_SUCCESS),
+    ([EXIT_INTERRUPTED, EXIT_MANDATORY_WRITE, EXIT_USAGE_ERROR], EXIT_MANDATORY_WRITE),
     ([EXIT_FAILURE_RATIO_EXCEEDED, EXIT_CONSECUTIVE_FAILURES], EXIT_CONSECUTIVE_FAILURES),
     ([EXIT_INTERRUPTED, EXIT_FAILURE_RATIO_EXCEEDED], EXIT_FAILURE_RATIO_EXCEEDED),
     ([EXIT_TARGET_LOCKED, EXIT_API_UNAVAILABLE], EXIT_API_UNAVAILABLE),

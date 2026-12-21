@@ -99,6 +99,34 @@ def _restore(journal_path: str, journal: dict[str, Any], file_ops: FileOperation
     _finish_guards(journal_path, journal, file_ops, logger)
 
 
+def validate_journal(path: str, journal: Mapping[str, Any]) -> None:
+    """Validate a single released journal without scanning adjacent versions."""
+    operation_dir = os.path.dirname(path)
+    if (journal.get('version') != MIGRATION_FORMAT_VERSION
+            or journal.get('state') not in (MIGRATION_PHASE_PLANNED, MIGRATION_PHASE_PREPARED, MIGRATION_PHASE_APPLYING, MIGRATION_PHASE_COMMITTED, MIGRATION_PHASE_RESTORING, MIGRATION_PHASE_RESTORED)
+            or not isinstance(journal.get('guards'), list)
+            or not isinstance(journal.get('artifacts'), list)
+            or not isinstance(journal.get('locks'), list)):
+        raise ProgressError(f'Unsupported migration journal: {path}')
+    if any(not isinstance(item, str) or not os.path.isabs(item)
+           for item in [*journal['guards'], *journal['locks']]):
+        raise ProgressError(f'Invalid migration path ownership: {path}')
+    # Prepared files and backups must belong to this operation, never an arbitrary path.
+    for item in journal['artifacts']:
+        required = {'path', 'before', 'backup', 'backup_digest', 'prepared', 'after'}
+        if (not isinstance(item, dict) or set(item) != required
+                or item['path'] not in journal['guards']
+                or not isinstance(item['after'], str)
+                or any(item[key] is not None and not isinstance(item[key], str)
+                       for key in ('before', 'backup_digest', 'backup'))
+                or not isinstance(item['prepared'], str)):
+            raise ProgressError(f'Invalid migration artifact record: {path}')
+        for key in ('prepared', 'backup'):
+            candidate = item[key]
+            if candidate is not None and os.path.dirname(os.path.abspath(candidate)) != os.path.abspath(operation_dir):
+                raise ProgressError(f'Invalid migration snapshot ownership: {path}')
+
+
 def recover_migrations(base_dir: str, file_ops: FileOperationsProtocol, logger: Logger,
                        checkpoint: Callable[[], None] = lambda: None) -> bool:
     """Recover pending operations and require a fresh migration invocation afterward."""
@@ -112,29 +140,7 @@ def recover_migrations(base_dir: str, file_ops: FileOperationsProtocol, logger: 
         if not os.path.isfile(path):
             continue
         journal = _read(path, file_ops, logger)
-        if (journal.get('version') != MIGRATION_FORMAT_VERSION
-                or journal.get('state') not in (MIGRATION_PHASE_PLANNED, MIGRATION_PHASE_PREPARED, MIGRATION_PHASE_APPLYING, MIGRATION_PHASE_COMMITTED, MIGRATION_PHASE_RESTORING, MIGRATION_PHASE_RESTORED)
-                or not isinstance(journal.get('guards'), list)
-                or not isinstance(journal.get('artifacts'), list)
-                or not isinstance(journal.get('locks'), list)):
-            raise ProgressError(f'Unsupported migration journal: {path}')
-        if any(not isinstance(item, str) or not os.path.isabs(item)
-               for item in [*journal['guards'], *journal['locks']]):
-            raise ProgressError(f'Invalid migration path ownership: {path}')
-        # Prepared files and backups must belong to this operation, never an arbitrary path.
-        for item in journal['artifacts']:
-            required = {'path', 'before', 'backup', 'backup_digest', 'prepared', 'after'}
-            if (not isinstance(item, dict) or set(item) != required
-                    or item['path'] not in journal['guards']
-                    or not isinstance(item['after'], str)
-                    or any(item[key] is not None and not isinstance(item[key], str)
-                           for key in ('before', 'backup_digest', 'backup'))
-                    or not isinstance(item['prepared'], str)):
-                raise ProgressError(f'Invalid migration artifact record: {path}')
-            for key in ('prepared', 'backup'):
-                candidate = item[key]
-                if candidate is not None and os.path.dirname(os.path.abspath(candidate)) != os.path.abspath(operation_dir):
-                    raise ProgressError(f'Invalid migration snapshot ownership: {path}')
+        validate_journal(path, journal)
         with ExitStack() as locks:
             for lock in journal['locks']:
                 locks.enter_context(FileLock(lock, create=True))

@@ -138,3 +138,58 @@ Each issue gets exactly one kind label (`bug` / `enhancement` / `feature` /
 `concept` / `chore`) — see AGENTS.md and
 `.cursor/rules/github-issue-labels.mdc`. Local maintainer journals live under
 gitignored `history/` (see AGENTS.md).
+
+
+## Protected migration checks
+
+Run the offline coordinator tests on Windows and Linux with local files.
+They cover physical snapshots, failed writes, stops, recovery and repeat
+publication. No service credentials or model endpoint are needed.
+
+```bash
+python -m pytest -q tests/integration/test_secure_migration.py tests/integration/test_secure_migration_recovery.py tests/system/test_native_recovery_process.py
+python -m tools.smoke_native_recovery
+python tools/mutation_check.py secure_guard_owner secure_external_acl secure_late_digest secure_prepared_guard secure_durability secure_commit secure_fallback secure_recovery_selection secure_recovery_create secure_recovery_access secure_recovery_early upgrade_guard_ignored upgrade_recovery_overwrites_edit
+```
+
+For a Windows packaging check, run the ordinary executable smoke test
+above. Then build the internal recovery probe from the repository root.
+
+```powershell
+pyinstaller --clean --noconfirm --onefile --paths . --specpath build tools/smoke_native_recovery.py
+.\dist\smoke_native_recovery.exe
+```
+
+Keep these results separate. The second binary exercises a synthetic
+interrupted operation through the internal dispatcher. It is a test tool
+and must not be published with the release.
+
+### Two-account access check
+
+Use two distinct non-administrator accounts on a disposable local volume
+supporting ACLs. Both accounts need the checkout and installed dependencies.
+Use an empty directory owned by the operator. Let the service account
+traverse it and read a single file named `probe-shared.txt` containing the
+ASCII bytes `shared-original` without a newline. Make this permission
+explicit or inherited. Give the service no other grants on new private files.
+On Linux, test with a named user ACL, for example
+`setfacl -m u:service:r-- probe-shared.txt` in that directory.
+On Windows, include a run with inheritance enabled on the control file.
+
+Run `python -m tools.check_migration_access STEP DIRECTORY` from the
+checkout for each row. Use the same absolute directory each time.
+
+| Step | Account | Expected observation |
+| --- | --- | --- |
+| `interrupt` | Operator | Installation stops after the private and shared files are written. |
+| `pending` | Service | Shared control reads correctly and the private catalog denies access. |
+| `restore` | Operator | The original control is restored and the new file is removed. |
+| `restored` | Service | Original shared contents are readable. |
+| `rewrite` | Operator | A new installation and ordinary atomic replacements succeed. |
+| `rewritten` | Service | Shared contents remain readable and the private file still denies access. |
+
+A missing control, an unexpected read or a missing private file fails the
+probe. Preserve the results with the OS, filesystem and access setup.
+A single-account run cannot establish the two-account criterion.
+Use only synthetic data and discard the disposable directory after checking
+the terminal state and guards. See [operator guidance](doc/migration.md).

@@ -11,7 +11,7 @@ describe the target formats and conformance requirements. The released
 | Requests and identities | [Requests](contracts/requests.md) | [Golden identity fixtures](../tests/fixtures/contracts/v10/identity.json) |
 | Accepted work, review and cache | [State](contracts/state.md) | [SQLite DDL](contracts/progress-v10.sql), [managed JSON](contracts/managed-v10.schema.json) |
 | Reports and write effects | [Reports](contracts/reports.md) | [Managed JSON](contracts/managed-v10.schema.json) |
-| Migration and recovery | [Migration](contracts/migration.md) | [Managed JSON](contracts/managed-v10.schema.json) |
+| Migration and recovery | [Migration](contracts/migration.md) and [operator guide](migration.md) | [Managed JSON](contracts/managed-v10.schema.json) |
 | Artifact ownership and conversion | [Artifact inventory](contracts/artifacts.md) | [Artifact actions](contracts/artifacts.md) |
 
 Every managed format has its own version, beginning at 10. Managed JSON

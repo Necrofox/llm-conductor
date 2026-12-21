@@ -18,6 +18,7 @@ import os
 import signal
 import sqlite3
 import sys
+import threading
 from dataclasses import dataclass, replace
 from typing import IO, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -1204,9 +1205,30 @@ def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol 
     args = parse_native_args(argv)
     reader, file_ops, _ = _native_read_services(DEFAULT_FILE_OPERATION_TIMEOUT, DEFAULT_LARGE_FILE_THRESHOLD_MB,
                                                 DEFAULT_LOG_LEVEL)
-    return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
-                           template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt,
-                           identity=identity)
+    previous = {}
+    stopped = False
+
+    def interrupt(signum, _frame) -> None:
+        nonlocal stopped
+        if stopped:
+            raise RunInterrupted(signal.Signals(signum).name, forced=True)
+        stopped = True
+
+    def checkpoint() -> None:
+        if stopped:
+            raise RunInterrupted('SIGINT')
+
+    if args.command == 'migrate' and threading.current_thread() is threading.main_thread():
+        previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+        _install_interrupt_signals(interrupt)
+    try:
+        return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
+                               template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt,
+                               identity=identity, recovery_io=file_ops, recovery_checkpoint=checkpoint)
+    finally:
+        for sig, handler in previous.items():
+            if handler is not None:
+                signal.signal(sig, handler)
 
 
 def main() -> None:

@@ -171,6 +171,9 @@ Use the upgrading executable for recovery; do not run the old release against
 a partially applied set. Do not edit or delete the recovery evidence while
 an operation is pending. A committed migration keeps its backups.
 
+For the upcoming v10 recovery rules and archive roles, see the
+[protected migration guide](migration.md).
+
 Exit codes are 0 for a compatible preview or completed operation, 2 for an
 invalid/incompatible set, a failed operation or required recovery, 7 for a
 competing writer, and 130 for interruption. Dry-run creates no locks, logs,

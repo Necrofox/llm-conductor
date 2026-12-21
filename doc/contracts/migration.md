@@ -15,6 +15,8 @@ with proved file/profile/source bindings for every accepted record.
 Mixed native/source inputs require explicit compatible identities.
 Independent unselected works and external scripts remain untouched.
 
+For operator actions, see [protected migration and recovery](../migration.md).
+
 ## Proof before mutation
 
 Plan/proof is read-only and offline: resolve selected configuration,
@@ -56,6 +58,20 @@ ownership, permission and input/destination fingerprints under those
 locks. Reject path escapes, aliases/protected-input overlap, foreign
 guards and conflicting ownership. Include all old and new selected
 physical addresses, even destinations initially absent.
+
+The planner supplies work and cache lock paths for both locations, even
+when a directory has no selected writes. The coordinator adds the operation
+root and affected parent locks, existing input files and manifest files.
+A missing destination is bound to the nearest existing directory's identity
+and access. Only directories exclusively created by the coordinator may
+extend that proof. Read-only sources, drafts, glossaries, historical
+progress copies and internal control files cannot become write targets.
+
+Hold directory locks through cleanup. An existing mutable manifest is
+locked until its durable guard is verified. Then release its file handle
+before the atomic swap, which Windows can otherwise deny. Writers check
+the guard after obtaining the file lock. Recovery uses the recorded lock
+set and the same handoff. It never creates a missing manifest to lock it.
 
 Allocate one operation_id for journal, receipts and cross-references.
 For each action record immutable artifact_id, exact old_path/new_path,
@@ -102,6 +118,19 @@ commit_receipt, source_bindings, archives, artifacts, guards, locks,
 prior_archives and causes. These are closed shapes in
 [managed-v10.schema.json](managed-v10.schema.json). Every array uses
 explicit IDs. No duplicate artifact, archive, binding or guard IDs.
+
+An empty initial `PLANNED` checkpoint precedes preparation. Publish the
+complete selection before the first guard. Each `artifact_id` is the
+lowercase SHA-256 of the immutable selection, a hyphen and the zero-based
+record index. The ordered arrays cover guards (including read-only inputs),
+locks, source bindings, archives, prior archives and artifacts. Include
+`operation_id` and omit each artifact's ID and mutable receipt. Encode the
+object as compact ASCII JSON with sorted keys and escaped non-ASCII text.
+This detects incomplete or inconsistent records. File and directory
+permissions protect authorship. Earlier experimental v10 IDs cannot prove
+completeness. The released v1 reader retains its own format and checks
+before, backup and backup_digest for consistent presence.
+
 An archive entry is addressed by (operation_id, archive_id) and
 its expected raw SHA-256 digest. Its relative_path is contained in
 that operation directory and begins with the correct source/ or
@@ -128,6 +157,19 @@ Cross-operation links resolve to the referenced journal and
 archive entry whose recorded digest and actual file bytes agree.
 No inference from filenames or current profile selection.
 
+For in-place SQLite conversion, `source_digest` fingerprints the original
+database bytes. `source_ref.digest` fingerprints the verified SQLite backup,
+which may have different physical bytes. The dual-role backup and source
+references address the same copy. Verify all selected source, prepared,
+recovery and required prior copies before publication and again before
+commit. Independent terminal operations need no deleted recovery-only files.
+
+The plan separates content contributors (`sources` and `dependencies`)
+from `proof_dependencies` that supply evidence only. Both reference sets
+must resolve. A shared destination requires compatible original access for
+each contributor and retention of directory traversal restrictions. An
+archive's private ACL alone cannot establish original sharing rights.
+
 Each guard is an operation-owned v10 migration_guard object at the
 physical guarded path's `.migration.json` sidecar, with exact
 path, journal_path and operation_id. The journal's guard list
@@ -137,6 +179,15 @@ affected own guards when recovery cannot finish safely. The locks
 list contains canonical physical lock paths. Guards are not work
 locks and a terminal journal state does not establish that guard
 cleanup happened.
+
+An absent receipt before installation proves no recorded attempt. Persist
+an unknown effect before a destructive operation and confirm its receipt
+after publication. Only a confirmed creation permits automatic removal of
+a new file. A matching digest alone cannot establish ownership. Validate
+the complete original set before the first rollback effect. Report
+`RESTORING` and `RESTORED` only after saving or verifying the checkpoint
+by read-back. A failed read-back leaves the outcome uncertain and guards
+in place. A verified read-back does not clear a durability error.
 
 ### Recovery state machine
 

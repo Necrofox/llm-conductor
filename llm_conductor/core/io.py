@@ -7,10 +7,9 @@ import shutil
 import sqlite3
 import stat
 import sys
-import tempfile
 import threading
 import time
-import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, TextIO, Union
 
@@ -21,16 +20,35 @@ from llm_conductor.constants import (
     JSON_FILE_INDENT,
     MIGRATION_DIGEST_CHUNK_SIZE,
     RETRYABLE_IO_ERRNOS,
+    WINDOWS_BUSY_ERRORS,
     WINDOWS_DIRECTORY_NO_REPARSE,
     WINDOWS_FILE_LIST_DIRECTORY,
     WINDOWS_FILE_READ_ATTRIBUTES,
     WINDOWS_FILE_SHARE_READ_WRITE,
     WINDOWS_OPEN_EXISTING,
 )
+from llm_conductor.core.access import (
+    Access,
+    Destination,
+    inspect_destination,
+    platform,
+    require_private,
+    set_access,
+    staging,
+    unchanged,
+    verify_parent,
+)
 from llm_conductor.core.paths import PathInfo, PathInspection
 from llm_conductor.exceptions import FileDurabilityError, FileOperationError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 from llm_conductor.utils import ThreadPoolTimeoutStrategy, run_with_timeout
+
+
+@dataclass(frozen=True)
+class _WriteBaseline:
+    """Carry even a proved absence across retries and worker dispatch."""
+
+    destination: Destination | None
 
 
 @contextlib.contextmanager
@@ -174,30 +192,97 @@ class FileOperations:
         Callback exceptions propagate after cleanup. This synchronous boundary
         supports SQLite backup without transferring its connection to a worker.
         """
-        directory = os.path.dirname(path) or '.'
-        descriptor, temporary = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.', suffix='.tmp', dir=directory)
-        os.close(descriptor)
-        try:
-            writer(temporary)
-            descriptor = os.open(temporary, os.O_RDWR)
-            try:
-                os.fsync(descriptor)
-            finally:
+        original = inspect_destination(path)
+        self._binary(path, writer, original.access if original else None,
+                     lambda: unchanged(path, original), exclusive=False)
+
+    def check_publication_access(self, path: str, access: Access | None) -> None:
+        """Prove that the destination permits a private temporary and intended ACL."""
+        verify_parent(path)
+        directory = os.path.dirname(path)
+        with _pinned_directory(directory) as pinned:
+            parent = directory if pinned is None else f'/proc/self/fd/{pinned}'
+            with staging(parent, access) as (probe, descriptor):
                 os.close(descriptor)
-            os.replace(temporary, path)
-            try:
-                self._sync_parent_directory(directory)
-            except OSError as exc:
-                raise FileDurabilityError(
-                    f"Replaced {path}, but parent directory synchronization failed; "
-                    "durability is not confirmed"
-                ) from exc
-        finally:
-            if os.path.exists(temporary):
                 try:
-                    os.remove(temporary)
-                except OSError as exc:
-                    self._log_warning(f"Could not remove temporary binary file {temporary}: {exc}")
+                    if access is not None:
+                        set_access(probe, access)
+                finally:
+                    os.unlink(probe)
+
+    def write_private_bytes(self, path: str, data: bytes) -> None:
+        """Publish exact bytes to a new closed file without text conversion."""
+        def emit(temporary: str) -> None:
+            with open(temporary, 'wb') as stream:
+                stream.write(data)
+        self._binary(path, emit, None, lambda: None, exclusive=True)
+
+    def closed_directory(self, path: str, *, exclusive: bool = False) -> None:
+        """Create or verify a private directory without inheriting shared access."""
+        try:
+            platform.create(path, directory=True)
+        except FileExistsError:
+            if exclusive or not stat.S_ISDIR(os.lstat(path).st_mode):
+                raise
+        require_private(path)
+        self._sync_parent_directory(os.path.dirname(path) or '.')
+
+    def remove_regular(self, path: str) -> None:
+        """Unlink a single checked file, never a tree."""
+        if inspect_destination(path) is None:
+            raise FileNotFoundError(path)
+        os.unlink(path)
+        try:
+            self._sync_parent_directory(os.path.dirname(path) or '.')
+        except OSError as exc:
+            raise FileDurabilityError(f'Removed {path}, but directory sync failed') from exc
+
+    def protected_copy(self, source: str, path: str, access: Access | None,
+                       check: Callable[[], None], *, exclusive: bool) -> None:
+        """Publish a verified copy, rechecking the transaction at commit."""
+        def copy(temporary: str) -> None:
+            shutil.copyfile(source, temporary)
+            if self.file_digest(temporary) != self.file_digest(source):
+                raise FileOperationError(f'Copy verification failed: {path}')
+
+        self._binary(path, copy, access, check, exclusive=exclusive)
+
+    def _binary(self, path: str, writer: Callable[[str], None], access: Access | None,
+                check: Callable[[], None], *, exclusive: bool) -> None:
+        directory = os.path.dirname(path) or '.'
+        with _pinned_directory(directory) as pinned:
+            parent = directory if pinned is None else f'/proc/self/fd/{pinned}'
+            with staging(parent, access) as (temporary, descriptor):
+                os.close(descriptor)
+                try:
+                    writer(temporary)
+                    require_private(temporary)
+                    with open(temporary, 'r+b') as binary:
+                        if access is not None:
+                            set_access(temporary, access)
+                        os.fsync(binary.fileno())
+                    check()
+                    target = os.path.join(parent, os.path.basename(path))
+                    if exclusive:
+                        if os.name == 'nt':
+                            os.rename(temporary, target)
+                        else:
+                            os.link(temporary, target)
+                    else:
+                        os.replace(temporary, target)
+                    try:
+                        self._sync_parent_directory(directory)
+                    except OSError as exc:
+                        raise FileDurabilityError(
+                            f"Replaced {path}, but parent directory synchronization failed; "
+                            "durability is not confirmed"
+                        ) from exc
+                finally:
+                    if os.path.exists(temporary):
+                        try:
+                            os.remove(temporary)
+                        except OSError as exc:
+                            self._log_warning(f"Could not remove temporary binary file {temporary}: {exc}")
 
     def copy_file(self, source: str, destination: str) -> None:
         """Preserve a file through an atomic, synchronized binary copy."""
@@ -333,7 +418,7 @@ class FileOperations:
     def _write_atomic(self, file_path: str, encoding: str, writer: Callable[[TextIO], object], *,
                       sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
                       use_timeout: bool = True, replace_existing: bool = True,
-                      newline: Optional[str] = None,
+                      newline: Optional[str] = None, baseline: _WriteBaseline | None = None,
                       guarded: tuple[str, PathInfo, Callable[[str], None]] | None = None,
                       before_commit: Callable[[], None] | None = None) -> None:
         """
@@ -373,9 +458,9 @@ class FileOperations:
                 directory_fd = None
                 if guarded is not None:
                     directory_fd = stack.enter_context(_pinned_directory(os.path.dirname(file_path)))
-                _prepare_and_commit(directory_fd)
+                _prepare_and_commit(directory_fd, stack)
 
-        def _prepare_and_commit(directory_fd: int | None) -> None:
+        def _prepare_and_commit(directory_fd: int | None, stack: contextlib.ExitStack) -> None:
             dir_name = os.path.dirname(file_path) or '.'
             base_name = os.path.basename(file_path)
 
@@ -395,17 +480,19 @@ class FileOperations:
                     check(file_path)
 
             verify_destination()
-            if directory_fd is None:
-                temp_fd, temp_path = tempfile.mkstemp(suffix='.tmp', prefix=f'.{base_name}.', dir=dir_name, text=True)
-            else:
-                temp_path = f'.{base_name}.{uuid.uuid4().hex}.tmp'
-                temp_fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
-
+            original = inspect_destination(file_path) if replace_existing else None
+            if baseline is not None and original != baseline.destination:
+                raise FileOperationError(f'external_change: Destination or access changed: {file_path}')
+            access = original.access if original else None
+            parent = dir_name if directory_fd is None else f'/proc/self/fd/{directory_fd}'
+            temp_path, temp_fd = stack.enter_context(staging(parent, access))
             try:
                 with os.fdopen(temp_fd, 'w', encoding=encoding, newline=newline) as tmp_file:
                     writer(tmp_file)
                     tmp_file.flush()
                     written_size = os.fstat(tmp_file.fileno()).st_size
+                    if access is not None:
+                        set_access(temp_path, access)
                     if sync:
                         os.fsync(tmp_file.fileno())
 
@@ -416,6 +503,7 @@ class FileOperations:
                         return
                     verify_destination()
                     if replace_existing:
+                        unchanged(file_path, original)
                         if directory_fd is None:
                             os.replace(temp_path, file_path)
                         else:
@@ -467,7 +555,7 @@ class FileOperations:
 
     def write_json_atomic(self, file_path: str, data: dict, encoding: str = 'utf-8', *,
                           sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
-                          use_timeout: bool = True) -> None:
+                          use_timeout: bool = True, _baseline: _WriteBaseline | None = None) -> None:
         """
         Atomically write a JSON file via a temporary file.
 
@@ -487,7 +575,7 @@ class FileOperations:
         """
         self._write_atomic(
             file_path, encoding, lambda f: json.dump(data, f, ensure_ascii=False, indent=JSON_FILE_INDENT),
-            sync=sync, on_written=on_written, use_timeout=use_timeout,
+            sync=sync, on_written=on_written, use_timeout=use_timeout, baseline=_baseline,
         )
 
     def write_guarded_text_atomic(self, file_path: str, data: str,
@@ -513,7 +601,8 @@ class FileOperations:
                            guarded=(requested, after, check_destination), before_commit=before_commit)
 
     def write_text_atomic(self, file_path: str, data: str, encoding: str = 'utf-8', *,
-                          sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None:
+                          sync: bool = True, on_written: Optional[Callable[[int], None]] = None,
+                          _baseline: _WriteBaseline | None = None) -> None:
         """
         Atomically write a text file (e.g. TOML) via a temporary file.
 
@@ -529,7 +618,18 @@ class FileOperations:
             OSError: On filesystem failures.
             FileDurabilityError: Replacement succeeded but directory sync failed.
         """
-        self._write_atomic(file_path, encoding, lambda f: f.write(data), sync=sync, on_written=on_written)
+        self._write_atomic(file_path, encoding, lambda f: f.write(data), sync=sync, on_written=on_written,
+                           baseline=_baseline)
+
+    def write_fallback(self, path: str, data: Union[dict, str], *, sync: bool) -> None:
+        """Save a private emergency copy without overwriting a colliding name."""
+        def emit(stream: TextIO) -> None:
+            if isinstance(data, str):
+                stream.write(data)
+            else:
+                json.dump(data, stream, ensure_ascii=False, indent=JSON_FILE_INDENT)
+
+        self._write_atomic(path, 'utf-8', emit, sync=sync, replace_existing=False)
 
     def create_text_if_absent(self, file_path: str, data: str) -> bool:
         """Atomically create UTF-8 text without replacing an existing destination."""
@@ -541,12 +641,12 @@ class FileOperations:
         return True
 
     def _write_with_retry(self, file_path: str, encodings: list[str], max_retries: int, retry_delay: float,
-                           atomic_write: Callable[[str, str], None]) -> bool:
+                           atomic_write: Callable[[str, str, _WriteBaseline], None]) -> bool:
         """
         Shared retry with exponential backoff and an encoding fallback list.
 
         Used by write_json_with_retry and write_text_with_retry; the actual
-        atomic write is delegated to ``atomic_write(file_path, encoding)``.
+        atomic write is delegated to ``atomic_write(file_path, encoding, baseline)``.
 
         Args:
             file_path: Destination path.
@@ -558,10 +658,12 @@ class FileOperations:
         Returns:
             True on success; False if every encoding/attempt failed.
         """
+        initial = inspect_destination(file_path)
         for encoding in encodings:
             for attempt in range(max_retries):
                 try:
-                    atomic_write(file_path, encoding)
+                    unchanged(file_path, initial)
+                    atomic_write(file_path, encoding, _WriteBaseline(initial))
                     return True
 
                 except UnicodeEncodeError:
@@ -569,6 +671,10 @@ class FileOperations:
                     break
 
                 except OSError as e:
+                    unchanged(file_path, initial)
+                    if isinstance(e, TimeoutError) or (isinstance(e, PermissionError) and e.errno is not None
+                                                       and getattr(e, 'winerror', None) not in WINDOWS_BUSY_ERRORS):
+                        raise FileOperationError(f'Write access or outcome unverified: {file_path}') from e
                     if not self._is_retryable_io_error(e):
                         return False
                     if attempt < max_retries - 1:
@@ -604,8 +710,8 @@ class FileOperations:
         encodings = ['utf-8', 'utf-8-sig', 'cp1251', 'latin-1']
         return self._write_with_retry(
             file_path, encodings, max_retries, retry_delay,
-            lambda path, encoding: self.write_json_atomic(
-                path, data, encoding, sync=sync, on_written=on_written)
+            lambda path, encoding, baseline: self.write_json_atomic(
+                path, data, encoding, sync=sync, on_written=on_written, _baseline=baseline)
         )
 
     def write_text_with_retry(self, file_path: str, data: str,
@@ -634,8 +740,8 @@ class FileOperations:
         """
         return self._write_with_retry(
             file_path, ['utf-8'], max_retries, retry_delay,
-            lambda path, encoding: self.write_text_atomic(
-                path, data, encoding, sync=sync, on_written=on_written)
+            lambda path, encoding, baseline: self.write_text_atomic(
+                path, data, encoding, sync=sync, on_written=on_written, _baseline=baseline)
         )
 
     def _log_debug(self, message: str):
@@ -804,10 +910,7 @@ def safe_write_file(file_path: str, data: Union[dict, str], description: str,
             suffix = 'txt' if as_text else 'json'
             fallback_path = f"{file_path}.fallback_{int(time.time())}.{suffix}"
             try:
-                if isinstance(data, str):
-                    file_ops.write_text_atomic(fallback_path, data, sync=sync)
-                else:
-                    file_ops.write_json_atomic(fallback_path, data, sync=sync)
+                file_ops.write_fallback(fallback_path, data, sync=sync)
             except FileDurabilityError:
                 raise
             except Exception as fallback_error:

@@ -329,6 +329,7 @@ EXIT_API_UNAVAILABLE = 4        # preflight check of an endpoint failed
 EXIT_FAILURE_RATIO_EXCEEDED = 5 # share of failed requests or failed files above the threshold
 EXIT_CONSECUTIVE_FAILURES = 6   # run aborted by the consecutive-failure circuit breaker
 EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another command
+EXIT_MANDATORY_WRITE = 8
 EXIT_INTERRUPTED = 130          # stopped by a signal (128 + SIGINT); the results are incomplete
 
 PUBLICATION_REPORT_FILENAME = 'publication_report.json'
@@ -350,10 +351,10 @@ PUBLICATION_TRANSLATION = 'translation'
 PUBLICATION_VERIFICATION = 'verification'
 
 # When one run hits several problems, the first code of this tuple that
-# occurred wins. EXIT_USAGE_ERROR never combines with others in practice -
-# it is raised before any processing starts.
+# occurred wins, including errors during migration recovery.
 EXIT_CODE_PRIORITY = (
     EXIT_INTERNAL_ERROR,
+    EXIT_MANDATORY_WRITE,
     EXIT_CONFIG_ERROR,
     EXIT_USAGE_ERROR,
     EXIT_API_UNAVAILABLE,
@@ -590,6 +591,117 @@ MIGRATION_BASELINE_COMMIT = '35626c23a7a058ef97c4509a52548cc8960259c9'
 MIGRATION_SOURCE_VERSION = '1.1.4'
 MIGRATION_GUARD_SUFFIX = '.migration.json'
 MIGRATION_DIRECTORY = '.conductor-migrations'
+NATIVE_JOURNAL_VERSION = 10
+# Closed migration documents; checked against the published schema in meta tests.
+JOURNAL_FIELDS = {
+    'migration_journal': frozenset([
+        'kind', 'schema_version', 'operation_id', 'state', 'commit_receipt', 'source_bindings', 'archives',
+        'artifacts', 'guards', 'locks', 'prior_archives', 'causes'
+    ]),
+    'migration_artifact': frozenset([
+        'artifact_id', 'artifact_kind', 'owner_digest', 'action', 'old_path', 'new_path', 'before_digest',
+        'after_digest', 'backup', 'prepared', 'original_access', 'installed_access', 'dependencies', 'receipt'
+    ]),
+    'archive_reference': frozenset(['operation_id', 'archive_id', 'digest']),
+    'archive_entry': frozenset([
+        'archive_id', 'relative_path', 'roles', 'digest', 'size_bytes', 'source_version', 'source_path',
+        'owner_digest', 'access'
+    ]),
+    'guard': frozenset(['path', 'journal_path', 'operation_id']),
+    'source_binding': frozenset([
+        'binding_id', 'source_version', 'original_path', 'artifact_kind', 'source_digest', 'source_ref',
+        'target_path', 'target_digest', 'owner_digest', 'dependencies'
+    ]),
+    'posix_access': frozenset(['platform', 'uid', 'gid', 'mode', 'access_acl', 'default_acl']),
+    'windows_access': frozenset([
+        'platform', 'owner_sid', 'group_sid', 'dacl_sddl', 'dacl_protected', 'dacl_auto_inherited',
+        'file_attributes'
+    ]),
+    'receipt': frozenset([
+        'operation_id', 'path', 'action', 'effect', 'written', 'durability', 'before_digest', 'after_digest',
+        'error_code', 'reason_code'
+    ]),
+    'commit_receipt': frozenset(['operation_id', 'commit', 'rollback', 'error_code', 'reason_code']),
+    'cause': frozenset([
+        'exit_code', 'error_code', 'reason_code', 'message', 'relative_path', 'stage', 'key_path'
+    ]),
+}
+NATIVE_ARTIFACT_KINDS = frozenset([
+    'conductor', 'profile', 'context', 'manifest', 'glossary', 'source', 'draft', 'work_owner', 'work_lock',
+    'cache_lock', 'progress', 'cache', 'stage_view', 'final_output', 'leaf_sidecar', 'review_package',
+    'review_preview', 'request_preview', 'run_report', 'usage_report', 'export_report', 'heartbeat',
+    'prefix_catalog', 'migration_journal', 'migration_guard', 'archive', 'prepared', 'temporary',
+    'diagnostic_log', 'legacy_resume', 'progress_backup', 'progress_quarantine', 'rejected_reply',
+    'rejected_reply_metadata'
+])
+NATIVE_ERROR_CODES = frozenset([
+    'internal_error', 'invalid_argument', 'invalid_input', 'invalid_configuration', 'unsupported_version',
+    'invalid_format', 'invalid_path', 'path_conflict', 'owner_conflict', 'lock_unavailable',
+    'api_unavailable', 'network', 'parse', 'truncated', 'refusal', 'rejected', 'failure_ratio_exceeded',
+    'consecutive_failures', 'mandatory_write_failed', 'read_failed', 'cache_cleanup_failed', 'interrupted',
+    'write_failed', 'replace_failed', 'durability_failed', 'commit_unknown', 'rollback_failed',
+    'recovery_required', 'permission_denied', 'access_unverified', 'source_unavailable', 'source_conflict',
+    'request_incompatible', 'invalid_dependency', 'prefix_invalid', 'invalid_review', 'stale_review',
+    'conflicting_answers'
+])
+NATIVE_REASON_CODES = frozenset([
+    'empty_input', 'whitespace_only', 'excluded_content', 'format_only', 'depth_limit', 'transform_missing',
+    'transform_degraded', 'refine_missing', 'input_missing', 'original_missing', 'draft_missing',
+    'dependency_missing', 'dependency_changed', 'provenance_unavailable', 'provenance_changed',
+    'source_changed', 'profile_changed', 'request_key_mismatch', 'stage_fingerprint_mismatch',
+    'invalid_identity', 'accepted_missing', 'candidate_unavailable', 'candidate_rejected', 'newline_in_reply',
+    'tag_marker_mismatch', 'fabricated_tag', 'invalid_tag_nesting', 'tag_nesting_skipped',
+    'response_too_long', 'foreign_script', 'unexpected_latin', 'response_type_invalid', 'network', 'parse',
+    'truncated', 'refusal', 'interrupted', 'cache_expired', 'cache_revoked', 'cache_conflict',
+    'cache_disabled', 'cache_not_checked', 'prefix_missing', 'prefix_duplicate', 'prefix_stale',
+    'prefix_corrupt', 'prefix_wrong_owner', 'prefix_unsupported_version', 'prefix_invalid_address',
+    'missing_marker', 'repeated_marker', 'unresolved_setup_marker', 'invalid_template', 'unused_context',
+    'unused_glossary', 'source_version_ambiguous', 'unsupported_source', 'source_evidence_missing',
+    'payload_mismatch', 'accepted_identity_mismatch', 'review_revision_changed', 'review_unchanged',
+    'review_conflict', 'path_alias', 'owner_mismatch', 'foreign_guard', 'external_change', 'missing_backup',
+    'permission_conflict', 'permission_unverified', 'commit_unknown', 'recovery_pending', 'not_selected',
+    'not_checked', 'forced_stop', 'write_failed', 'replace_failed', 'durability_failed', 'rollback_failed',
+    'internal_error'
+])
+# Migration effects are a strict subset of the persisted artifact inventory.
+MIGRATION_WRITABLE_KINDS = frozenset({
+    'conductor', 'profile', 'context', 'manifest', 'work_owner', 'progress',
+    'cache', 'stage_view', 'leaf_sidecar', 'prefix_catalog',
+})
+MIGRATION_REMOVABLE_KINDS = frozenset({'work_owner', 'profile', 'cache', 'manifest', 'context'})
+MIGRATION_READ_ONLY_KINDS = frozenset({
+    'source', 'draft', 'glossary', 'progress_backup', 'progress_quarantine',
+    'legacy_resume', 'rejected_reply', 'rejected_reply_metadata', 'final_output',
+    'review_package', 'review_preview', 'request_preview', 'run_report', 'usage_report',
+    'export_report', 'heartbeat', 'diagnostic_log',
+})
+SQLITE_SIDE_SUFFIXES = ('-wal', '-shm', '-journal')
+NATIVE_JOURNAL_KIND = 'migration_journal'
+NATIVE_GUARD_KIND = 'migration_guard'
+ARCHIVE_SOURCE = 'source'
+ARCHIVE_RECOVERY = 'recovery'
+ARCHIVE_PREPARED = 'prepared'
+PRIVATE_DIRECTORY_MODE = 0o700
+PRIVATE_FILE_MODE = 0o600
+STAGING_TOKEN_LENGTH = 16
+WINDOWS_BUSY_ERRORS = (32, 33)
+NATIVE_SOURCE_VERSIONS = ('1.1.4', '1.1.5')
+PRIVATE_WINDOWS_DIRECTORY_DACL = 'D:P(A;OICI;FA;;;{sid})'
+POSIX_ACL_VERSION = 2
+POSIX_ACL_TAGS = {1: 'user', 2: 'user', 4: 'group', 8: 'group', 16: 'mask', 32: 'other'}
+POSIX_ACL_UNDEFINED_ID = 0xFFFFFFFF
+PRIVATE_WINDOWS_DACL = 'D:P(A;;FA;;;{sid})'
+WINDOWS_SECURITY_REVISION = 1
+WINDOWS_SECURITY_OWNER = 1
+WINDOWS_SECURITY_GROUP = 2
+WINDOWS_SECURITY_DACL = 4
+WINDOWS_TOKEN_QUERY = 8
+WINDOWS_TOKEN_USER = 1
+WINDOWS_CREATE_NEW = 1
+WINDOWS_GENERIC_RW = 0xC0000000
+WINDOWS_FILE_ATTRIBUTE_NORMAL = 0x80
+WINDOWS_PROTECT_DACL = 0x80000000
+WINDOWS_INHERIT_DACL = 0x20000000
 MIGRATION_JOURNAL_FILENAME = 'journal.json'
 MIGRATION_FORMAT_VERSION = 1
 MIGRATION_DIGEST_CHUNK_SIZE = 1024 * 1024

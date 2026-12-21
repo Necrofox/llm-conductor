@@ -5,7 +5,8 @@ the upcoming native profile, manifest and job layout. The versioned declarations
 and read-only job preparation are available in the development integration.
 The current command dispatch in this branch still uses the released layout
 until its native identity, state and report producers are connected. The
-configuration below describes that released dispatch.
+configuration below describes that released dispatch. See also the
+[v10 account access rules](migration.md#account-access) for services sharing files.
 The native contract specifies the effective IO limits, session
 logging precedence, JSON readiness constraints and UTF-8 BOM support
 for manifest and context catalogs.
