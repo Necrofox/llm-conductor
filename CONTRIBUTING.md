@@ -58,6 +58,11 @@ pytest                 # unit + integration + system; no network
 pytest -m unit         # or integration | system
 ```
 
+CI runs on pushes to `main` and pull requests targeting `main`, including
+drafts. To run the same checks on a branch, open **Actions → CI → Run
+workflow**, select the branch and confirm. The CLI equivalent for `dev` is
+`gh workflow run ci.yml --ref dev`.
+
 Live inference (`pytest -m live`) is opt-in — only with a prepared endpoint.
 Mutation shield (when touching critical paths): `python tools/mutation_check.py`.
 The unmutated copied suite must pass before mutations run; a failing baseline
@@ -166,6 +171,17 @@ and must not be published with the release.
 
 ### Two-account access check
 
+The **Linux migration ACL (two UIDs)** CI job runs the six steps below on
+a disposable Ubuntu runner with Python 3.13. It installs the package and
+creates two unprivileged accounts. The operator grants the service account
+directory traversal and read access to the shared control through a named
+POSIX ACL. The job compares the numeric owner, group and ACL against the
+original after each operator step. The service must read the expected
+shared bytes and get a permission error for the private catalog when it
+exists. Missing ACL support fails the job. The log records both UIDs, the
+original ACL and the outcome of each step.
+
+For a manual check on Linux or Windows, follow the same sequence.
 Use two distinct non-administrator accounts on a disposable local volume
 supporting ACLs. Both accounts need the checkout and installed dependencies.
 Use an empty directory owned by the operator. Let the service account
