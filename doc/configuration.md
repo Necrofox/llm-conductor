@@ -1,5 +1,49 @@
 # Configuration
 
+The [version 10 configuration contract](contracts/configuration.md) describes
+the upcoming native profile, manifest and job layout. The versioned declarations
+and read-only job preparation are available in the development integration.
+The current command dispatch in this branch still uses the released layout
+until its native identity, state and report producers are connected. The
+configuration below describes that released dispatch. See also the
+[v10 account access rules](migration.md#account-access) for services sharing files.
+The native contract specifies the effective IO limits, session
+logging precedence, JSON readiness constraints and UTF-8 BOM support
+for manifest and context catalogs.
+
+## Native context and glossary
+
+In a `schema_version = 10` context catalog, `[[rules]]` uses `match_on = "key"`
+or `"path"`. A key rule examines the final segment when it is a string. Array
+indices use the ordinary ancestor scan for a matching parent key. A path rule
+uses the human-readable structural path. `[[overrides]]` accepts a typed
+`key_path`, including `[]` for the root. Exact overrides win their slots and
+never inherit. The first applicable regex rule fills each remaining slot.
+Nearest ancestors fill unoccupied slots with the existing reduced priority.
+The final hints sort by effective descending priority and keep selection order
+on ties. Duplicate exact addresses for one slot are configuration errors.
+
+For example, a key rule matching `items` with priority 10 contributes an
+inherited hint at `items[0]` with priority 5 and parent `['items']`.
+
+The optional root `inherited_prefix` defaults to the empty string and is
+prepended literally once to each inherited instruction. Local and exact
+instructions retain their authored text. Template bodies substitute `{value}`
+once at each occurrence. Effective nonblank values preserve all decoded
+whitespace, punctuation and line breaks.
+
+Glossary matching uses case-insensitive Unicode word lookarounds. Transform
+searches the source string, and refine searches a known original string or
+its current draft when the original is unavailable. Selected pairs retain
+their JSON file order even when different terms have the same value. The
+native `{CONTEXT}` and `{GLOSSARY}` markers insert only the selected content.
+
+The [native prefix catalog](contracts/requests.md#2-prepared-prefix-catalog)
+binds each file and stage to the original JSON, entire effective context
+catalog, ordered glossary and content rules. A catalog differs from an absent
+resource even if it is empty. Reordering glossary entries can invalidate a
+prepared binding. See [prompts.md](prompts.md#native-v10-prompt-templates).
+
 Configuration files, split by what changes when you switch models:
 
 | File | Role |

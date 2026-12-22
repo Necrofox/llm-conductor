@@ -1,0 +1,186 @@
+{
+    "cases": [
+        {
+            "id": "missing-pattern",
+            "source": {
+                "rules": [
+                    {
+                        "name": "global",
+                        "match": "last",
+                        "slot": "tone",
+                        "text": "Hi"
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi"
+                    }
+                ]
+            },
+            "effective_pattern": "",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        },
+        {
+            "id": "empty-pattern",
+            "source": {
+                "rules": [
+                    {
+                        "name": "global",
+                        "match": "last",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ""
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ""
+                    }
+                ]
+            },
+            "effective_pattern": "",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        },
+        {
+            "id": "space-pattern",
+            "source": {
+                "rules": [
+                    {
+                        "name": "global",
+                        "match": "last",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": " "
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": " "
+                    }
+                ]
+            },
+            "effective_pattern": " ",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        },
+        {
+            "id": "unused-value",
+            "source": {
+                "rules": [
+                    {
+                        "name": "global",
+                        "match": "last",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ".*",
+                        "value": "unused"
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ".*",
+                        "value": "unused"
+                    }
+                ]
+            },
+            "effective_pattern": ".*",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        },
+        {
+            "id": "blank-template",
+            "source": {
+                "rules": [
+                    {
+                        "name": "global",
+                        "match": "last",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ".*",
+                        "template": "  "
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ".*",
+                        "template": ""
+                    }
+                ]
+            },
+            "effective_pattern": ".*",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        },
+        {
+            "id": "source-trim",
+            "source": {
+                "rules": [
+                    {
+                        "name": " global ",
+                        "match": " last ",
+                        "slot": " tone ",
+                        "text": "  Hi  ",
+                        "pattern": ".*"
+                    }
+                ]
+            },
+            "target": {
+                "schema_version": 10,
+                "inherited_prefix": "(inherited from parent) ",
+                "rules": [
+                    {
+                        "name": "global",
+                        "match_on": "key",
+                        "slot": "tone",
+                        "text": "Hi",
+                        "pattern": ".*"
+                    }
+                ]
+            },
+            "effective_pattern": ".*",
+            "effective_text": "Hi",
+            "match_subject": "with space"
+        }
+    ]
+}

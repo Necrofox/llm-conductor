@@ -1,4 +1,3 @@
-# Task #42: lint + typecheck + pytest on every push/PR to main.
 # Live inference (tests/live) stays excluded via pytest.ini addopts.
 
 name: CI
@@ -8,9 +7,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,3 +49,69 @@ jobs:
 
       - name: Pytest
         run: pytest
+
+  linux-acl:
+    name: Linux migration ACL (two UIDs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install the package and POSIX ACL tools
+        run: |
+          if ! command -v setfacl || ! command -v getfacl; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y --no-install-recommends acl
+          fi
+          python -I -m pip install .
+
+      - name: Check shared and private access across migration and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          for account in llmc-operator llmc-service; do
+            sudo -n useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$account"
+          done
+          operator_uid=$(id -u llmc-operator)
+          service_uid=$(id -u llmc-service)
+          echo "Operator UID $operator_uid, service UID $service_uid"
+          (( operator_uid != 0 && service_uid != 0 && operator_uid != service_uid ))
+
+          operator=(sudo -n -u llmc-operator --)
+          folder=$("${operator[@]}" mktemp -d /tmp/llmc-access.XXXXXXXX)
+          trap '"${operator[@]}" rm -rf -- "$folder"' EXIT
+          shared="$folder/probe-shared.txt"
+          "${operator[@]}" setfacl -m "u:$service_uid:--x" "$folder"
+          "${operator[@]}" install -m 600 /dev/null "$shared"
+          printf %s shared-original | "${operator[@]}" tee "$shared" >/dev/null
+          "${operator[@]}" setfacl -m "u:$service_uid:r--" "$shared"
+          original=$("${operator[@]}" getfacl -pn "$shared")
+          printf '%s\n' "$original"
+          grep -Fx "user:$service_uid:r--" <<< "$original"
+
+          # Use the setup-python runtime without granting access to the checkout.
+          python_bin=$(command -v python)
+          probe() {
+            sudo -n -u "$1" -- env LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+              "$python_bin" -I -B - "$2" "$folder" < tools/check_migration_access.py
+          }
+          check_access() {
+            local current
+            current=$("${operator[@]}" getfacl -pn "$shared")
+            diff -u <(echo "$original") <(echo "$current")
+            probe llmc-service "$1"
+          }
+          probe llmc-operator interrupt
+          check_access pending
+          probe llmc-operator restore
+          check_access restored
+          probe llmc-operator rewrite
+          check_access rewritten

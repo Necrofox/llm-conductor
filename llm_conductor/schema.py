@@ -12,6 +12,7 @@ Value invariants (ranges, non-empty strings) are not repeated here - they
 belong to the ``validate()`` methods of the dataclasses in llm_conductor/config.py.
 """
 import difflib
+import math
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
@@ -52,6 +53,8 @@ from llm_conductor.constants import (
     DEFAULT_PREFLIGHT_TIMEOUT,
     DEFAULT_PROFILE_DESCRIPTION,
     DEFAULT_PROFILE_NAME,
+    DEFAULT_REFINE_SYSTEM_PROMPT,
+    DEFAULT_REFINE_USER_PROMPT,
     DEFAULT_REQUIRED_CONTENT_PATTERN,
     DEFAULT_RESUME_SAVE_INTERVAL,
     DEFAULT_SAMPLING_FREQUENCY_PENALTY,
@@ -63,6 +66,8 @@ from llm_conductor.constants import (
     DEFAULT_SAMPLING_TOP_K,
     DEFAULT_SAMPLING_TOP_P,
     DEFAULT_STOP_SEQUENCES,
+    DEFAULT_TRANSFORM_SYSTEM_PROMPT,
+    DEFAULT_TRANSFORM_USER_PROMPT,
     DEFAULT_TRANSLATION_API_TIMEOUT,
     DEFAULT_TRANSLATION_API_TYPE,
     DEFAULT_TRANSLATION_API_URL,
@@ -93,7 +98,15 @@ from llm_conductor.constants import (
     MAX_TOP_P,
     MIN_TEMPERATURE,
     MIN_TOP_P,
+    NATIVE_PROFILE_DESCRIPTION,
+    NATIVE_RUN_STAGES,
+    NATIVE_SAMPLING_OMITTABLE_PARAMETERS,
+    NATIVE_SCHEMA_VERSION,
+    PROFILE_FILENAME,
+    RUN_STAGE_ALL,
     SAMPLING_OMITTABLE_PARAMETERS,
+    STAGE_REFINE,
+    STAGE_TRANSFORM,
     VALID_ALLOWED_SCRIPTS,
     VALID_API_TYPES,
     VALID_LATIN_POLICIES,
@@ -113,6 +126,7 @@ class ValueKind(Enum):
     FLOAT = "number"
     BOOLEAN = "boolean"
     STRING_LIST = "list of strings"
+    KEY_PATH = "list of string keys and non-negative integer indices"
 
     def accepts(self, value: Any) -> bool:
         """
@@ -137,6 +151,10 @@ class ValueKind(Enum):
             return isinstance(value, int)
         if self is ValueKind.FLOAT:
             return isinstance(value, (int, float))
+        if self is ValueKind.KEY_PATH:
+            return isinstance(value, list) and all(
+                isinstance(item, str) or (type(item) is int and item >= 0) for item in value
+            )
         return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
     def normalize(self, value: Any) -> Any:
@@ -151,7 +169,7 @@ class ValueKind(Enum):
         """
         if self is ValueKind.FLOAT:
             return float(value)
-        if self is ValueKind.STRING_LIST:
+        if self in (ValueKind.STRING_LIST, ValueKind.KEY_PATH):
             return tuple(value)
         return value
 
@@ -171,6 +189,11 @@ class Setting:
         template_default: Value written by ``init`` when it must differ from
             ``default`` (example profile vs language-agnostic absent-key
             resolve); None means ``init`` writes ``default``.
+        required: Whether the authored key must be present.
+        minimum, maximum: Inclusive numeric bounds for native declarations.
+        choices: Allowed string values or string list members.
+        case: Optional ASCII case normalization for a string choice.
+        nonempty, nonblank: Restrictions on authored text values.
     """
 
     key: str
@@ -179,11 +202,52 @@ class Setting:
     description: str
     multiline: bool = False
     template_default: Any = None
+    required: bool = False
+    minimum: Optional[float] = None
+    maximum: Optional[float] = None
+    choices: Tuple[str, ...] = ()
+    case: Optional[str] = None
+    nonempty: bool = False
+    nonblank: bool = False
 
     @property
     def init_value(self) -> Any:
         """Value ``init`` writes for this key."""
         return self.default if self.template_default is None else self.template_default
+
+    def normalize(self, value: Any) -> Any:
+        """Normalize a value to its effective immutable form."""
+        value = self.kind.normalize(value)
+        if self.case == 'upper':
+            return value.upper()
+        if self.case == 'lower':
+            return value.lower()
+        return value
+
+    def constraint_error(self, value: Any) -> Optional[str]:
+        """Return a value-independent error for an invalid native setting."""
+        if self.kind is ValueKind.FLOAT:
+            try:
+                if not math.isfinite(value):
+                    return 'must be finite'
+            except OverflowError:
+                return 'must be finite'
+        if self.case is not None and not value.isascii():
+            return f'must use values from {", ".join(self.choices)}'
+        value = self.normalize(value)
+        if self.minimum is not None and value < self.minimum:
+            return f'must be at least {self.minimum:g}'
+        if self.maximum is not None and value > self.maximum:
+            return f'must be at most {self.maximum:g}'
+        if self.nonempty and not value:
+            return 'must not be empty'
+        if self.nonblank and not value.strip():
+            return 'must not be blank'
+        if self.choices:
+            items = value if self.kind is ValueKind.STRING_LIST else (value,)
+            if any(item not in self.choices for item in items):
+                return f'must use values from {", ".join(self.choices)}'
+        return None
 
 
 @dataclass(frozen=True)
@@ -236,6 +300,8 @@ class TableArray:
     description: str
     row: Tuple[Setting, ...]
     init_rows: Tuple[Mapping[str, Any], ...] = ()
+    required: bool = False
+    min_items: int = 0
 
     @property
     def name(self) -> str:
@@ -284,7 +350,8 @@ class FileSchema:
     """
 
     def __init__(self, file_name: str, header: str, sections: Tuple[Section, ...] = (),
-                 *, arrays: Tuple[TableArray, ...] = (), maps: Tuple[TableMap, ...] = ()):
+                 *, arrays: Tuple[TableArray, ...] = (), maps: Tuple[TableMap, ...] = (),
+                 version: Optional[int] = None):
         """
         Args:
             file_name: Default file name, used in templates.
@@ -292,6 +359,7 @@ class FileSchema:
             sections: Fixed tables of the file, in template order.
             arrays: Arrays of tables (``[[name]]``).
             maps: Open-named subtables that share one entry shape.
+            version: Required native format version, checked before the remaining fields.
 
         Raises:
             ValueError: If two sections, arrays or maps share a path.
@@ -301,6 +369,7 @@ class FileSchema:
         self.sections = sections
         self.arrays = arrays
         self.maps = maps
+        self.version = version
         self._by_path: Dict[SectionPath, Section] = {}
         for section in sections:
             if section.path in self._by_path:
@@ -346,21 +415,60 @@ class FileSchema:
         Raises:
             ConfigValidationError: Listing every problem found in the document.
         """
+        self._validate_document(document, source)
+
+        resolved: Dict[str, Mapping[str, Any]] = {}
+        for section in self.sections:
+            table = self._table_at(document, section.path)
+            resolved[section.name] = self._normalize_row(section.settings, table)
+        return MappingProxyType(resolved)
+
+    def resolve_document(self, document: Mapping[str, Any], source: Optional[str] = None
+                         ) -> Mapping[str, Any]:
+        """Resolve a complete native document, preserving table and array structure."""
+        sections = self.resolve(document, source)
+        result: Dict[str, Any] = {}
+
+        def store(path: SectionPath, value: Mapping[str, Any]) -> None:
+            table = result
+            for part in path:
+                table = table.setdefault(part, {})
+            table.update(value)
+
+        for section in self.sections:
+            store(section.path, sections[section.name])
+        for array in self.arrays:
+            rows = self._table_at(document, array.path[:-1]).get(array.path[-1], [])
+            store(array.path[:-1], {array.path[-1]: tuple(
+                self._normalize_row(array.row, row) for row in rows
+            )})
+        for table_map in self.maps:
+            entries = self._table_at(document, table_map.path[:-1]).get(table_map.path[-1], {})
+            store(table_map.path[:-1], {table_map.path[-1]: {
+                name: self._normalize_row(table_map.entry, row) for name, row in entries.items()
+            }})
+        return self._freeze_mapping(result)
+
+    @classmethod
+    def _freeze_mapping(cls, table: Mapping[str, Any]) -> Mapping[str, Any]:
+        return MappingProxyType({
+            key: cls._freeze_mapping(value) if isinstance(value, Mapping) else value
+            for key, value in table.items()
+        })
+
+    def _validate_document(self, document: Mapping[str, Any], source: Optional[str]) -> None:
+        if self.version is not None:
+            version = document.get('schema_version')
+            if type(version) is not int or version != self.version:
+                raise ConfigValidationError(
+                    f"Invalid {source or self.file_name}: required integer schema_version = "
+                    f"{self.version}. Use migrate to upgrade supported legacy files."
+                )
         errors: List[str] = []
         self._collect_errors(document, (), errors)
         if errors:
             details = "\n".join(f"  - {error}" for error in errors)
             raise ConfigValidationError(f"Invalid {source or self.file_name}:\n{details}")
-
-        resolved: Dict[str, Mapping[str, Any]] = {}
-        for section in self.sections:
-            table = self._table_at(document, section.path)
-            values = {
-                setting.key: setting.kind.normalize(table.get(setting.key, setting.default))
-                for setting in section.settings
-            }
-            resolved[section.name] = MappingProxyType(values)
-        return MappingProxyType(resolved)
 
     def resolve_catalog(self, document: Mapping[str, Any], source: Optional[str] = None
                         ) -> Tuple[Tuple[Mapping[str, Any], ...], Mapping[str, Mapping[str, Any]]]:
@@ -381,12 +489,7 @@ class FileSchema:
         Raises:
             ConfigValidationError: Listing every structural problem.
         """
-        errors: List[str] = []
-        self._collect_errors(document, (), errors)
-        if errors:
-            details = "\n".join(f"  - {error}" for error in errors)
-            raise ConfigValidationError(f"Invalid {source or self.file_name}:\n{details}")
-
+        self._validate_document(document, source)
         array = self._arrays.get(("rules",))
         raw_rules = document.get("rules", [])
         rows: List[Mapping[str, Any]] = []
@@ -409,13 +512,16 @@ class FileSchema:
         array = self._arrays[("leaves",)]
         return tuple(self._normalize_row(array.row, row) for row in document.get("leaves", []))
 
-    @staticmethod
-    def _normalize_row(settings: Tuple[Setting, ...], raw: Mapping[str, Any]) -> Mapping[str, Any]:
+    def _normalize_row(self, settings: Tuple[Setting, ...], raw: Mapping[str, Any]) -> Mapping[str, Any]:
         """Fill absent row keys with their defaults and normalize types."""
-        return MappingProxyType({
-            setting.key: setting.kind.normalize(raw.get(setting.key, setting.default))
-            for setting in settings
-        })
+        values = {}
+        for setting in settings:
+            if setting.key in raw or setting.default is not None:
+                value = setting.normalize(raw.get(setting.key, setting.default))
+                if self.version is not None and setting.kind is ValueKind.FLOAT and value == 0:
+                    value = 0.0
+                values[setting.key] = value
+        return MappingProxyType(values)
 
     @staticmethod
     def _table_at(document: Mapping[str, Any], path: SectionPath) -> Mapping[str, Any]:
@@ -430,6 +536,11 @@ class FileSchema:
         section = self._by_path.get(path)
         children = self._children.get(path, ())
         location = f"[{'.'.join(path)}]" if path else "the top level"
+        if section is not None:
+            self._collect_required(section.settings, table, location, errors)
+        for required_array in self.arrays:
+            if required_array.required and required_array.path[:-1] == path and required_array.path[-1] not in table:
+                errors.append(f"missing '{required_array.path[-1]}' in {location}")
 
         for key, value in table.items():
             child_path = path + (key,)
@@ -453,11 +564,25 @@ class FileSchema:
             if setting is None:
                 known = list(children) + ([s.key for s in section.settings] if section else [])
                 errors.append(f"unknown key '{key}' in {location}{self._suggestion(key, known)}")
-            elif not setting.kind.accepts(value):
-                errors.append(
-                    f"'{key}' in {location}: expected {setting.kind.value}, "
-                    f"got {type(value).__name__} {value!r}"
-                )
+            else:
+                self._collect_setting_error(setting, value, location, errors)
+
+    @staticmethod
+    def _collect_required(settings: Tuple[Setting, ...], table: Mapping[str, Any],
+                          location: str, errors: List[str]) -> None:
+        for setting in settings:
+            if setting.required and setting.key not in table:
+                errors.append(f"missing '{setting.key}' in {location}")
+
+    def _collect_setting_error(self, setting: Setting, value: Any, location: str,
+                               errors: List[str]) -> None:
+        if not setting.kind.accepts(value):
+            actual = type(value).__name__ if self.version is not None else f"{type(value).__name__} {value!r}"
+            errors.append(f"'{setting.key}' in {location}: expected {setting.kind.value}, got {actual}")
+        elif self.version is not None:
+            message = setting.constraint_error(value)
+            if message is not None:
+                errors.append(f"'{setting.key}' in {location}: {message}")
 
     def _collect_array_errors(self, array: TableArray, value: Any, location: str,
                               errors: List[str]) -> None:
@@ -466,21 +591,21 @@ class FileSchema:
         if not isinstance(value, list):
             errors.append(f"'{array.name}' in {location} must be an array of tables {header}")
             return
+        if len(value) < array.min_items:
+            errors.append(f"{header} must contain at least {array.min_items} entries")
         known = [setting.key for setting in array.row]
         for index, row in enumerate(value):
             where = f"{header}[{index}]"
             if not isinstance(row, dict):
                 errors.append(f"{where} must be a table")
                 continue
+            self._collect_required(array.row, row, where, errors)
             for key, item in row.items():
                 setting = array.find(key)
                 if setting is None:
                     errors.append(f"unknown key '{key}' in {where}{self._suggestion(key, known)}")
-                elif not setting.kind.accepts(item):
-                    errors.append(
-                        f"'{key}' in {where}: expected {setting.kind.value}, "
-                        f"got {type(item).__name__} {item!r}"
-                    )
+                else:
+                    self._collect_setting_error(setting, item, where, errors)
 
     def _collect_map_errors(self, table_map: TableMap, value: Any, location: str,
                             errors: List[str]) -> None:
@@ -495,15 +620,13 @@ class FileSchema:
             if not isinstance(entry, dict):
                 errors.append(f"{where} must be a table")
                 continue
+            self._collect_required(table_map.entry, entry, where, errors)
             for key, item in entry.items():
                 setting = table_map.find(key)
                 if setting is None:
                     errors.append(f"unknown key '{key}' in {where}{self._suggestion(key, known)}")
-                elif not setting.kind.accepts(item):
-                    errors.append(
-                        f"'{key}' in {where}: expected {setting.kind.value}, "
-                        f"got {type(item).__name__} {item!r}"
-                    )
+                else:
+                    self._collect_setting_error(setting, item, where, errors)
 
     @staticmethod
     def _suggestion(key: str, known: List[str]) -> str:
@@ -518,7 +641,8 @@ class FileSchema:
         Returns:
             Fully qualified key names in template order.
         """
-        return [f"{section.name}.{setting.key}" for section in self.sections for setting in section.settings]
+        return [f"{section.name}.{setting.key}" if section.path else setting.key
+                for section in self.sections for setting in section.settings]
 
 
 # ============================================================================
@@ -820,4 +944,210 @@ CONTEXT_SCHEMA = FileSchema(
                      multiline=True),),
         ),
     ),
+)
+
+
+# Versioned native declarations. The existing command dispatch continues to
+# use the preceding schemas until the native persistence consumers are wired.
+def _native_root(*settings: Setting) -> Section:
+    return Section((), "Required native format version.", (
+        Setting('schema_version', ValueKind.INTEGER, NATIVE_SCHEMA_VERSION,
+                'Managed TOML format version.', required=True),
+        *settings,
+    ))
+
+
+def _native_api(stage: str, timeout: int) -> Section:
+    return Section((stage, 'api'), f'Endpoint of the {stage} stage.', (
+        Setting('endpoint', ValueKind.STRING, DEFAULT_TRANSLATION_API_URL,
+                'Chat endpoint of the selected provider.', nonempty=True),
+        Setting('protocol', ValueKind.STRING, DEFAULT_TRANSLATION_API_TYPE,
+                'Request protocol (ollama or openai).', choices=tuple(VALID_API_TYPES), case='lower'),
+        Setting('api_key_env', ValueKind.STRING, '', 'Environment variable holding the API key.'),
+        Setting('api_key', ValueKind.STRING, '', 'Literal API key; environment value takes priority.'),
+        Setting('timeout_seconds', ValueKind.INTEGER, timeout, 'Request timeout in seconds.', minimum=1),
+        Setting('max_attempts', ValueKind.INTEGER, DEFAULT_TRANSLATION_MAX_RETRIES,
+                'Total attempts, including the first request.', minimum=1),
+        Setting('retry_backoff_base', ValueKind.FLOAT, DEFAULT_TRANSLATION_RETRY_BACKOFF_FACTOR,
+                'Exponential retry delay base.'),
+        Setting('model', ValueKind.STRING, DEFAULT_TRANSLATION_MODEL, 'Provider model name.', nonempty=True),
+        Setting('keep_alive', ValueKind.STRING, DEFAULT_API_KEEP_ALIVE, 'Ollama keep-alive; empty uses server default.'),
+        Setting('token_limit_parameter', ValueKind.STRING, DEFAULT_MAX_TOKENS_PARAM,
+                'OpenAI-compatible reply-length field.', choices=VALID_MAX_TOKENS_PARAMS),
+    ))
+
+
+def _native_sampling(stage: str, protocol: str, omitted: Tuple[str, ...]) -> Section:
+    return Section((stage, 'sampling', protocol), f'Sampling for the {protocol} protocol.', (
+        Setting('temperature', ValueKind.FLOAT, DEFAULT_SAMPLING_TEMPERATURE, 'Randomness.',
+                minimum=MIN_TEMPERATURE, maximum=MAX_TEMPERATURE),
+        Setting('top_p', ValueKind.FLOAT, DEFAULT_SAMPLING_TOP_P, 'Nucleus sampling.',
+                minimum=MIN_TOP_P, maximum=MAX_TOP_P),
+        Setting('top_k', ValueKind.INTEGER, DEFAULT_SAMPLING_TOP_K, 'Ollama candidate tokens per step.'),
+        Setting('repeat_penalty', ValueKind.FLOAT, DEFAULT_SAMPLING_REPEAT_PENALTY, 'Ollama repetition penalty.'),
+        Setting('max_output_tokens', ValueKind.INTEGER, DEFAULT_SAMPLING_NUM_PREDICT,
+                'Maximum tokens of a reply.', minimum=1),
+        Setting('context_window_tokens', ValueKind.INTEGER, DEFAULT_SAMPLING_NUM_CTX,
+                'Ollama context window size in tokens.', minimum=1),
+        Setting('frequency_penalty', ValueKind.FLOAT, DEFAULT_SAMPLING_FREQUENCY_PENALTY, 'OpenAI frequency penalty.'),
+        Setting('presence_penalty', ValueKind.FLOAT, DEFAULT_SAMPLING_PRESENCE_PENALTY, 'OpenAI presence penalty.'),
+        Setting('stop_sequences', ValueKind.STRING_LIST, DEFAULT_STOP_SEQUENCES, 'Provider stop sequences.'),
+        Setting('omit_parameters', ValueKind.STRING_LIST, omitted, 'Logical sampling parameters omitted from requests.',
+                choices=NATIVE_SAMPLING_OMITTABLE_PARAMETERS),
+    ))
+
+
+def _native_stage(stage: str, timeout: int, system: str, user: str) -> Tuple[Section, ...]:
+    return (
+        _native_api(stage, timeout),
+        Section((stage, 'prompts'), f'Authored instructions for {stage}.', (
+            Setting('system', ValueKind.STRING, system, 'Shared system instructions.', multiline=True),
+            Setting('user', ValueKind.STRING, user, 'Replace the task marker; retain an active {TEXT}.', multiline=True),
+        )),
+        _native_sampling(stage, 'openai', DEFAULT_OPENAI_OMIT_PARAMETERS),
+        _native_sampling(stage, 'ollama', DEFAULT_OLLAMA_OMIT_PARAMETERS),
+    )
+
+
+PROFILE_SCHEMA = FileSchema(
+    PROFILE_FILENAME, 'Native model profile. Select a complete profile with --profile PATH.', (
+        _native_root(),
+        Section(('content',), 'String eligibility and protected fragments.', (
+            Setting('include_pattern', ValueKind.STRING, '', 'Empty admits nonblank strings.'),
+            Setting('protect_pattern', ValueKind.STRING, DEFAULT_MASK_PATTERN, 'Empty disables protection.'),
+        )),
+        Section(('meta',), 'Profile metadata.', (
+            Setting('name', ValueKind.STRING, DEFAULT_PROFILE_NAME, 'Profile name.'),
+            Setting('description', ValueKind.STRING, NATIVE_PROFILE_DESCRIPTION, 'Profile description.'),
+        )),
+        Section(('preflight',), 'Endpoint check before a run.', (
+            Setting('enabled', ValueKind.BOOLEAN, DEFAULT_PREFLIGHT_CHECK_AVAILABILITY, 'Enable endpoint checks.'),
+            Setting('timeout_seconds', ValueKind.INTEGER, DEFAULT_PREFLIGHT_TIMEOUT, 'Check timeout in seconds.', minimum=1),
+        )),
+        *_native_stage(STAGE_TRANSFORM, DEFAULT_TRANSLATION_API_TIMEOUT,
+                       DEFAULT_TRANSFORM_SYSTEM_PROMPT, DEFAULT_TRANSFORM_USER_PROMPT),
+        *_native_stage(STAGE_REFINE, DEFAULT_VERIFICATION_API_TIMEOUT,
+                       DEFAULT_REFINE_SYSTEM_PROMPT, DEFAULT_REFINE_USER_PROMPT),
+        Section(('validation',), 'Response validation policy shared by both stages.', (
+            Setting('enabled', ValueKind.BOOLEAN, DEFAULT_VALIDATION_ENABLED, 'Master validation switch.'),
+        )),
+        Section(('validation', 'length'), 'Optional response length check.', (
+            Setting('enabled', ValueKind.BOOLEAN, False, 'Enable length validation.'),
+            Setting('max_ratio', ValueKind.FLOAT, DEFAULT_VALIDATION_MAX_LENGTH_RATIO, 'Maximum length ratio.', minimum=0),
+            Setting('extra_chars', ValueKind.INTEGER, DEFAULT_VALIDATION_MAX_LENGTH_SLACK, 'Additional characters.', minimum=0),
+        )),
+        Section(('validation', 'scripts'), 'Optional script check.', (
+            Setting('enabled', ValueKind.BOOLEAN, False, 'Enable script validation.'),
+            Setting('allowed', ValueKind.STRING_LIST, (), 'Allowed scripts.', choices=VALID_ALLOWED_SCRIPTS),
+            Setting('latin_policy', ValueKind.STRING, DEFAULT_VALIDATION_LATIN_POLICY, 'Latin text policy.', choices=VALID_LATIN_POLICIES),
+        )),
+        Section(('validation', 'tag_nesting'), 'Optional tag nesting check.', (
+            Setting('enabled', ValueKind.BOOLEAN, False, 'Enable nesting validation.'),
+            Setting('void_tags', ValueKind.STRING_LIST, DEFAULT_VALIDATION_VOID_TAGS, 'Tags that do not need closing tags.'),
+        )),
+    ), version=NATIVE_SCHEMA_VERSION,
+)
+
+
+NATIVE_CONDUCTOR_SCHEMA = FileSchema(
+    CONDUCTOR_CONFIG_FILENAME, 'Native shared settings. Relative directories are based on this file.', (
+        _native_root(),
+        Section(('logging',), 'Logging and opt-in diagnostics.', (
+            Setting('level', ValueKind.STRING, DEFAULT_LOG_LEVEL, 'Console log level.', choices=VALID_LOG_LEVELS, case='upper'),
+            Setting('dir', ValueKind.STRING, DEFAULT_LOG_DIR, 'Log directory.', nonempty=True),
+            Setting('retention_days', ValueKind.INTEGER, DEFAULT_LOG_RETENTION_DAYS, 'Daily logs retained.', minimum=1),
+            Setting('trace_enabled', ValueKind.BOOLEAN, DEFAULT_LOG_EXTENDED_DIAGNOSTIC, 'Enable full diagnostic trace.'),
+            Setting('save_rejected_responses', ValueKind.BOOLEAN, DEFAULT_VALIDATION_SAVE_REJECTED_REPLIES,
+                    'Save rejected response diagnostics.'),
+        )),
+        Section(('cache',), 'Response cache.', (
+            Setting('enabled', ValueKind.BOOLEAN, DEFAULT_CACHE_ENABLED, 'Enable disk cache.'),
+            Setting('dir', ValueKind.STRING, DEFAULT_CACHE_DIR, 'Cache directory.', nonempty=True),
+            Setting('max_entries', ValueKind.INTEGER, DEFAULT_CACHE_MAX_SIZE, 'Maximum entries per stage.', minimum=1),
+            Setting('expiry_days', ValueKind.INTEGER, DEFAULT_CACHE_EXPIRY_DAYS, 'Cache expiry in days.', minimum=1),
+            Setting('save_every_entries', ValueKind.INTEGER, DEFAULT_CACHE_AUTO_SAVE_INTERVAL,
+                    'Periodic cache save frequency; zero disables periodic saves.', minimum=0),
+            Setting('max_glossary_patterns', ValueKind.INTEGER, DEFAULT_GLOSSARY_CACHE_MAX_SIZE,
+                    'In-memory glossary pattern limit.', minimum=1),
+        )),
+        Section(('dedup',), 'Within-run response reuse.', (
+            Setting('enabled', ValueKind.BOOLEAN, DEFAULT_DEDUP_ENABLED, 'Enable within-run deduplication.'),
+        )),
+        Section(('resume',), 'Accepted work checkpoints.', (
+            Setting('save_every_changes', ValueKind.INTEGER, DEFAULT_RESUME_SAVE_INTERVAL,
+                    'Commit frequency; zero keeps explicit and end commits.', minimum=0),
+        )),
+        Section(('heartbeat',), 'Heartbeat publication.', (
+            Setting('interval_seconds', ValueKind.INTEGER, DEFAULT_HEARTBEAT_INTERVAL_SEC,
+                    'Timer interval in seconds; zero publishes urgent events only.', minimum=0),
+        )),
+        Section(('limits',), 'Safety limits.', (
+            Setting('max_recursion_depth', ValueKind.INTEGER, DEFAULT_MAX_RECURSION_DEPTH, 'Traversal depth limit.', minimum=1),
+            Setting('large_file_threshold_mib', ValueKind.INTEGER, DEFAULT_LARGE_FILE_THRESHOLD_MB, 'Size threshold in MiB.', minimum=1),
+            Setting('file_operation_timeout_seconds', ValueKind.INTEGER, DEFAULT_FILE_OPERATION_TIMEOUT, 'File IO timeout.', minimum=1),
+            Setting('max_diagnostic_items', ValueKind.INTEGER, DEFAULT_MAX_ERROR_DISPLAY, 'Maximum diagnostic items.', minimum=1),
+            Setting('dedup_log_every_hits', ValueKind.INTEGER, DEFAULT_DEDUP_LOG_INTERVAL, 'Log every N dedup hits.', minimum=1),
+        )),
+        Section(('resilience',), 'Failure tolerance.', (
+            Setting('max_consecutive_failures', ValueKind.INTEGER, DEFAULT_MAX_CONSECUTIVE_FAILURES,
+                    'Circuit breaker limit; zero disables the breaker.', minimum=0),
+            Setting('max_failure_ratio', ValueKind.FLOAT, DEFAULT_MAX_FAILURE_RATIO, 'Maximum failure ratio.', minimum=0, maximum=1),
+            Setting('fail_on_degraded_leaf', ValueKind.BOOLEAN, DEFAULT_FAIL_ON_ANY_ERROR, 'Fail on any degraded leaf.'),
+        )),
+    ), version=NATIVE_SCHEMA_VERSION,
+)
+
+
+_NATIVE_CONTEXT_TEXT = (
+    Setting('slot', ValueKind.STRING, None, 'Context channel.', required=True, nonblank=True),
+    Setting('priority', ValueKind.INTEGER, 0, 'Higher-priority slots come first.'),
+    Setting('text', ValueKind.STRING, '', 'Direct instruction.', multiline=True),
+    Setting('template', ValueKind.STRING, '', 'Name of a template used by this instruction.'),
+    Setting('value', ValueKind.STRING, '', 'Literal value substituted into a selected template.'),
+)
+NATIVE_CONTEXT_SCHEMA = FileSchema(
+    CONTEXT_FILENAME, 'Context catalog. A new catalog has no rules, overrides or templates.', (
+        _native_root(Setting('inherited_prefix', ValueKind.STRING, '', 'Prefix for inherited instructions.')),
+    ), arrays=(
+        TableArray(('rules',), 'Regex context rules.', (
+            Setting('name', ValueKind.STRING, None, 'Unique rule name.', required=True, nonblank=True),
+            Setting('match_on', ValueKind.STRING, None, 'Match a key or human-readable path.', required=True,
+                    choices=('key', 'path')),
+            Setting('pattern', ValueKind.STRING, '', 'Regular expression; empty matches any eligible subject.'),
+            *_NATIVE_CONTEXT_TEXT,
+        )),
+        TableArray(('overrides',), 'Exact structural addresses.', (
+            Setting('key_path', ValueKind.KEY_PATH, None, 'Typed structural key path.', required=True),
+            *_NATIVE_CONTEXT_TEXT,
+        )),
+    ), maps=(
+        TableMap(('templates',), 'Reusable instructions.', (
+            Setting('text', ValueKind.STRING, None, 'Template text with optional {value}.', required=True, nonblank=True),
+        )),
+    ), version=NATIVE_SCHEMA_VERSION,
+)
+
+
+def _job_resource_fields() -> Tuple[Setting, ...]:
+    return tuple(Setting(name, ValueKind.STRING, None, f'Selected {name} path.', nonempty=True)
+                 for name in ('profile', 'context', 'glossary'))
+
+
+MANIFEST_SCHEMA = FileSchema(
+    'manifest.toml', 'Native job manifest.', (
+        _native_root(
+            Setting('stage', ValueKind.STRING, RUN_STAGE_ALL, 'Default selected stage.', choices=NATIVE_RUN_STAGES),
+            *_job_resource_fields(),
+            Setting('log_level', ValueKind.STRING, None, 'Run log level.', choices=VALID_LOG_LEVELS, case='upper'),
+            Setting('work_dir', ValueKind.STRING, None, 'Work directory for the entire job.', nonempty=True),
+            Setting('cache_dir', ValueKind.STRING, None, 'Cache directory for the entire job.', nonempty=True),
+        ),
+    ), arrays=(
+        TableArray(('jobs',), 'Inputs and optional per-file selectors.', (
+            Setting('input', ValueKind.STRING, None, 'Input JSON path.', required=True, nonempty=True),
+            Setting('draft', ValueKind.STRING, None, 'Independent refine draft JSON.', nonempty=True),
+            Setting('stage', ValueKind.STRING, None, 'Selected stage.', choices=NATIVE_RUN_STAGES),
+            *_job_resource_fields(),
+        ), required=True, min_items=1),
+    ), version=NATIVE_SCHEMA_VERSION,
 )

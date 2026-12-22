@@ -22,6 +22,147 @@ newline:
 
 Without that boundary the instruction and the payload blur together.
 
+## Native v10 prompt templates
+
+The [v10 request contract](contracts/requests.md) defines the development
+profile format. The native request builder and read-only preview are available
+in development integration. The released pipeline described elsewhere on this
+page continues to use its existing prompt format until the native cutover.
+
+Place the current stage input explicitly in `[transform.prompts].user` or
+`[refine.prompts].user`. Each user template needs an unconditional `{TEXT}`.
+Choose the labels, punctuation and line breaks in the authored template.
+
+| Marker | Inserted content |
+| --- | --- |
+| `{TEXT}` | Protected current input, source for transform or draft for refine, with outer whitespace peeled. |
+| `{CONTEXT}` | Selected instructions joined with `; `. |
+| `{GLOSSARY}` | Matching `term = value` pairs joined with `; ` in glossary file order. |
+| `{ORIGINAL_TEXT}` | Independently protected reference original, including its outer whitespace. Refine only. |
+| `{KEY_PATH}` | Human-readable structural path, for example `items[0].text` or `root`. |
+| `{REQUEST_PREFIX}` | Literal prepared prefix for this work, stage and exact structural address. |
+
+An empty substitution inserts an empty string. Optional sections remove their
+whole authored body when their condition is false, including labels and line
+breaks placed inside the section.
+
+```toml
+[transform.prompts]
+user = '''
+Write a concise support ticket title.
+{#CONTEXT}Context: {CONTEXT}
+{/CONTEXT}{#GLOSSARY}Glossary: {GLOSSARY}
+{/GLOSSARY}Text: {TEXT}
+'''
+```
+
+`{#CONTEXT|GLOSSARY}...{/CONTEXT|GLOSSARY}` emits its body when either
+value is nonempty. Nested sections are allowed. The closing condition must
+match the opening condition exactly, including subject order. Whitespace-only
+prepared values count as nonempty. Empty, repeated or unknown condition
+subjects, mismatched delimiters and conditional-only `{TEXT}` are readiness
+errors. The recognized section subjects are `CONTEXT`, `GLOSSARY`,
+`ORIGINAL_TEXT` and `ORIGINAL_IS_MASKED`.
+
+For refine, the predicate `ORIGINAL_IS_MASKED` is true only when preparing
+the reference original produced actual protected-fragment replacements.
+Use it for an optional explanation about the reference markers.
+
+```toml
+[refine.prompts]
+user = '''
+Check the draft and return it unchanged if it already meets the task.
+{#ORIGINAL_TEXT}Reference: {ORIGINAL_TEXT}
+{/ORIGINAL_TEXT}{#ORIGINAL_IS_MASKED}Reference marker numbers may differ from the draft.
+{/ORIGINAL_IS_MASKED}Draft: {TEXT}
+'''
+```
+
+The predicate is a section condition, and both original-related constructs
+are refine-only. A missing, empty or blank original has empty reference text
+and a false predicate.
+
+Double braces escape recognized syntax. `{{TEXT}}` emits the literal `{TEXT}`,
+and `{{#CONTEXT}}` emits the literal `{#CONTEXT}`. Static system prompts also
+decode escapes. Active dynamic constructs in system prompts are configuration
+errors. Other braces such as `{0}` and ordinary JSON examples retain their
+literal meaning. Inserted text, context, glossary, reference original and
+prepared prefixes are never interpreted again as authored syntax.
+
+Readiness checks unresolved task or language setup markers, active markers,
+stage restrictions and the complete section grammar before request handling.
+Duplicate active markers substitute all occurrences and emit `repeated_marker`.
+Selected context or glossary without its marker emits `unused_context` or
+`unused_glossary`. A verified prepared prefix satisfies that resource usage.
+Warnings alone leave the command successful.
+
+### Prepared request profiles
+
+A prepared profile may explicitly use `user = '{REQUEST_PREFIX}{TEXT}'`.
+Its catalog is `request_prefixes.jsonl` in the selected work directory.
+The work owner, exact portable input file path, stage and typed JSON key path
+select a single prefix, including a valid empty prefix. The current stage's
+prepared `{TEXT}` follows the literal prefix.
+
+The catalog is an active, potentially sensitive input. Preserve it when
+resetting progress. A missing, corrupt, incomplete or stale required catalog
+refuses the selected operation before inference. Changing original JSON,
+effective context, ordered glossary or content rules requires updated prepared
+inputs or an ordinary authored profile. The catalog producer is responsible
+for creating it with closed access by default. See the [catalog and binding contract](contracts/requests.md#2-prepared-prefix-catalog)
+and the [prepared profile example](../examples/profile-prepared.example.toml).
+
+| Diagnostic | Meaning and action |
+| --- | --- |
+| `prefix_missing` | A required catalog, binding or address is absent. Supply a complete prepared catalog for this work and selected stages. |
+| `prefix_wrong_owner` | The catalog belongs to another work. Use the matching work or regenerate its prepared inputs. |
+| `prefix_duplicate` | The catalog contains duplicate header, binding, address or JSON members. Regenerate the catalog without duplicates. |
+| `prefix_invalid_address` | A record, portable file identity, stage, typed key path or physical JSONL line is invalid. Correct the producer input and regenerate the catalog. |
+| `prefix_unsupported_version` | The record version is incompatible with the native schema. Use a compatible producer and catalog. |
+| `prefix_corrupt` | The UTF-8 catalog is unreadable or prefix bytes disagree with their digest. Restore an intact catalog for this work or regenerate it. |
+| `prefix_stale` | A bound source, context, glossary or content dependency changed. Regenerate prepared inputs for the current dependencies or use an ordinary profile. |
+
+Catalog generation and recovery are staged for the migration integration.
+An `external_change` diagnostic means that an input, selection or output
+path changed during preparation. Retry after the files and directories are
+stable.
+
+### Checked native examples
+
+The [ticket manifest](../examples/job-manifest.example.toml) uses the
+[ordinary profile](../examples/profile.example.toml) and
+[context catalog](../examples/context-v10.example.toml). After native CLI
+cutover, with an initialized native conductor configuration, preview just
+the first related-ticket leaf:
+
+```text
+llm-conductor --config conductor.toml run --job examples/job-manifest.example.toml --dry-run --preview-requests --preview-path '["related",0]'
+```
+
+The typed key path is `["related",0]`, the hint origin is `inherited`,
+and its parent is `["related"]`. The decoded provider user message is
+shown exactly as a JSON string (including two spaces after `Parent:`, a
+trailing space after `title`, and the terminal LF):
+
+```json
+"Task:\nRewrite the text as a concise support ticket title, preserving its meaning.\n\nContext:\nParent:  Related ticket title \n\nText:\n[T0]Printer[T1] jams again\n"
+```
+
+Use the [independent refine manifest](../examples/job-refine.example.toml)
+for the same original and a [frozen draft](../examples/tickets-draft.example.json):
+
+```text
+llm-conductor --config conductor.toml run --job examples/job-refine.example.toml --dry-run --preview-requests --preview-path '["related",0]'
+```
+
+Its [refine profile](../examples/profile-refine.example.toml) gives the original
+its own protection map, preserves the original's boundary spaces, and peels
+the draft's boundary spaces. The expected user message is:
+
+```json
+"Make the draft a concise support ticket title. Keep it unchanged if it is already suitable.\nOriginal:   [T0]Printer[T1] jams again  \nOriginal markers are reference only.\nDraft: [T0]Printer[T1] jam\n"
+```
+
 ## Formatting markers
 
 By default, before the call, placeholders `{0}`, newlines, and HTML/XML-like

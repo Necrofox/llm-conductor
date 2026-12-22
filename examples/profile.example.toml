@@ -1,0 +1,28 @@
+schema_version = 10
+
+[meta]
+name = "Support ticket titles"
+description = "Turn a support request into a concise ticket title."
+
+[transform.api]
+protocol = "ollama"
+endpoint = "http://localhost:11434/api/chat"
+model = "qwen2.5:14b"
+
+[transform.prompts]
+user = '''
+Task:
+Rewrite the text as a concise support ticket title, preserving its meaning.
+
+{#CONTEXT}Context:
+{CONTEXT}
+
+{/CONTEXT}{#GLOSSARY}Glossary:
+{GLOSSARY}
+
+{/GLOSSARY}Text:
+{TEXT}
+'''
+
+# The default refine task is intentionally incomplete. The example selects
+# transform only and does not need a ready refine prompt.

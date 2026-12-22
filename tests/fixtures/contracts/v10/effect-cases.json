@@ -1,0 +1,2792 @@
+{
+    "cases": [
+        {
+            "id": "planned",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PLANNED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "not_committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": true
+        },
+        {
+            "id": "planned-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PLANNED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-planned",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PLANNED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "restored",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "prepared",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PREPARED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "not_committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": true
+        },
+        {
+            "id": "prepared-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PREPARED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-prepared",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "PREPARED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "restored",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": null
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "applying",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "APPLYING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "unknown",
+                    "rollback": "not_required",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": [
+                    {
+                        "exit_code": 8,
+                        "error_code": "commit_unknown",
+                        "reason_code": "commit_unknown",
+                        "message": "Commit state or mandatory write requires operation recovery.",
+                        "relative_path": null,
+                        "stage": null,
+                        "key_path": null
+                    }
+                ]
+            },
+            "valid": true
+        },
+        {
+            "id": "applying-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "APPLYING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "not_required",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-applying",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "APPLYING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "restored",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "committed",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "COMMITTED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": true
+        },
+        {
+            "id": "committed-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "COMMITTED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "not_committed",
+                    "rollback": "not_required",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-committed",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "COMMITTED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "not_committed",
+                    "rollback": "restored",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "restoring",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "unknown",
+                    "rollback": "pending",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": [
+                    {
+                        "exit_code": 8,
+                        "error_code": "commit_unknown",
+                        "reason_code": "commit_unknown",
+                        "message": "Commit state or mandatory write requires operation recovery.",
+                        "relative_path": null,
+                        "stage": null,
+                        "key_path": null
+                    }
+                ]
+            },
+            "valid": true
+        },
+        {
+            "id": "restoring-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "pending",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-restoring",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORING",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "restored",
+                    "error_code": "commit_unknown",
+                    "reason_code": "commit_unknown"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "restored",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "not_committed",
+                    "rollback": "restored",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": true
+        },
+        {
+            "id": "restored-wrong-commit",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "restored",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "contradictory-rollback-restored",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "RESTORED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "pending",
+                    "error_code": null,
+                    "reason_code": null
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": []
+            },
+            "valid": false
+        },
+        {
+            "id": "confirmed",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "replaced",
+                "written": true,
+                "durability": "confirmed",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": true
+        },
+        {
+            "id": "confirmed-replace-fsync-failed",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "replaced",
+                "written": true,
+                "durability": "failed",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": "durability_failed",
+                "reason_code": "durability_failed"
+            },
+            "valid": true
+        },
+        {
+            "id": "failed-fsync-no-error",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "replaced",
+                "written": true,
+                "durability": "failed",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": false
+        },
+        {
+            "id": "unknown-replace",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "unknown",
+                "written": null,
+                "durability": "unknown",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": "replace_failed",
+                "reason_code": "replace_failed"
+            },
+            "valid": true
+        },
+        {
+            "id": "unknown-no-error",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "unknown",
+                "written": null,
+                "durability": "unknown",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": false
+        },
+        {
+            "id": "unknown-reported-unwritten",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "unknown",
+                "written": false,
+                "durability": "unknown",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": "replace_failed",
+                "reason_code": "replace_failed"
+            },
+            "valid": false
+        },
+        {
+            "id": "create-removed",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "removed",
+                "written": false,
+                "durability": "confirmed",
+                "before_digest": null,
+                "after_digest": null,
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": false
+        },
+        {
+            "id": "removed",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "remove",
+                "effect": "removed",
+                "written": false,
+                "durability": "confirmed",
+                "before_digest": null,
+                "after_digest": null,
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": true
+        },
+        {
+            "id": "remove-retains-after-digest",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "remove",
+                "effect": "removed",
+                "written": false,
+                "durability": "confirmed",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": false
+        },
+        {
+            "id": "before-write-refusal",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "not_started",
+                "written": false,
+                "durability": "not_applicable",
+                "before_digest": null,
+                "after_digest": null,
+                "error_code": "write_failed",
+                "reason_code": "write_failed"
+            },
+            "valid": true
+        },
+        {
+            "id": "skipped-force-stop",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "skip",
+                "effect": "not_started",
+                "written": false,
+                "durability": "not_applicable",
+                "before_digest": null,
+                "after_digest": null,
+                "error_code": null,
+                "reason_code": "forced_stop"
+            },
+            "valid": true
+        },
+        {
+            "id": "not-started-durable",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "create",
+                "effect": "not_started",
+                "written": false,
+                "durability": "confirmed",
+                "before_digest": null,
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": false
+        },
+        {
+            "id": "unchanged",
+            "definition": "receipt",
+            "value": {
+                "operation_id": "run-1",
+                "path": "/fixture/result/final/input.json",
+                "action": "unchanged",
+                "effect": "unchanged",
+                "written": false,
+                "durability": "not_applicable",
+                "before_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "after_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                "error_code": null,
+                "reason_code": null
+            },
+            "valid": true
+        },
+        {
+            "id": "committed-finalization-error",
+            "definition": "migration_journal",
+            "value": {
+                "kind": "migration_journal",
+                "schema_version": 10,
+                "operation_id": "migration-1",
+                "state": "COMMITTED",
+                "commit_receipt": {
+                    "operation_id": "migration-1",
+                    "commit": "committed",
+                    "rollback": "not_required",
+                    "error_code": "write_failed",
+                    "reason_code": "write_failed"
+                },
+                "source_bindings": [
+                    {
+                        "binding_id": "b1",
+                        "source_version": "1.1.5",
+                        "original_path": "/fixture/llm.toml",
+                        "artifact_kind": "profile",
+                        "source_digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "source_ref": {
+                            "operation_id": "migration-1",
+                            "archive_id": "source-1",
+                            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                        },
+                        "target_path": "/fixture/profile.toml",
+                        "target_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "dependencies": []
+                    }
+                ],
+                "archives": [
+                    {
+                        "archive_id": "source-1",
+                        "relative_path": "source/source-1",
+                        "roles": [
+                            "source",
+                            "recovery"
+                        ],
+                        "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e",
+                        "size_bytes": 9,
+                        "source_version": "1.1.5",
+                        "source_path": "/fixture/llm.toml",
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    },
+                    {
+                        "archive_id": "prepared-1",
+                        "relative_path": "recovery/prepared-1",
+                        "roles": [
+                            "prepared"
+                        ],
+                        "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "size_bytes": 8,
+                        "source_version": null,
+                        "source_path": null,
+                        "owner_digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35",
+                        "access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        }
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "a1",
+                        "artifact_kind": "profile",
+                        "owner_digest": null,
+                        "action": "create",
+                        "old_path": null,
+                        "new_path": "/fixture/profile.toml",
+                        "before_digest": null,
+                        "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                        "backup": null,
+                        "prepared": {
+                            "operation_id": "migration-1",
+                            "archive_id": "prepared-1",
+                            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+                        },
+                        "original_access": null,
+                        "installed_access": {
+                            "platform": "posix",
+                            "uid": 1000,
+                            "gid": 1000,
+                            "mode": 384,
+                            "access_acl": null,
+                            "default_acl": null
+                        },
+                        "dependencies": [
+                            {
+                                "operation_id": "migration-1",
+                                "archive_id": "source-1",
+                                "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+                            }
+                        ],
+                        "receipt": {
+                            "operation_id": "migration-1",
+                            "path": "/fixture/profile.toml",
+                            "action": "create",
+                            "effect": "replaced",
+                            "written": true,
+                            "durability": "confirmed",
+                            "before_digest": null,
+                            "after_digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c",
+                            "error_code": null,
+                            "reason_code": null
+                        }
+                    }
+                ],
+                "guards": [
+                    {
+                        "path": "/fixture/profile.toml",
+                        "journal_path": "/fixture/.conductor-migrations/migration-1/journal.json",
+                        "operation_id": "migration-1"
+                    }
+                ],
+                "locks": [
+                    "/fixture/.llmc.lock"
+                ],
+                "prior_archives": [],
+                "causes": [
+                    {
+                        "exit_code": 8,
+                        "error_code": "write_failed",
+                        "reason_code": "write_failed",
+                        "message": "Commit state or mandatory write requires operation recovery.",
+                        "relative_path": null,
+                        "stage": null,
+                        "key_path": null
+                    }
+                ]
+            },
+            "valid": true
+        }
+    ]
+}

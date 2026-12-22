@@ -1,0 +1,759 @@
+{
+    "source_version": "1.1.5",
+    "mappings": [
+        {
+            "source_file": "conductor.toml",
+            "source_field": "logging.level",
+            "target_file": "conductor.toml",
+            "target_field": "logging.level"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "logging.dir",
+            "target_file": "conductor.toml",
+            "target_field": "logging.dir"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "logging.retention_days",
+            "target_file": "conductor.toml",
+            "target_field": "logging.retention_days"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "logging.extended_diagnostic",
+            "target_file": "conductor.toml",
+            "target_field": "logging.trace_enabled"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.enabled",
+            "target_file": "conductor.toml",
+            "target_field": "cache.enabled"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.dir",
+            "target_file": "conductor.toml",
+            "target_field": "cache.dir"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.max_size",
+            "target_file": "conductor.toml",
+            "target_field": "cache.max_entries"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.expiry_days",
+            "target_file": "conductor.toml",
+            "target_field": "cache.expiry_days"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.auto_save_interval",
+            "target_file": "conductor.toml",
+            "target_field": "cache.save_every_entries"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "cache.glossary_patterns_max_size",
+            "target_file": "conductor.toml",
+            "target_field": "cache.max_glossary_patterns"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "dedup.enabled",
+            "target_file": "conductor.toml",
+            "target_field": "dedup.enabled"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "resume.save_interval",
+            "target_file": "conductor.toml",
+            "target_field": "resume.save_every_changes"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "heartbeat.interval_sec",
+            "target_file": "conductor.toml",
+            "target_field": "heartbeat.interval_seconds"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "limits.max_recursion_depth",
+            "target_file": "conductor.toml",
+            "target_field": "limits.max_recursion_depth"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "limits.large_file_threshold_mb",
+            "target_file": "conductor.toml",
+            "target_field": "limits.large_file_threshold_mib"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "limits.file_operation_timeout",
+            "target_file": "conductor.toml",
+            "target_field": "limits.file_operation_timeout_seconds"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "limits.max_error_display",
+            "target_file": "conductor.toml",
+            "target_field": "limits.max_diagnostic_items"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "limits.dedup_log_interval",
+            "target_file": "conductor.toml",
+            "target_field": "limits.dedup_log_every_hits"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "resilience.max_consecutive_failures",
+            "target_file": "conductor.toml",
+            "target_field": "resilience.max_consecutive_failures"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "resilience.max_failure_ratio",
+            "target_file": "conductor.toml",
+            "target_field": "resilience.max_failure_ratio"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "resilience.fail_on_any_error",
+            "target_file": "conductor.toml",
+            "target_field": "resilience.fail_on_degraded_leaf"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "processing.required_content_pattern",
+            "target_file": "profile.toml",
+            "target_field": "content.include_pattern"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "processing.mask_pattern",
+            "target_file": "profile.toml",
+            "target_field": "content.protect_pattern"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "meta.name",
+            "target_file": "profile.toml",
+            "target_field": "meta.name"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "meta.description",
+            "target_file": "profile.toml",
+            "target_field": "meta.description"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "preflight.check_availability",
+            "target_file": "profile.toml",
+            "target_field": "preflight.enabled"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "preflight.timeout",
+            "target_file": "profile.toml",
+            "target_field": "preflight.timeout_seconds"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.url",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.endpoint"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.type",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.protocol"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.key_env",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.api_key_env"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.key",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.api_key"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.timeout",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.timeout_seconds"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.max_retries",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.max_attempts"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.retry_backoff_factor",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.retry_backoff_base"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.model",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.model"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.keep_alive",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.keep_alive"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.api.max_tokens_param",
+            "target_file": "profile.toml",
+            "target_field": "transform.api.token_limit_parameter"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.prompts.system",
+            "target_file": "profile.toml",
+            "target_field": "transform.prompts.system"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.prompts.user",
+            "target_file": "profile.toml",
+            "target_field": "transform.prompts.user"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.temperature",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.temperature"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.top_p",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.top_p"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.top_k",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.top_k"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.repeat_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.repeat_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.num_predict",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.max_output_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.num_ctx",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.context_window_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.frequency_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.frequency_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.presence_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.presence_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.stop",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.stop_sequences"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.openai.omit_parameters",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.openai.omit_parameters"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.temperature",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.temperature"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.top_p",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.top_p"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.top_k",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.top_k"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.repeat_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.repeat_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.num_predict",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.max_output_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.num_ctx",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.context_window_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.frequency_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.frequency_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.presence_penalty",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.presence_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.stop",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.stop_sequences"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "translation.sampling.ollama.omit_parameters",
+            "target_file": "profile.toml",
+            "target_field": "transform.sampling.ollama.omit_parameters"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.url",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.endpoint"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.type",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.protocol"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.key_env",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.api_key_env"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.key",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.api_key"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.timeout",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.timeout_seconds"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.max_retries",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.max_attempts"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.retry_backoff_factor",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.retry_backoff_base"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.model",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.model"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.keep_alive",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.keep_alive"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.api.max_tokens_param",
+            "target_file": "profile.toml",
+            "target_field": "refine.api.token_limit_parameter"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.prompts.system",
+            "target_file": "profile.toml",
+            "target_field": "refine.prompts.system"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.prompts.user",
+            "target_file": "profile.toml",
+            "target_field": "refine.prompts.user"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.temperature",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.temperature"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.top_p",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.top_p"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.top_k",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.top_k"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.repeat_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.repeat_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.num_predict",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.max_output_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.num_ctx",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.context_window_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.frequency_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.frequency_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.presence_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.presence_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.stop",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.stop_sequences"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.openai.omit_parameters",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.openai.omit_parameters"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.temperature",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.temperature"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.top_p",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.top_p"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.top_k",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.top_k"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.repeat_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.repeat_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.num_predict",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.max_output_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.num_ctx",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.context_window_tokens"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.frequency_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.frequency_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.presence_penalty",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.presence_penalty"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.stop",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.stop_sequences"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "verification.sampling.ollama.omit_parameters",
+            "target_file": "profile.toml",
+            "target_field": "refine.sampling.ollama.omit_parameters"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.enabled",
+            "target_file": "profile.toml",
+            "target_field": "validation.enabled"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.max_length_ratio",
+            "target_file": "profile.toml",
+            "target_field": "validation.length.max_ratio"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.max_length_slack",
+            "target_file": "profile.toml",
+            "target_field": "validation.length.extra_chars"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.latin_text_policy",
+            "target_file": "profile.toml",
+            "target_field": "validation.scripts.latin_policy"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.check_tag_nesting",
+            "target_file": "profile.toml",
+            "target_field": "validation.tag_nesting.enabled"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.void_tags",
+            "target_file": "profile.toml",
+            "target_field": "validation.tag_nesting.void_tags"
+        },
+        {
+            "source_file": "conductor.toml",
+            "source_field": "validation.save_rejected_replies",
+            "target_file": "conductor.toml",
+            "target_field": "logging.save_rejected_responses"
+        },
+        {
+            "source_file": "llm.toml",
+            "source_field": "validation.allowed_scripts",
+            "target_file": "profile.toml",
+            "target_field": "validation.scripts.allowed"
+        }
+    ],
+    "context_mappings": [
+        {
+            "source": "rules[].name",
+            "target": "rules[].name"
+        },
+        {
+            "source": "rules[].match",
+            "target": "rules[].match_on"
+        },
+        {
+            "source": "rules[].pattern",
+            "target": "rules[].pattern"
+        },
+        {
+            "source": "rules[].slot",
+            "target": "rules[].slot"
+        },
+        {
+            "source": "rules[].priority",
+            "target": "rules[].priority"
+        },
+        {
+            "source": "rules[].text",
+            "target": "rules[].text"
+        },
+        {
+            "source": "rules[].template",
+            "target": "rules[].template"
+        },
+        {
+            "source": "rules[].value",
+            "target": "rules[].value"
+        },
+        {
+            "source": "leaves[].path",
+            "target": "overrides[].key_path"
+        },
+        {
+            "source": "leaves[].slot",
+            "target": "overrides[].slot"
+        },
+        {
+            "source": "leaves[].priority",
+            "target": "overrides[].priority"
+        },
+        {
+            "source": "leaves[].text",
+            "target": "overrides[].text"
+        },
+        {
+            "source": "leaves[].template",
+            "target": "overrides[].template"
+        },
+        {
+            "source": "leaves[].value",
+            "target": "overrides[].value"
+        },
+        {
+            "source": "templates.<name>.text",
+            "target": "templates.<name>.text"
+        }
+    ],
+    "context_values": {
+        "match": {
+            "last": "key",
+            "path": "path"
+        },
+        "inherited_prefix": "(inherited from parent) ",
+        "pattern": "preserve decoded regex including empty default and whitespace",
+        "direct_text": "preserve released trimmed instruction and trim the unused template selector to empty; value has no effect",
+        "template_text": "preserve the released resolved and trimmed instruction, materializing direct text when required",
+        "rule_names_and_slots": "preserve released effective values after source trimming"
+    },
+    "manifest_mappings": [
+        {
+            "source": "verb",
+            "target": "log_level"
+        },
+        {
+            "source": "result2target",
+            "target": "work_dir"
+        },
+        {
+            "source": "cache2target",
+            "target": "cache_dir"
+        },
+        {
+            "source": "stage",
+            "target": "stage"
+        },
+        {
+            "source": "llm_config",
+            "target": "profile"
+        },
+        {
+            "source": "glossary",
+            "target": "glossary"
+        },
+        {
+            "source": "context",
+            "target": "context"
+        },
+        {
+            "source": "targets",
+            "target": "jobs"
+        },
+        {
+            "source": "targets[].original",
+            "target": "jobs[].input"
+        },
+        {
+            "source": "targets[].draft",
+            "target": "jobs[].draft"
+        },
+        {
+            "source": "targets[].stage",
+            "target": "jobs[].stage"
+        },
+        {
+            "source": "targets[].llm_config",
+            "target": "jobs[].profile"
+        },
+        {
+            "source": "targets[].glossary",
+            "target": "jobs[].glossary"
+        },
+        {
+            "source": "targets[].context",
+            "target": "jobs[].context"
+        }
+    ],
+    "manifest_values": {
+        "stage": {
+            "translate": "transform",
+            "verify": "refine",
+            "all": "all"
+        },
+        "result2target": {
+            "true": "result",
+            "false": null
+        },
+        "cache2target": {
+            "true": "cache",
+            "false": null
+        }
+    },
+    "derived_source_policy": {
+        "validation.length.enabled": true,
+        "validation.scripts.enabled": true
+    },
+    "v1_1_4_to_v1_1_5": {
+        "translation.prompts.style": "translation.prompts.user in style profile",
+        "translation.prompts.strict": "translation.prompts.user in strict profile",
+        "verification.prompts.edit": "verification.prompts.user",
+        "translation.sampling.<branch>": "merge shared translation sampling with selected branch, copy to ollama/openai",
+        "verification.sampling": "copy to ollama/openai",
+        "heartbeat.interval": "removed leaf trigger; record active old value",
+        "heartbeat.interval_sec": "preserve source effective seconds",
+        "strict": "selected branch profile (target overrides manifest common)"
+    }
+}

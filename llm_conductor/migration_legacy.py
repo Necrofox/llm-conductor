@@ -5,17 +5,17 @@ import copy
 import os
 from typing import Any, Mapping
 
-from llm_conductor.constants import (
+from llm_conductor.exceptions import ConfigValidationError
+from llm_conductor.migration_schema import legacy_schema
+from llm_conductor.source_contracts.constants_115 import (
     MIGRATION_BRANCHES,
     OPERATION_TRANSLATION,
     OPERATION_VERIFICATION,
     TAG_NESTING_SETTING_NAMES,
 )
-from llm_conductor.exceptions import ConfigValidationError
-from llm_conductor.interfaces import ContentRulesProtocol
-from llm_conductor.l10n.tag_nesting import validate_void_tag_names
-from llm_conductor.migration_schema import legacy_schema
-from llm_conductor.schema import CONDUCTOR_SCHEMA
+from llm_conductor.source_contracts.interfaces import ContentRulesProtocol
+from llm_conductor.source_contracts.schema_115 import CONDUCTOR_SCHEMA
+from llm_conductor.source_contracts.tag_nesting import validate_void_tag_names
 
 
 def expand_legacy(document: Mapping[str, Any], name: str) -> dict[str, Any]:

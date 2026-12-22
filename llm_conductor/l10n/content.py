@@ -1,6 +1,6 @@
 """Immutable content eligibility and protected-fragment rules for string leaves."""
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from typing import List, Optional, Tuple
 
 import regex
@@ -19,8 +19,8 @@ def _compile_pattern(value: str, key: str) -> Optional[regex.Pattern[str]]:
         return None
     try:
         return regex.compile(value, regex.VERSION0)
-    except (regex.error, ValueError) as error:
-        raise ConfigValidationError(f"Invalid [processing].{key}: {error}") from error
+    except (regex.error, ValueError, OverflowError, RecursionError) as error:
+        raise ConfigValidationError(f"Invalid {key}: {error}") from error
 
 
 @dataclass(frozen=True)
@@ -36,14 +36,17 @@ class ContentRules:
 
     required_content_pattern: str = DEFAULT_REQUIRED_CONTENT_PATTERN
     mask_pattern: str = DEFAULT_MASK_PATTERN
+    native: InitVar[bool] = False
     _required: Optional[regex.Pattern[str]] = field(init=False, repr=False, compare=False)
     _mask: Optional[regex.Pattern[str]] = field(init=False, repr=False, compare=False)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, native: bool) -> None:
         object.__setattr__(self, '_required', _compile_pattern(
-            self.required_content_pattern, 'required_content_pattern',
+            self.required_content_pattern, '[content].include_pattern' if native else '[processing].required_content_pattern',
         ))
-        object.__setattr__(self, '_mask', _compile_pattern(self.mask_pattern, 'mask_pattern'))
+        object.__setattr__(self, '_mask', _compile_pattern(
+            self.mask_pattern, '[content].protect_pattern' if native else '[processing].mask_pattern',
+        ))
 
     @property
     def identity(self) -> Tuple[str, str]:

@@ -1,0 +1,2497 @@
+{
+    "schemas": {
+        "conductor.toml": {
+            "sections": [
+                {
+                    "path": [
+                        "logging"
+                    ],
+                    "description": "Run log.",
+                    "settings": [
+                        {
+                            "key": "level",
+                            "kind": "string",
+                            "default": "INFO",
+                            "description": "One of: DEBUG, VERBOSE, INFO, WARNING, ERROR, CRITICAL. DEBUG/VERBOSE add diagnostics.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dir",
+                            "kind": "string",
+                            "default": "./logs",
+                            "description": "Directory of log files; created if missing.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retention_days",
+                            "kind": "integer",
+                            "default": 7,
+                            "description": "Rotated daily log files kept in [logging].dir (>= 1); the oldest is deleted at midnight rotation.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "extended_diagnostic",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Also write full prompts and cache-key hashes to a separate TRACE-level log file.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "cache"
+                    ],
+                    "description": "Disk cache of model replies.",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Read and write the reply cache.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dir",
+                            "kind": "string",
+                            "default": "./cache",
+                            "description": "Directory of cache files; created if missing.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_size",
+                            "kind": "integer",
+                            "default": 10000,
+                            "description": "Entries per cache file (> 0); the oldest are evicted first.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "expiry_days",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Entries older than this are dropped (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "auto_save_interval",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Flush to disk after this many new entries (>= 0, 0 = only at the end).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "glossary_patterns_max_size",
+                            "kind": "integer",
+                            "default": 1000,
+                            "description": "In-memory cache of compiled glossary term patterns (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "dedup"
+                    ],
+                    "description": "Reuse of replies for identical strings within one run.",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Translate identical requests once per run.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "resume"
+                    ],
+                    "description": "Accepted-progress database used by --continue.",
+                    "settings": [
+                        {
+                            "key": "save_interval",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Commit after this many new or changed accepted leaves, or discards of priors that were skipped, rejected, or no longer match (>= 0; 0 = only at stage end and on graceful interruption). Unchanged resume hits are not counted. A failed write does not promise a maximum number of unsaved leaves.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "heartbeat"
+                    ],
+                    "description": "Progress snapshot for external monitors (progress_state.json).",
+                    "settings": [
+                        {
+                            "key": "interval_sec",
+                            "kind": "integer",
+                            "default": 5,
+                            "description": "Delay in seconds after a publication attempt before the next timer snapshot, including while an API request waits (>= 0; 0 = urgent events only). Start, accepted stop, errors and final state wake one background writer; frequent changes coalesce. Timer snapshots refresh time without advancing leaf counts or last_progress_at. Independent of resume.save_interval.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "limits"
+                    ],
+                    "description": "Safety limits.",
+                    "settings": [
+                        {
+                            "key": "max_recursion_depth",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Deeper JSON subtrees are kept untranslated (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "large_file_threshold_mb",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Warn when writing a file larger than this, MB (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "file_operation_timeout",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Timeout of one file read or write, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_error_display",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Items listed in one diagnostic message (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "dedup_log_interval",
+                            "kind": "integer",
+                            "default": 100,
+                            "description": "Log progress every N reused duplicates (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "resilience"
+                    ],
+                    "description": "Circuit breaker for runs of consecutive model-call failures.",
+                    "settings": [
+                        {
+                            "key": "max_consecutive_failures",
+                            "kind": "integer",
+                            "default": 10,
+                            "description": "Abort a stage after this many consecutive failed calls (>= 0, 0 disables the breaker).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_failure_ratio",
+                            "kind": "number",
+                            "default": 0.5,
+                            "description": "Exit with a non-zero code if a stage's failure share exceeds this, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "fail_on_any_error",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Exit with code 5 if any leaf ended degraded (stricter than max_failure_ratio alone).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "validation"
+                    ],
+                    "description": "Sanity checks of a model reply before it is cached (both stages). allowed_scripts lives in llm.toml [validation] (travels with the profile).",
+                    "settings": [
+                        {
+                            "key": "enabled",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Reject an obviously broken reply instead of caching it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "check_tag_nesting",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Check paired-tag nesting after unmasking when validation is enabled.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "void_tags",
+                            "kind": "list of strings",
+                            "default": [
+                                "area",
+                                "base",
+                                "br",
+                                "col",
+                                "embed",
+                                "hr",
+                                "img",
+                                "input",
+                                "link",
+                                "meta",
+                                "source",
+                                "track",
+                                "wbr"
+                            ],
+                            "description": "Names of ordinary opening tags that need no closing tag. Replaces the default list; an empty list requires pairs or explicit self-closing tags.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_length_ratio",
+                            "kind": "number",
+                            "default": 3.0,
+                            "description": "Reject a reply longer than original_length * ratio + slack (>= 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_length_slack",
+                            "kind": "integer",
+                            "default": 20,
+                            "description": "Flat allowance added to the length check, characters (>= 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "latin_text_policy",
+                            "kind": "string",
+                            "default": "warn",
+                            "description": "One of warn, reject, for Latin text absent from the source and the glossary when latin is not in allowed_scripts.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "save_rejected_replies",
+                            "kind": "boolean",
+                            "default": false,
+                            "description": "Write each content-validator rejection's full masked reply under [logging].dir/rejected/<operation>/ with a unique name and .meta.json attribution (opt-in diagnostics).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                }
+            ],
+            "arrays": [],
+            "maps": [],
+            "template": "# Behaviour of LLM-Conductor, independent of the model profile.\n# Relative paths are resolved from the directory of this file.\n# See doc/cli.md for review export filters (--file, --stage) and import --dry-run JSON output.\n# publish rebuilds final/ from accepted progress without generation; see publication_report.json.\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# Run log.\n[logging]\n# One of: DEBUG, VERBOSE, INFO, WARNING, ERROR, CRITICAL. DEBUG/VERBOSE add diagnostics. Default: \"INFO\"\nlevel = \"INFO\"\n# Directory of log files; created if missing. Default: \"./logs\"\ndir = \"./logs\"\n# Rotated daily log files kept in [logging].dir (>= 1); the oldest is deleted at midnight rotation. Default: 7\nretention_days = 7\n# Also write full prompts and cache-key hashes to a separate TRACE-level log file. Default: false\nextended_diagnostic = false\n\n# Disk cache of model replies.\n[cache]\n# Read and write the reply cache. Default: true\nenabled = true\n# Directory of cache files; created if missing. Default: \"./cache\"\ndir = \"./cache\"\n# Entries per cache file (> 0); the oldest are evicted first. Default: 10000\nmax_size = 10000\n# Entries older than this are dropped (> 0). Default: 30\nexpiry_days = 30\n# Flush to disk after this many new entries (>= 0, 0 = only at the end). Default: 100\nauto_save_interval = 100\n# In-memory cache of compiled glossary term patterns (> 0). Default: 1000\nglossary_patterns_max_size = 1000\n\n# Reuse of replies for identical strings within one run.\n[dedup]\n# Translate identical requests once per run. Default: true\nenabled = true\n\n# Accepted-progress database used by --continue.\n[resume]\n# Commit after this many new or changed accepted leaves, or discards of priors that were skipped, rejected, or no longer match (>= 0; 0 = only at stage end and on graceful interruption). Unchanged resume hits are not counted. A failed write does not promise a maximum number of unsaved leaves. Default: 10\nsave_interval = 10\n\n# Progress snapshot for external monitors (progress_state.json).\n[heartbeat]\n# Delay in seconds after a publication attempt before the next timer snapshot, including while an API request waits (>= 0; 0 = urgent events only). Start, accepted stop, errors and final state wake one background writer; frequent changes coalesce. Timer snapshots refresh time without advancing leaf counts or last_progress_at. Independent of resume.save_interval. Default: 5\ninterval_sec = 5\n\n# Safety limits.\n[limits]\n# Deeper JSON subtrees are kept untranslated (> 0). Default: 30\nmax_recursion_depth = 30\n# Warn when writing a file larger than this, MB (> 0). Default: 100\nlarge_file_threshold_mb = 100\n# Timeout of one file read or write, seconds (> 0). Default: 30\nfile_operation_timeout = 30\n# Items listed in one diagnostic message (> 0). Default: 10\nmax_error_display = 10\n# Log progress every N reused duplicates (> 0). Default: 100\ndedup_log_interval = 100\n\n# Circuit breaker for runs of consecutive model-call failures.\n[resilience]\n# Abort a stage after this many consecutive failed calls (>= 0, 0 disables the breaker). Default: 10\nmax_consecutive_failures = 10\n# Exit with a non-zero code if a stage's failure share exceeds this, 0.0..1.0. Default: 0.5\nmax_failure_ratio = 0.5\n# Exit with code 5 if any leaf ended degraded (stricter than max_failure_ratio alone). Default: false\nfail_on_any_error = false\n\n# Sanity checks of a model reply before it is cached (both stages). allowed_scripts lives in llm.toml [validation] (travels with the profile).\n[validation]\n# Reject an obviously broken reply instead of caching it. Default: true\nenabled = true\n# Check paired-tag nesting after unmasking when validation is enabled. Default: false\ncheck_tag_nesting = false\n# Names of ordinary opening tags that need no closing tag. Replaces the default list; an empty list requires pairs or explicit self-closing tags. Default: [\"area\", \"base\", \"br\", \"col\", \"embed\", \"hr\", \"img\", \"input\", \"link\", \"meta\", \"source\", \"track\", \"wbr\"]\nvoid_tags = [\"area\", \"base\", \"br\", \"col\", \"embed\", \"hr\", \"img\", \"input\", \"link\", \"meta\", \"source\", \"track\", \"wbr\"]\n# Reject a reply longer than original_length * ratio + slack (>= 0). Default: 3.0\nmax_length_ratio = 3.0\n# Flat allowance added to the length check, characters (>= 0). Default: 20\nmax_length_slack = 20\n# One of warn, reject, for Latin text absent from the source and the glossary when latin is not in allowed_scripts. Default: \"warn\"\nlatin_text_policy = \"warn\"\n# Write each content-validator rejection's full masked reply under [logging].dir/rejected/<operation>/ with a unique name and .meta.json attribution (opt-in diagnostics). Default: false\nsave_rejected_replies = false\n"
+        },
+        "llm.toml": {
+            "sections": [
+                {
+                    "path": [
+                        "processing"
+                    ],
+                    "description": "String eligibility and protected fragments; recipes: doc/content.md.",
+                    "settings": [
+                        {
+                            "key": "required_content_pattern",
+                            "kind": "string",
+                            "default": "\\p{L}",
+                            "description": "Regex searched after protected fragments become spaces; empty admits all nonblank strings.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "mask_pattern",
+                            "kind": "string",
+                            "default": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+                            "description": "Full regex of protected fragments (replaces default); empty disables masking.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "meta"
+                    ],
+                    "description": "Profile identity, printed in the run banner and the log.",
+                    "settings": [
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "default": "Local Ollama (qwen2.5:14b)",
+                            "description": "Short profile name.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "description",
+                            "kind": "string",
+                            "default": "Translation and verification on a local Ollama server",
+                            "description": "Free-form description.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "preflight"
+                    ],
+                    "description": "Endpoint check before the run (minimal probe; honors sampling exclusions).",
+                    "settings": [
+                        {
+                            "key": "check_availability",
+                            "kind": "boolean",
+                            "default": true,
+                            "description": "Check the endpoints before processing; false skips the check.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 30,
+                            "description": "Check timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "api"
+                    ],
+                    "description": "Endpoint of the translation stage.",
+                    "settings": [
+                        {
+                            "key": "url",
+                            "kind": "string",
+                            "default": "http://localhost:11434/api/chat",
+                            "description": "Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "type",
+                            "kind": "string",
+                            "default": "ollama",
+                            "description": "Request format, one of: openai, ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key_env",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of the environment variable holding the API key (takes priority over 'key').",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 90,
+                            "description": "Request timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_retries",
+                            "kind": "integer",
+                            "default": 3,
+                            "description": "Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retry_backoff_factor",
+                            "kind": "number",
+                            "default": 2.0,
+                            "description": "Exponential backoff base: wait = factor ** attempt seconds.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "model",
+                            "kind": "string",
+                            "default": "qwen2.5:14b",
+                            "description": "Model name as the provider knows it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "keep_alive",
+                            "kind": "string",
+                            "default": "",
+                            "description": "How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_tokens_param",
+                            "kind": "string",
+                            "default": "max_tokens",
+                            "description": "Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "prompts"
+                    ],
+                    "description": "Configure both language markers before use; leaf text follows user directly.",
+                    "settings": [
+                        {
+                            "key": "system",
+                            "kind": "string",
+                            "default": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                            "description": "System instructions of this stage.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "user",
+                            "kind": "string",
+                            "default": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                            "description": "User prompt with {LINGUISTIC_CONTEXT}/{GLOSSARY}; verification also uses {ORIGINAL_TEXT}. End with a label and newline.",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "sampling",
+                        "openai"
+                    ],
+                    "description": "Sampling selected only when [translation.api].type = 'openai'.",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.1,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.9,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 40,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.05,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 1024,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 4096,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [
+                                "top_p",
+                                "frequency_penalty",
+                                "presence_penalty"
+                            ],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "translation",
+                        "sampling",
+                        "ollama"
+                    ],
+                    "description": "Sampling selected only when [translation.api].type = 'ollama'.",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.1,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.9,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 40,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.05,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 1024,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 4096,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [
+                                "frequency_penalty",
+                                "presence_penalty"
+                            ],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "api"
+                    ],
+                    "description": "Endpoint of the verification stage.",
+                    "settings": [
+                        {
+                            "key": "url",
+                            "kind": "string",
+                            "default": "http://localhost:11434/api/chat",
+                            "description": "Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "type",
+                            "kind": "string",
+                            "default": "ollama",
+                            "description": "Request format, one of: openai, ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key_env",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of the environment variable holding the API key (takes priority over 'key').",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "key",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "timeout",
+                            "kind": "integer",
+                            "default": 60,
+                            "description": "Request timeout, seconds (> 0).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_retries",
+                            "kind": "integer",
+                            "default": 3,
+                            "description": "Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "retry_backoff_factor",
+                            "kind": "number",
+                            "default": 2.0,
+                            "description": "Exponential backoff base: wait = factor ** attempt seconds.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "model",
+                            "kind": "string",
+                            "default": "qwen2.5:14b",
+                            "description": "Model name as the provider knows it.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "keep_alive",
+                            "kind": "string",
+                            "default": "",
+                            "description": "How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "max_tokens_param",
+                            "kind": "string",
+                            "default": "max_tokens",
+                            "description": "Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "prompts"
+                    ],
+                    "description": "Configure both language markers before use; leaf text follows user directly.",
+                    "settings": [
+                        {
+                            "key": "system",
+                            "kind": "string",
+                            "default": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                            "description": "System instructions of this stage.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "user",
+                            "kind": "string",
+                            "default": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                            "description": "User prompt with {LINGUISTIC_CONTEXT}/{GLOSSARY}; verification also uses {ORIGINAL_TEXT}. End with a label and newline.",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "sampling",
+                        "openai"
+                    ],
+                    "description": "Sampling selected only when [verification.api].type = 'openai'.",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.1,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.9,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 40,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.05,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 1024,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 4096,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [
+                                "top_p",
+                                "frequency_penalty",
+                                "presence_penalty"
+                            ],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "verification",
+                        "sampling",
+                        "ollama"
+                    ],
+                    "description": "Sampling selected only when [verification.api].type = 'ollama'.",
+                    "settings": [
+                        {
+                            "key": "temperature",
+                            "kind": "number",
+                            "default": 0.1,
+                            "description": "Randomness, 0.0..2.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_p",
+                            "kind": "number",
+                            "default": 0.9,
+                            "description": "Nucleus sampling, 0.0..1.0.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "top_k",
+                            "kind": "integer",
+                            "default": 40,
+                            "description": "Candidate tokens per step (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "repeat_penalty",
+                            "kind": "number",
+                            "default": 1.05,
+                            "description": "Penalty for repeated tokens, 1.0 = off (Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_predict",
+                            "kind": "integer",
+                            "default": 1024,
+                            "description": "Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "num_ctx",
+                            "kind": "integer",
+                            "default": 4096,
+                            "description": "Context window, tokens (> 0, Ollama only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "frequency_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty by token frequency (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "presence_penalty",
+                            "kind": "number",
+                            "default": 0.0,
+                            "description": "Penalty for any repeated token (OpenAI-compatible only).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "stop",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "omit_parameters",
+                            "kind": "list of strings",
+                            "default": [
+                                "frequency_penalty",
+                                "presence_penalty"
+                            ],
+                            "description": "Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "validation"
+                    ],
+                    "description": "Target writing systems for the reply sanity check (both stages). Other [validation] keys live in conductor.toml.",
+                    "settings": [
+                        {
+                            "key": "allowed_scripts",
+                            "kind": "list of strings",
+                            "default": [],
+                            "description": "Writing systems always allowed in model replies (besides characters already in the source or glossary). Empty = none. Known names: latin, cyrillic, greek, arabic, hebrew, cjk, thai. Configure this for the target language; init and absent keys resolve empty.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ]
+                }
+            ],
+            "arrays": [],
+            "maps": [],
+            "template": "# Model profile: endpoints, keys, prompts and sampling.\n# Switch profiles with --llm-config PATH. Prompt rules: doc/prompts.md.\n# Protected fragments become [T0], [T1] markers; rules: [processing].\n# Upgrade existing 1.1.4 work with migrate --target PATH --dry-run before migrate --target PATH.\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# String eligibility and protected fragments; recipes: doc/content.md.\n[processing]\n# Regex searched after protected fragments become spaces; empty admits all nonblank strings. Default: \"\\\\p{L}\"\nrequired_content_pattern = \"\\\\p{L}\"\n# Full regex of protected fragments (replaces default); empty disables masking. Default: \"(?:\\\\{\\\\d+\\\\})|(?:\\\\n)|(?:<[^>]+>)\"\nmask_pattern = \"(?:\\\\{\\\\d+\\\\})|(?:\\\\n)|(?:<[^>]+>)\"\n\n# Profile identity, printed in the run banner and the log.\n[meta]\n# Short profile name. Default: \"Local Ollama (qwen2.5:14b)\"\nname = \"Local Ollama (qwen2.5:14b)\"\n# Free-form description. Default: \"Translation and verification on a local Ollama server\"\ndescription = \"Translation and verification on a local Ollama server\"\n\n# Endpoint check before the run (minimal probe; honors sampling exclusions).\n[preflight]\n# Check the endpoints before processing; false skips the check. Default: true\ncheck_availability = true\n# Check timeout, seconds (> 0). Default: 30\ntimeout = 30\n\n# Endpoint of the translation stage.\n[translation.api]\n# Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'. Default: \"http://localhost:11434/api/chat\"\nurl = \"http://localhost:11434/api/chat\"\n# Request format, one of: openai, ollama. Default: \"ollama\"\ntype = \"ollama\"\n# Name of the environment variable holding the API key (takes priority over 'key'). Default: \"\"\nkey_env = \"\"\n# Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama. Default: \"\"\nkey = \"\"\n# Request timeout, seconds (> 0). Default: 90\ntimeout = 90\n# Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt. Default: 3\nmax_retries = 3\n# Exponential backoff base: wait = factor ** attempt seconds. Default: 2.0\nretry_backoff_factor = 2.0\n# Model name as the provider knows it. Default: \"qwen2.5:14b\"\nmodel = \"qwen2.5:14b\"\n# How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints. Default: \"\"\nkeep_alive = \"\"\n# Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama. Default: \"max_tokens\"\nmax_tokens_param = \"max_tokens\"\n\n# Configure both language markers before use; leaf text follows user directly.\n[translation.prompts]\n# System instructions of this stage.\nsystem = '''\nYou are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n'''\n# User prompt with {LINGUISTIC_CONTEXT}/{GLOSSARY}; verification also uses {ORIGINAL_TEXT}. End with a label and newline.\nuser = '''\n[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n'''\n\n# Sampling selected only when [translation.api].type = 'openai'.\n[translation.sampling.openai]\n# Randomness, 0.0..2.0. Default: 0.1\ntemperature = 0.1\n# Nucleus sampling, 0.0..1.0. Default: 0.9\ntop_p = 0.9\n# Candidate tokens per step (Ollama only). Default: 40\ntop_k = 40\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.05\nrepeat_penalty = 1.05\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 1024\nnum_predict = 1024\n# Context window, tokens (> 0, Ollama only). Default: 4096\nnum_ctx = 4096\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: []\nstop = []\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: [\"top_p\", \"frequency_penalty\", \"presence_penalty\"]\nomit_parameters = [\"top_p\", \"frequency_penalty\", \"presence_penalty\"]\n\n# Sampling selected only when [translation.api].type = 'ollama'.\n[translation.sampling.ollama]\n# Randomness, 0.0..2.0. Default: 0.1\ntemperature = 0.1\n# Nucleus sampling, 0.0..1.0. Default: 0.9\ntop_p = 0.9\n# Candidate tokens per step (Ollama only). Default: 40\ntop_k = 40\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.05\nrepeat_penalty = 1.05\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 1024\nnum_predict = 1024\n# Context window, tokens (> 0, Ollama only). Default: 4096\nnum_ctx = 4096\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: []\nstop = []\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: [\"frequency_penalty\", \"presence_penalty\"]\nomit_parameters = [\"frequency_penalty\", \"presence_penalty\"]\n\n# Endpoint of the verification stage.\n[verification.api]\n# Chat endpoint: Ollama '/api/chat' or OpenAI-compatible '/v1/chat/completions'. Default: \"http://localhost:11434/api/chat\"\nurl = \"http://localhost:11434/api/chat\"\n# Request format, one of: openai, ollama. Default: \"ollama\"\ntype = \"ollama\"\n# Name of the environment variable holding the API key (takes priority over 'key'). Default: \"\"\nkey_env = \"\"\n# Literal API key; required for 'openai' unless key_env is set. Ignored by Ollama. Default: \"\"\nkey = \"\"\n# Request timeout, seconds (> 0). Default: 60\ntimeout = 60\n# Attempts per request for 5xx, timeouts and 429; values below 1 mean one attempt. Default: 3\nmax_retries = 3\n# Exponential backoff base: wait = factor ** attempt seconds. Default: 2.0\nretry_backoff_factor = 2.0\n# Model name as the provider knows it. Default: \"qwen2.5:14b\"\nmodel = \"qwen2.5:14b\"\n# How long Ollama keeps the model in VRAM after a reply (\"5m\", \"0\" unload now, \"-1\" forever). Empty = server default. Ignored by OpenAI-compatible endpoints. Default: \"\"\nkeep_alive = \"\"\n# Name of the reply-length field for OpenAI-compatible APIs, one of: max_tokens, max_completion_tokens. Use max_completion_tokens for o-series and other models that reject max_tokens. Ignored by Ollama. Default: \"max_tokens\"\nmax_tokens_param = \"max_tokens\"\n\n# Configure both language markers before use; leaf text follows user directly.\n[verification.prompts]\n# System instructions of this stage.\nsystem = '''\nYou are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n'''\n# User prompt with {LINGUISTIC_CONTEXT}/{GLOSSARY}; verification also uses {ORIGINAL_TEXT}. End with a label and newline.\nuser = '''\n[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n'''\n\n# Sampling selected only when [verification.api].type = 'openai'.\n[verification.sampling.openai]\n# Randomness, 0.0..2.0. Default: 0.1\ntemperature = 0.1\n# Nucleus sampling, 0.0..1.0. Default: 0.9\ntop_p = 0.9\n# Candidate tokens per step (Ollama only). Default: 40\ntop_k = 40\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.05\nrepeat_penalty = 1.05\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 1024\nnum_predict = 1024\n# Context window, tokens (> 0, Ollama only). Default: 4096\nnum_ctx = 4096\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: []\nstop = []\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: [\"top_p\", \"frequency_penalty\", \"presence_penalty\"]\nomit_parameters = [\"top_p\", \"frequency_penalty\", \"presence_penalty\"]\n\n# Sampling selected only when [verification.api].type = 'ollama'.\n[verification.sampling.ollama]\n# Randomness, 0.0..2.0. Default: 0.1\ntemperature = 0.1\n# Nucleus sampling, 0.0..1.0. Default: 0.9\ntop_p = 0.9\n# Candidate tokens per step (Ollama only). Default: 40\ntop_k = 40\n# Penalty for repeated tokens, 1.0 = off (Ollama only). Default: 1.05\nrepeat_penalty = 1.05\n# Max tokens of the reply (> 0); sent to OpenAI-compatible APIs under the name chosen by [*.api].max_tokens_param. Default: 1024\nnum_predict = 1024\n# Context window, tokens (> 0, Ollama only). Default: 4096\nnum_ctx = 4096\n# Penalty by token frequency (OpenAI-compatible only). Default: 0.0\nfrequency_penalty = 0.0\n# Penalty for any repeated token (OpenAI-compatible only). Default: 0.0\npresence_penalty = 0.0\n# Stop sequences; at most 4 for 'openai'. Ollama replaces the model's own stop tokens with this list. Default: []\nstop = []\n# Sampling names left out of the request, the preview and the cache identity. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty. Empty keeps normal transport selection; an omission wins over the value and the default. Default: [\"frequency_penalty\", \"presence_penalty\"]\nomit_parameters = [\"frequency_penalty\", \"presence_penalty\"]\n\n# Target writing systems for the reply sanity check (both stages). Other [validation] keys live in conductor.toml.\n[validation]\n# Writing systems always allowed in model replies (besides characters already in the source or glossary). Empty = none. Known names: latin, cyrillic, greek, arabic, hebrew, cjk, thai. Configure this for the target language; init and absent keys resolve empty. Default: []\nallowed_scripts = []\n"
+        },
+        "context.toml": {
+            "sections": [],
+            "arrays": [
+                {
+                    "path": [
+                        "rules"
+                    ],
+                    "description": "Rules, first match per slot wins. Speaker patterns are listed before generic suffixes.",
+                    "row": [
+                        {
+                            "key": "name",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Unique rule name.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "match",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Which string the pattern sees: last (last path segment) or path.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "pattern",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Python regex. First match in file order fills the slot.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "slot",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context channel. At most one text per slot per leaf.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "priority",
+                            "kind": "integer",
+                            "default": 0,
+                            "description": "Orders texts of different slots in the prompt (higher first).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context text. Set this or template, not both.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "template",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of a [templates.<name>] entry.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "value",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Replaces {value} in the template text.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ],
+                    "init_rows": [
+                        {
+                            "name": "speaker-male",
+                            "match": "last",
+                            "pattern": "(?i)^speaker_(?:.*_)?male$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Speaker is MALE - use masculine verb endings and pronouns if the target language marks gender there"
+                        },
+                        {
+                            "name": "speaker-female",
+                            "match": "last",
+                            "pattern": "(?i)^speaker_(?:.*_)?female$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Speaker is FEMALE - use feminine verb endings and pronouns if the target language marks gender there"
+                        },
+                        {
+                            "name": "suffix-masculine",
+                            "match": "last",
+                            "pattern": "(?i)(?:_male|_m|_masculine)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use MASCULINE grammatical forms if the target language has grammatical gender (male speaker/subject)"
+                        },
+                        {
+                            "name": "suffix-feminine",
+                            "match": "last",
+                            "pattern": "(?i)(?:_female|_f|_feminine)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use FEMININE grammatical forms if the target language has grammatical gender (female speaker/subject)"
+                        },
+                        {
+                            "name": "suffix-neuter",
+                            "match": "last",
+                            "pattern": "(?i)(?:_neutral|_n|_neuter)$",
+                            "slot": "gender",
+                            "priority": 10,
+                            "text": "Use NEUTER grammatical forms if the target language has grammatical gender"
+                        },
+                        {
+                            "name": "suffix-plural",
+                            "match": "last",
+                            "pattern": "(?i)(?:_plural|_many|_multiple)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate in PLURAL form (many items) if the target language distinguishes number"
+                        },
+                        {
+                            "name": "suffix-singular",
+                            "match": "last",
+                            "pattern": "(?i)(?:_single|_one|_singular)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate in SINGULAR form (one item) if the target language distinguishes number"
+                        },
+                        {
+                            "name": "suffix-few",
+                            "match": "last",
+                            "pattern": "(?i)_few$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate for FEW items (a small count, e.g. 2-4) if the target language has a dedicated form for it"
+                        },
+                        {
+                            "name": "suffix-zero",
+                            "match": "last",
+                            "pattern": "(?i)(?:_zero|_none|_empty)$",
+                            "slot": "plural",
+                            "priority": 5,
+                            "text": "Translate for ZERO items (no items) if the target language has a distinct form for it"
+                        },
+                        {
+                            "name": "prefix-count",
+                            "match": "last",
+                            "pattern": "(?i)^count_",
+                            "slot": "plural",
+                            "priority": 3,
+                            "text": "Translate as a COUNTABLE noun"
+                        },
+                        {
+                            "name": "suffix-formal",
+                            "match": "last",
+                            "pattern": "(?i)(?:_formal|_polite|_respectful)$",
+                            "slot": "formality",
+                            "priority": 7,
+                            "text": "Use FORMAL address forms if the target language distinguishes formal/informal address (formal tone)"
+                        },
+                        {
+                            "name": "suffix-informal",
+                            "match": "last",
+                            "pattern": "(?i)(?:_informal|_casual|_friendly)$",
+                            "slot": "formality",
+                            "priority": 7,
+                            "text": "Use INFORMAL address forms if the target language distinguishes formal/informal address (casual tone)"
+                        }
+                    ]
+                },
+                {
+                    "path": [
+                        "leaves"
+                    ],
+                    "description": "Exact sidecar map. path is a JSON array of keys/indices; these slots override regex rules. Leaf mappings never inherit to descendants.",
+                    "row": [
+                        {
+                            "key": "path",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Structural JSON-array path, e.g. '[\"dialogs\",0,\"text\"]'.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "slot",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context channel. At most one text per slot per leaf.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "priority",
+                            "kind": "integer",
+                            "default": 0,
+                            "description": "Orders texts of different slots in the prompt (higher first).",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Context text. Set this or template, not both.",
+                            "multiline": true,
+                            "template_default": null
+                        },
+                        {
+                            "key": "template",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Name of a [templates.<name>] entry.",
+                            "multiline": false,
+                            "template_default": null
+                        },
+                        {
+                            "key": "value",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Replaces {value} in the template text.",
+                            "multiline": false,
+                            "template_default": null
+                        }
+                    ],
+                    "init_rows": []
+                }
+            ],
+            "maps": [
+                {
+                    "path": [
+                        "templates"
+                    ],
+                    "description": "Reusable context texts. A rule selects one by template and may pass value.",
+                    "entry": [
+                        {
+                            "key": "text",
+                            "kind": "string",
+                            "default": "",
+                            "description": "Template body. {value} is replaced from the rule.",
+                            "multiline": true,
+                            "template_default": null
+                        }
+                    ]
+                }
+            ],
+            "template": "# Key-context catalog: rules that add text to a leaf from its JSON path.\n# A file next to the target, or a manifest context field, replaces this file entirely.\n# Omitting [[rules]] does not restore the catalog below.\n# Generated by `llm-conductor init`. Absent keys take the defaults below; unknown keys are an error.\n\n# Reusable context texts. A rule selects one by template and may pass value.\n# [templates.<name>]\n# Template body. {value} is replaced from the rule.\n\n# Rules, first match per slot wins. Speaker patterns are listed before generic suffixes.\n[[rules]]\nname = \"speaker-male\"\nmatch = \"last\"\npattern = \"(?i)^speaker_(?:.*_)?male$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nSpeaker is MALE - use masculine verb endings and pronouns if the target language marks gender there'''\n\n[[rules]]\nname = \"speaker-female\"\nmatch = \"last\"\npattern = \"(?i)^speaker_(?:.*_)?female$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nSpeaker is FEMALE - use feminine verb endings and pronouns if the target language marks gender there'''\n\n[[rules]]\nname = \"suffix-masculine\"\nmatch = \"last\"\npattern = \"(?i)(?:_male|_m|_masculine)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse MASCULINE grammatical forms if the target language has grammatical gender (male speaker/subject)'''\n\n[[rules]]\nname = \"suffix-feminine\"\nmatch = \"last\"\npattern = \"(?i)(?:_female|_f|_feminine)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse FEMININE grammatical forms if the target language has grammatical gender (female speaker/subject)'''\n\n[[rules]]\nname = \"suffix-neuter\"\nmatch = \"last\"\npattern = \"(?i)(?:_neutral|_n|_neuter)$\"\nslot = \"gender\"\npriority = 10\ntext = '''\nUse NEUTER grammatical forms if the target language has grammatical gender'''\n\n[[rules]]\nname = \"suffix-plural\"\nmatch = \"last\"\npattern = \"(?i)(?:_plural|_many|_multiple)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate in PLURAL form (many items) if the target language distinguishes number'''\n\n[[rules]]\nname = \"suffix-singular\"\nmatch = \"last\"\npattern = \"(?i)(?:_single|_one|_singular)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate in SINGULAR form (one item) if the target language distinguishes number'''\n\n[[rules]]\nname = \"suffix-few\"\nmatch = \"last\"\npattern = \"(?i)_few$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate for FEW items (a small count, e.g. 2-4) if the target language has a dedicated form for it'''\n\n[[rules]]\nname = \"suffix-zero\"\nmatch = \"last\"\npattern = \"(?i)(?:_zero|_none|_empty)$\"\nslot = \"plural\"\npriority = 5\ntext = '''\nTranslate for ZERO items (no items) if the target language has a distinct form for it'''\n\n[[rules]]\nname = \"prefix-count\"\nmatch = \"last\"\npattern = \"(?i)^count_\"\nslot = \"plural\"\npriority = 3\ntext = '''\nTranslate as a COUNTABLE noun'''\n\n[[rules]]\nname = \"suffix-formal\"\nmatch = \"last\"\npattern = \"(?i)(?:_formal|_polite|_respectful)$\"\nslot = \"formality\"\npriority = 7\ntext = '''\nUse FORMAL address forms if the target language distinguishes formal/informal address (formal tone)'''\n\n[[rules]]\nname = \"suffix-informal\"\nmatch = \"last\"\npattern = \"(?i)(?:_informal|_casual|_friendly)$\"\nslot = \"formality\"\npriority = 7\ntext = '''\nUse INFORMAL address forms if the target language distinguishes formal/informal address (casual tone)'''\n\n\n# Exact sidecar map. path is a JSON array of keys/indices; these slots override regex rules. Leaf mappings never inherit to descendants.\n# [[leaves]]\n# Structural JSON-array path, e.g. '[\"dialogs\",0,\"text\"]'.\n# path = \"\"\n# Context channel. At most one text per slot per leaf.\n# slot = \"\"\n# Orders texts of different slots in the prompt (higher first).\n# priority = 0\n# Context text. Set this or template, not both.\n# text = \"\"\n# Name of a [templates.<name>] entry.\n# template = \"\"\n# Replaces {value} in the template text.\n# value = \"\"\n"
+        }
+    },
+    "configs": {
+        "omitted": {
+            "effective": {
+                "translation": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "verification": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval_sec": 5
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": [],
+                    "check_tag_nesting": false,
+                    "void_tags": [
+                        "area",
+                        "base",
+                        "br",
+                        "col",
+                        "embed",
+                        "hr",
+                        "img",
+                        "input",
+                        "link",
+                        "meta",
+                        "source",
+                        "track",
+                        "wbr"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "runtime": {
+                "translation": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "verification": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                }
+            },
+            "readiness": {
+                "translation": "Configure language names in prompts before use: translation.prompts.system: <SOURCE_LANGUAGE>; translation.prompts.system: <TARGET_LANGUAGE>",
+                "verification": "Configure language names in prompts before use: verification.prompts.system: <SOURCE_LANGUAGE>; verification.prompts.system: <TARGET_LANGUAGE>"
+            }
+        },
+        "init": {
+            "effective": {
+                "translation": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "verification": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval_sec": 5
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": [],
+                    "check_tag_nesting": false,
+                    "void_tags": [
+                        "area",
+                        "base",
+                        "br",
+                        "col",
+                        "embed",
+                        "hr",
+                        "img",
+                        "input",
+                        "link",
+                        "meta",
+                        "source",
+                        "track",
+                        "wbr"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "runtime": {
+                "translation": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "verification": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                }
+            },
+            "readiness": {
+                "translation": "Configure language names in prompts before use: translation.prompts.system: <SOURCE_LANGUAGE>; translation.prompts.system: <TARGET_LANGUAGE>",
+                "verification": "Configure language names in prompts before use: verification.prompts.system: <SOURCE_LANGUAGE>; verification.prompts.system: <TARGET_LANGUAGE>"
+            }
+        },
+        "custom_ollama": {
+            "effective": {
+                "translation": {
+                    "api": {
+                        "url": "http://fixture.invalid/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 123,
+                        "max_retries": 7,
+                        "retry_backoff_factor": 1.5,
+                        "model": "custom-translation",
+                        "system_prompt": "Custom translation system\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": " 10m ",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "Style {RESOURCE_KEY}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "openai": {
+                        "temp": 1.1,
+                        "num_predict": 777,
+                        "num_ctx": 4096,
+                        "top_p": 0.87,
+                        "top_k": 31,
+                        "repeat_penalty": 1.2,
+                        "frequency_penalty": 0.4,
+                        "presence_penalty": -0.2,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ],
+                        "omit_parameters": [
+                            "top_k",
+                            "temperature"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 1.1,
+                        "num_predict": 777,
+                        "num_ctx": 4096,
+                        "top_p": 0.87,
+                        "top_k": 31,
+                        "repeat_penalty": 1.2,
+                        "frequency_penalty": 0.4,
+                        "presence_penalty": -0.2,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ],
+                        "omit_parameters": [
+                            "top_k",
+                            "temperature"
+                        ]
+                    }
+                },
+                "verification": {
+                    "api": {
+                        "url": "http://fixture.invalid/verify",
+                        "api_type": "ollama",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-verification",
+                        "system_prompt": "Custom verification system\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": "0",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "Edit {RESOURCE_KEY}{ORIGINAL_TEXT}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "openai": {
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "DONE"
+                        ],
+                        "omit_parameters": [
+                            "num_predict"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "DONE"
+                        ],
+                        "omit_parameters": [
+                            "num_predict"
+                        ]
+                    }
+                },
+                "preflight": {
+                    "check_availability": false,
+                    "timeout": 9
+                },
+                "limits": {
+                    "max_recursion_depth": 12,
+                    "large_file_threshold_mb": 13,
+                    "file_operation_timeout": 14,
+                    "max_error_display": 15,
+                    "dedup_log_interval": 16
+                },
+                "heartbeat": {
+                    "interval_sec": 0
+                },
+                "resume": {
+                    "save_interval": 3
+                },
+                "resilience": {
+                    "max_consecutive_failures": 4,
+                    "max_failure_ratio": 0.4,
+                    "fail_on_any_error": true
+                },
+                "validation": {
+                    "enabled": false,
+                    "max_length_ratio": 3.2,
+                    "max_length_slack": 19,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": true,
+                    "allowed_scripts": [
+                        "cyrillic",
+                        "latin"
+                    ],
+                    "check_tag_nesting": true,
+                    "void_tags": [
+                        "br",
+                        "img"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "[A-Za-z]",
+                    "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                },
+                "profile_name": "custom profile",
+                "profile_description": "Preserve both branches.",
+                "log_level": "VERBOSE",
+                "log_dir": "custom-logs",
+                "log_retention_days": 11,
+                "log_extended_diagnostic": true,
+                "cache_enabled": false,
+                "cache_dir": "custom-cache",
+                "cache_max_size": 123,
+                "cache_expiry_days": 9,
+                "cache_auto_save_interval": 0,
+                "glossary_patterns_cache_max_size": 47,
+                "value_deduplication_enabled": false
+            },
+            "runtime": {
+                "translation": {
+                    "api_url": "http://fixture.invalid/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 123,
+                    "max_retries": 7,
+                    "retry_backoff_factor": 1.5,
+                    "model": "custom-translation",
+                    "allowed_scripts": [
+                        "cyrillic",
+                        "latin"
+                    ],
+                    "processing": {
+                        "required_content_pattern": "[A-Za-z]",
+                        "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                    },
+                    "system_prompt": "Custom translation system\n",
+                    "keep_alive": " 10m ",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "Style {RESOURCE_KEY}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "temp": 1.1,
+                    "num_predict": 777,
+                    "num_ctx": 4096,
+                    "top_p": 0.87,
+                    "top_k": 31,
+                    "repeat_penalty": 1.2,
+                    "frequency_penalty": 0.4,
+                    "presence_penalty": -0.2,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ],
+                    "omit_parameters": [
+                        "top_k",
+                        "temperature"
+                    ]
+                },
+                "verification": {
+                    "api_url": "http://fixture.invalid/verify",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-verification",
+                    "allowed_scripts": [
+                        "cyrillic",
+                        "latin"
+                    ],
+                    "processing": {
+                        "required_content_pattern": "[A-Za-z]",
+                        "mask_pattern": "<[^>]+>|\\{[0-9]+\\}"
+                    },
+                    "system_prompt": "Custom verification system\n",
+                    "keep_alive": "0",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "Edit {RESOURCE_KEY}{ORIGINAL_TEXT}{LINGUISTIC_CONTEXT}{GLOSSARY}\nText:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "DONE"
+                    ],
+                    "omit_parameters": [
+                        "num_predict"
+                    ]
+                }
+            },
+            "readiness": {
+                "translation": null,
+                "verification": null
+            }
+        },
+        "custom_openai": {
+            "effective": {
+                "translation": {
+                    "api": {
+                        "url": "https://fixture.invalid/v1/chat/completions",
+                        "api_type": "openai",
+                        "timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-openai",
+                        "system_prompt": "",
+                        "api_key": "fixture-environment-not-a-secret",
+                        "key_env": "LLMC_MIGRATION_FIXTURE_KEY",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_completion_tokens"
+                    },
+                    "user_prompt": "Custom style\nText:\n",
+                    "openai": {
+                        "temp": 0.8,
+                        "num_predict": 321,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "UNSENT"
+                        ],
+                        "omit_parameters": [
+                            "temperature",
+                            "stop"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.8,
+                        "num_predict": 321,
+                        "num_ctx": 3072,
+                        "top_p": 0.95,
+                        "top_k": 60,
+                        "repeat_penalty": 1.25,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.0,
+                        "stop": [
+                            "UNSENT"
+                        ],
+                        "omit_parameters": [
+                            "temperature",
+                            "stop"
+                        ]
+                    }
+                },
+                "verification": {
+                    "api": {
+                        "url": "https://fixture.invalid/v1/verify",
+                        "api_type": "openai",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "custom-openai-verify",
+                        "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                        "api_key": "fixture-fallback-not-a-secret",
+                        "key_env": "LLMC_MIGRATION_EMPTY_KEY",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "openai": {
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "num_predict",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.2,
+                        "num_predict": 200,
+                        "num_ctx": 2048,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.1,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "num_predict",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval_sec": 17
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": [],
+                    "check_tag_nesting": false,
+                    "void_tags": [
+                        "area",
+                        "base",
+                        "br",
+                        "col",
+                        "embed",
+                        "hr",
+                        "img",
+                        "input",
+                        "link",
+                        "meta",
+                        "source",
+                        "track",
+                        "wbr"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "runtime": {
+                "translation": {
+                    "api_url": "https://fixture.invalid/v1/chat/completions",
+                    "api_type": "openai",
+                    "api_key": "fixture-environment-not-a-secret",
+                    "api_timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-openai",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_completion_tokens",
+                    "prompt": "Custom style\nText:\n",
+                    "temp": 0.8,
+                    "num_predict": 321,
+                    "num_ctx": 3072,
+                    "top_p": 0.95,
+                    "top_k": 60,
+                    "repeat_penalty": 1.25,
+                    "frequency_penalty": 0.3,
+                    "presence_penalty": 0.0,
+                    "stop": [
+                        "UNSENT"
+                    ],
+                    "omit_parameters": [
+                        "temperature",
+                        "stop"
+                    ]
+                },
+                "verification": {
+                    "api_url": "https://fixture.invalid/v1/verify",
+                    "api_type": "openai",
+                    "api_key": "fixture-fallback-not-a-secret",
+                    "api_timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "custom-openai-verify",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated proofreader. You receive text that is ALREADY translated into Russian.\nFix grammar, agreement (gender, number, case) and awkward phrasing; keep the meaning and\nthe length close to the input. CRITICAL RULES: Output ONLY the final Russian text.\nNEVER translate it into English or any other language. NEVER include explanations or lists\nof changes. Preserve every formatting marker exactly as it appears and in its correct\nposition. If the text is already correct, output it unchanged. If an [ORIGINAL] block is\npresent, it is the English source given only for reference - never copy it or its markers\ninto your output.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.2,
+                    "num_predict": 200,
+                    "num_ctx": 2048,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.1,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "num_predict",
+                        "presence_penalty"
+                    ]
+                }
+            },
+            "readiness": {
+                "translation": null,
+                "verification": null
+            }
+        },
+        "normalized_api": {
+            "effective": {
+                "translation": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "openai",
+                        "timeout": 90,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                        "api_key": " synthetic key ",
+                        "key_env": "FIXTURE_KEY",
+                        "keep_alive": "",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "verification": {
+                    "api": {
+                        "url": "http://localhost:11434/api/chat",
+                        "api_type": "ollama",
+                        "timeout": 60,
+                        "max_retries": 3,
+                        "retry_backoff_factor": 2.0,
+                        "model": "qwen2.5:14b",
+                        "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                        "api_key": null,
+                        "key_env": "",
+                        "keep_alive": " 5m ",
+                        "max_tokens_param": "max_tokens"
+                    },
+                    "user_prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "openai": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "top_p",
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    },
+                    "ollama": {
+                        "temp": 0.1,
+                        "num_predict": 1024,
+                        "num_ctx": 4096,
+                        "top_p": 0.9,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "frequency_penalty": 0.0,
+                        "presence_penalty": 0.0,
+                        "stop": [],
+                        "omit_parameters": [
+                            "frequency_penalty",
+                            "presence_penalty"
+                        ]
+                    }
+                },
+                "preflight": {
+                    "check_availability": true,
+                    "timeout": 30
+                },
+                "limits": {
+                    "max_recursion_depth": 30,
+                    "large_file_threshold_mb": 100,
+                    "file_operation_timeout": 30,
+                    "max_error_display": 10,
+                    "dedup_log_interval": 100
+                },
+                "heartbeat": {
+                    "interval_sec": 5
+                },
+                "resume": {
+                    "save_interval": 10
+                },
+                "resilience": {
+                    "max_consecutive_failures": 10,
+                    "max_failure_ratio": 0.5,
+                    "fail_on_any_error": false
+                },
+                "validation": {
+                    "enabled": true,
+                    "max_length_ratio": 3.0,
+                    "max_length_slack": 20,
+                    "latin_text_policy": "warn",
+                    "save_rejected_replies": false,
+                    "allowed_scripts": [],
+                    "check_tag_nesting": false,
+                    "void_tags": [
+                        "area",
+                        "base",
+                        "br",
+                        "col",
+                        "embed",
+                        "hr",
+                        "img",
+                        "input",
+                        "link",
+                        "meta",
+                        "source",
+                        "track",
+                        "wbr"
+                    ]
+                },
+                "processing": {
+                    "required_content_pattern": "\\p{L}",
+                    "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                },
+                "profile_name": "Local Ollama (qwen2.5:14b)",
+                "profile_description": "Translation and verification on a local Ollama server",
+                "log_level": "INFO",
+                "log_dir": "./logs",
+                "log_retention_days": 7,
+                "log_extended_diagnostic": false,
+                "cache_enabled": true,
+                "cache_dir": "./cache",
+                "cache_max_size": 10000,
+                "cache_expiry_days": 30,
+                "cache_auto_save_interval": 100,
+                "glossary_patterns_cache_max_size": 1000,
+                "value_deduplication_enabled": true
+            },
+            "runtime": {
+                "translation": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "openai",
+                    "api_key": " synthetic key ",
+                    "api_timeout": 90,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated localization tool. Translate text from <SOURCE_LANGUAGE> to <TARGET_LANGUAGE>.\nCRITICAL RULES: Output ONLY the final translated text. NEVER include explanations,\ncomments, alternatives, or apologies. Use the target language consistently.\nEven a single word or a short label is text to translate: output only its translation.\nPreserve every formatting marker exactly as it appears and in its correct position.\n",
+                    "keep_alive": "",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: TRANSLATE TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}\nText to translate:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "verification": {
+                    "api_url": "http://localhost:11434/api/chat",
+                    "api_type": "ollama",
+                    "api_key": null,
+                    "api_timeout": 60,
+                    "max_retries": 3,
+                    "retry_backoff_factor": 2.0,
+                    "model": "qwen2.5:14b",
+                    "allowed_scripts": [],
+                    "processing": {
+                        "required_content_pattern": "\\p{L}",
+                        "mask_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)"
+                    },
+                    "system_prompt": "You are an automated proofreader. The text is already translated into <TARGET_LANGUAGE>.\nFix grammar and awkward phrasing; preserve meaning and formatting markers.\nOutput ONLY the corrected text, without explanations, alternatives or comments.\nIf already correct, return it unchanged. The [ORIGINAL] block is <SOURCE_LANGUAGE>\nreference text only: never copy its markers into the output or translate back.\n",
+                    "keep_alive": " 5m ",
+                    "max_tokens_param": "max_tokens",
+                    "prompt": "[TASK: PROOFREAD TRANSLATED TEXT]{LINGUISTIC_CONTEXT}{GLOSSARY}{ORIGINAL_TEXT}\nText to proofread:\n",
+                    "temp": 0.1,
+                    "num_predict": 1024,
+                    "num_ctx": 4096,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "stop": [],
+                    "omit_parameters": [
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                }
+            },
+            "readiness": {
+                "translation": "Configure language names in prompts before use: translation.prompts.system: <SOURCE_LANGUAGE>; translation.prompts.system: <TARGET_LANGUAGE>",
+                "verification": "Configure language names in prompts before use: verification.prompts.system: <SOURCE_LANGUAGE>; verification.prompts.system: <TARGET_LANGUAGE>"
+            }
+        }
+    },
+    "invalid_configs": {
+        "old_profiles": "Invalid llm.toml: removed legacy settings: translation.prompts.style. Use the explicit 1.1.4 to 1.1.5 migration before running this work; select the converted profile with --llm-config or manifest llm_config. See doc/configuration.md#upgrading-from-114.",
+        "unknown_key": "Invalid llm.toml:\n  - unknown key 'future' in [translation.prompts]",
+        "wrong_type": "Invalid conductor.toml:\n  - 'interval_sec' in [heartbeat]: expected integer, got bool True",
+        "negative_seconds": "heartbeat.interval_sec must be non-negative, got -1",
+        "invalid_sampling": "temp must be between 0.0 and 2.0, got 99.0",
+        "unknown_omission": "omit_parameters has unknown sampling names: model. Allowed: temperature, top_p, num_predict, stop, top_k, repeat_penalty, num_ctx, frequency_penalty, presence_penalty",
+        "bad_regex": "Invalid [processing].mask_pattern: unterminated character set at position 1",
+        "wrong_void_tags": "Invalid [validation].void_tags name 'invalid tag'; use a bare tag name"
+    },
+    "manifests": {
+        "omitted": {
+            "path": "$WORK/run.toml",
+            "result2target": false,
+            "cache2target": false,
+            "verb": null,
+            "targets": [
+                {
+                    "index": 1,
+                    "original": "$WORK/one.json",
+                    "relative_path": "one.json",
+                    "draft": null,
+                    "stage": "all",
+                    "llm_config": "$APP/llm.toml",
+                    "glossary": null,
+                    "context": null
+                }
+            ]
+        },
+        "mixed": {
+            "path": "$WORK/run.toml",
+            "result2target": true,
+            "cache2target": true,
+            "verb": "VERBOSE",
+            "targets": [
+                {
+                    "index": 1,
+                    "original": "$WORK/one.json",
+                    "relative_path": "one.json",
+                    "draft": null,
+                    "stage": "translate",
+                    "llm_config": "$WORK/profiles/base.toml",
+                    "glossary": null,
+                    "context": null
+                },
+                {
+                    "index": 2,
+                    "original": "$WORK/two.json",
+                    "relative_path": "two.json",
+                    "draft": null,
+                    "stage": "translate",
+                    "llm_config": "$WORK/profiles/alternate.toml",
+                    "glossary": "$WORK/terms/custom.json",
+                    "context": "$WORK/context/custom.toml"
+                },
+                {
+                    "index": 3,
+                    "original": "$WORK/three.json",
+                    "relative_path": "three.json",
+                    "draft": "$WORK/drafts/three.json",
+                    "stage": "verify",
+                    "llm_config": "$WORK/profiles/base.toml",
+                    "glossary": null,
+                    "context": null
+                }
+            ]
+        }
+    },
+    "invalid_manifests": {
+        "empty": "Target $WORK/run.toml is not a run manifest (non-empty [[targets]] required)",
+        "unknown_key": "Run manifest $WORK/run.toml is invalid:\n  unknown key 'future'",
+        "wrong_strict": "Run manifest $WORK/run.toml is invalid:\n  target 1: removed legacy key 'strict'. Use the explicit 1.1.4 to 1.1.5 migration before running this work; select the converted profile with --llm-config or manifest llm_config. See doc/configuration.md#upgrading-from-114.",
+        "draft_and_stage": "Run manifest $WORK/run.toml is invalid:\n  target 1: draft implies verify; omit stage on this target",
+        "duplicate": "Run manifest $WORK/run.toml is invalid:\n  target 2: duplicate original of target 1\n  target 2: result path collides with target 1 (one.json)",
+        "escape": "Run manifest $WORK/run.toml is invalid:\n  target 1: outside the manifest directory $WORK"
+    }
+}

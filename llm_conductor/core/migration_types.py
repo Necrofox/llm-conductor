@@ -1,7 +1,7 @@
 """Immutable state boundaries for the explicit request-identity upgrade."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -9,6 +9,10 @@ from llm_conductor.constants import MIGRATION_CURRENT_PROFILE, RUN_STAGE_ALL
 from llm_conductor.core.progress_types import FileStageHeader, StoredLeaf
 from llm_conductor.interfaces import ResumeAuditConfigProtocol
 from llm_conductor.l10n.context import ContextRule
+from llm_conductor.source_contracts.context import ContextRule as SourceContextRule
+from llm_conductor.source_contracts.glossary_cache import (
+    GlossaryPatternCache as SourceGlossaryPatternCache,
+)
 
 
 def freeze(value: Any) -> Any:
@@ -37,6 +41,8 @@ class MigrationProfile:
     old: Mapping[str, Mapping[str, Any]]
     new: Mapping[str, Mapping[str, Any]]
     config: ResumeAuditConfigProtocol
+    source_glossary_cache: SourceGlossaryPatternCache = field(default_factory=SourceGlossaryPatternCache,
+                                                             init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, 'old', freeze(self.old))
@@ -56,11 +62,12 @@ class MigrationFile:
     translated: Any = None
     selected_branch: str | None = None
     stage: str = RUN_STAGE_ALL
+    source_context: tuple[SourceContextRule, ...] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, 'glossary', freeze(self.glossary))
-        for field in ('source', 'draft', 'translated'):
-            object.__setattr__(self, field, freeze(getattr(self, field)))
+        for name in ('source', 'draft', 'translated'):
+            object.__setattr__(self, name, freeze(getattr(self, name)))
 
     @property
     def is_current(self) -> bool:

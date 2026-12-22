@@ -329,6 +329,7 @@ EXIT_API_UNAVAILABLE = 4        # preflight check of an endpoint failed
 EXIT_FAILURE_RATIO_EXCEEDED = 5 # share of failed requests or failed files above the threshold
 EXIT_CONSECUTIVE_FAILURES = 6   # run aborted by the consecutive-failure circuit breaker
 EXIT_TARGET_LOCKED = 7          # target, cache or result root locked by another command
+EXIT_MANDATORY_WRITE = 8
 EXIT_INTERRUPTED = 130          # stopped by a signal (128 + SIGINT); the results are incomplete
 
 PUBLICATION_REPORT_FILENAME = 'publication_report.json'
@@ -350,10 +351,10 @@ PUBLICATION_TRANSLATION = 'translation'
 PUBLICATION_VERIFICATION = 'verification'
 
 # When one run hits several problems, the first code of this tuple that
-# occurred wins. EXIT_USAGE_ERROR never combines with others in practice -
-# it is raised before any processing starts.
+# occurred wins, including errors during migration recovery.
 EXIT_CODE_PRIORITY = (
     EXIT_INTERNAL_ERROR,
+    EXIT_MANDATORY_WRITE,
     EXIT_CONFIG_ERROR,
     EXIT_USAGE_ERROR,
     EXIT_API_UNAVAILABLE,
@@ -590,6 +591,118 @@ MIGRATION_BASELINE_COMMIT = '35626c23a7a058ef97c4509a52548cc8960259c9'
 MIGRATION_SOURCE_VERSION = '1.1.4'
 MIGRATION_GUARD_SUFFIX = '.migration.json'
 MIGRATION_DIRECTORY = '.conductor-migrations'
+NATIVE_JOURNAL_VERSION = 10
+# Closed migration documents; checked against the published schema in meta tests.
+JOURNAL_FIELDS = {
+    'migration_journal': frozenset([
+        'kind', 'schema_version', 'operation_id', 'state', 'commit_receipt', 'source_bindings', 'archives',
+        'artifacts', 'guards', 'locks', 'prior_archives', 'causes'
+    ]),
+    'migration_artifact': frozenset([
+        'artifact_id', 'artifact_kind', 'owner_digest', 'action', 'old_path', 'new_path', 'before_digest',
+        'after_digest', 'backup', 'prepared', 'original_access', 'installed_access', 'dependencies', 'receipt'
+    ]),
+    'archive_reference': frozenset(['operation_id', 'archive_id', 'digest']),
+    'archive_entry': frozenset([
+        'archive_id', 'relative_path', 'roles', 'digest', 'size_bytes', 'source_version', 'source_path',
+        'owner_digest', 'access'
+    ]),
+    'guard': frozenset(['path', 'journal_path', 'operation_id']),
+    'source_binding': frozenset([
+        'binding_id', 'source_version', 'original_path', 'artifact_kind', 'source_digest', 'source_ref',
+        'target_path', 'target_digest', 'owner_digest', 'dependencies'
+    ]),
+    'posix_access': frozenset(['platform', 'uid', 'gid', 'mode', 'access_acl', 'default_acl']),
+    'windows_access': frozenset([
+        'platform', 'owner_sid', 'group_sid', 'dacl_sddl', 'dacl_protected', 'dacl_auto_inherited',
+        'file_attributes'
+    ]),
+    'receipt': frozenset([
+        'operation_id', 'path', 'action', 'effect', 'written', 'durability', 'before_digest', 'after_digest',
+        'error_code', 'reason_code'
+    ]),
+    'commit_receipt': frozenset(['operation_id', 'commit', 'rollback', 'error_code', 'reason_code']),
+    'cause': frozenset([
+        'exit_code', 'error_code', 'reason_code', 'message', 'relative_path', 'stage', 'key_path'
+    ]),
+}
+NATIVE_ARTIFACT_KINDS = frozenset([
+    'conductor', 'profile', 'context', 'manifest', 'glossary', 'source', 'draft', 'work_owner', 'work_lock',
+    'cache_lock', 'progress', 'cache', 'stage_view', 'final_output', 'leaf_sidecar', 'review_package',
+    'review_preview', 'request_preview', 'run_report', 'usage_report', 'export_report', 'heartbeat',
+    'prefix_catalog', 'migration_journal', 'migration_guard', 'archive', 'prepared', 'temporary',
+    'diagnostic_log', 'legacy_resume', 'progress_backup', 'progress_quarantine', 'rejected_reply',
+    'rejected_reply_metadata'
+])
+NATIVE_ERROR_CODES = frozenset([
+    'internal_error', 'invalid_argument', 'invalid_input', 'invalid_configuration', 'unsupported_version',
+    'invalid_format', 'invalid_path', 'path_conflict', 'owner_conflict', 'lock_unavailable',
+    'api_unavailable', 'network', 'parse', 'truncated', 'refusal', 'rejected', 'failure_ratio_exceeded',
+    'consecutive_failures', 'mandatory_write_failed', 'read_failed', 'cache_cleanup_failed', 'interrupted',
+    'write_failed', 'replace_failed', 'durability_failed', 'commit_unknown', 'rollback_failed',
+    'recovery_required', 'permission_denied', 'access_unverified', 'source_unavailable', 'source_conflict',
+    'request_incompatible', 'invalid_dependency', 'prefix_invalid', 'invalid_review', 'stale_review',
+    'conflicting_answers'
+])
+NATIVE_REASON_CODES = frozenset([
+    'empty_input', 'whitespace_only', 'excluded_content', 'format_only', 'depth_limit', 'transform_missing',
+    'transform_degraded', 'refine_missing', 'input_missing', 'original_missing', 'draft_missing',
+    'dependency_missing', 'dependency_changed', 'provenance_unavailable', 'provenance_changed',
+    'source_changed', 'profile_changed', 'request_key_mismatch', 'stage_fingerprint_mismatch',
+    'invalid_identity', 'accepted_missing', 'candidate_unavailable', 'candidate_rejected', 'newline_in_reply',
+    'tag_marker_mismatch', 'fabricated_tag', 'invalid_tag_nesting', 'tag_nesting_skipped',
+    'response_too_long', 'foreign_script', 'unexpected_latin', 'response_type_invalid', 'network', 'parse',
+    'truncated', 'refusal', 'interrupted', 'cache_expired', 'cache_revoked', 'cache_conflict',
+    'cache_disabled', 'cache_not_checked', 'prefix_missing', 'prefix_duplicate', 'prefix_stale',
+    'prefix_corrupt', 'prefix_wrong_owner', 'prefix_unsupported_version', 'prefix_invalid_address',
+    'missing_marker', 'repeated_marker', 'unresolved_setup_marker', 'invalid_template', 'unused_context',
+    'unused_glossary', 'source_version_ambiguous', 'unsupported_source', 'source_evidence_missing',
+    'payload_mismatch', 'accepted_identity_mismatch', 'review_revision_changed', 'review_unchanged',
+    'review_conflict', 'path_alias', 'owner_mismatch', 'foreign_guard', 'external_change', 'missing_backup',
+    'permission_conflict', 'permission_unverified', 'commit_unknown', 'recovery_pending', 'not_selected',
+    'not_checked', 'forced_stop', 'write_failed', 'replace_failed', 'durability_failed', 'rollback_failed',
+    'internal_error'
+])
+# Migration effects are a strict subset of the persisted artifact inventory.
+MIGRATION_WRITABLE_KINDS = frozenset({
+    'conductor', 'profile', 'context', 'manifest', 'work_owner', 'progress',
+    'cache', 'stage_view', 'leaf_sidecar', 'prefix_catalog',
+})
+MIGRATION_REMOVABLE_KINDS = frozenset({'work_owner', 'profile', 'cache', 'manifest', 'context'})
+MIGRATION_READ_ONLY_KINDS = frozenset({
+    'source', 'draft', 'glossary', 'progress_backup', 'progress_quarantine',
+    'legacy_resume', 'rejected_reply', 'rejected_reply_metadata', 'final_output',
+    'review_package', 'review_preview', 'request_preview', 'run_report', 'usage_report',
+    'export_report', 'heartbeat', 'diagnostic_log',
+})
+SQLITE_SIDE_SUFFIXES = ('-wal', '-shm', '-journal')
+NATIVE_JOURNAL_KIND = 'migration_journal'
+NATIVE_GUARD_KIND = 'migration_guard'
+ARCHIVE_SOURCE = 'source'
+ARCHIVE_RECOVERY = 'recovery'
+ARCHIVE_PREPARED = 'prepared'
+PRIVATE_DIRECTORY_MODE = 0o700
+PRIVATE_FILE_MODE = 0o600
+STAGING_TOKEN_LENGTH = 16
+WINDOWS_BUSY_ERRORS = (32, 33)
+NATIVE_SOURCE_VERSIONS = ('1.1.4', '1.1.5')
+PRIVATE_WINDOWS_DIRECTORY_DACL = 'D:P(A;OICI;FA;;;{sid})'
+POSIX_ACL_VERSION = 2
+POSIX_ACL_TAGS = {1: 'user', 2: 'user', 4: 'group', 8: 'group', 16: 'mask', 32: 'other'}
+POSIX_ACL_UNDEFINED_ID = 0xFFFFFFFF
+PRIVATE_WINDOWS_DACL = 'D:P(A;;FA;;;{sid})'
+WINDOWS_SECURITY_REVISION = 1
+WINDOWS_SECURITY_OWNER = 1
+WINDOWS_SECURITY_GROUP = 2
+WINDOWS_SECURITY_DACL = 4
+WINDOWS_TOKEN_QUERY = 8
+WINDOWS_TOKEN_USER = 1
+WINDOWS_TOKEN_OWNER = 4
+WINDOWS_CREATE_NEW = 1
+WINDOWS_GENERIC_RW = 0xC0000000
+WINDOWS_FILE_ATTRIBUTE_NORMAL = 0x80
+WINDOWS_PROTECT_DACL = 0x80000000
+WINDOWS_INHERIT_DACL = 0x20000000
 MIGRATION_JOURNAL_FILENAME = 'journal.json'
 MIGRATION_FORMAT_VERSION = 1
 MIGRATION_DIGEST_CHUNK_SIZE = 1024 * 1024
@@ -637,3 +750,81 @@ CACHE_SAMPLING_IDENTITY_FIELDS = (
 # (CacheManager.diagnose_miss) and are not part of the cache key, so the
 # truncated MD5 does not affect caching correctness.
 CACHE_FINGERPRINT_LENGTH = 12
+# Native 1.2 configuration and artifact names. Released source contracts
+# retain their own version-specific constants.
+NATIVE_SCHEMA_VERSION = 10
+NATIVE_IDENTITY_VERSION = 10
+SQLITE_AUXILIARY_SUFFIXES = ('-wal', '-shm', '-journal')
+WINDOWS_DRIVE_REMOTE = 4
+# Directory enumeration access activates Windows sharing restrictions on renames.
+WINDOWS_FILE_LIST_DIRECTORY = 0x1
+WINDOWS_FILE_READ_ATTRIBUTES = 0x80
+WINDOWS_FILE_SHARE_READ_WRITE = 0x3
+WINDOWS_OPEN_EXISTING = 3
+WINDOWS_DIRECTORY_NO_REPARSE = 0x02200000
+PROFILE_FILENAME = 'profile.toml'
+STAGE_TRANSFORM = 'transform'
+STAGE_REFINE = 'refine'
+NATIVE_STAGES = (STAGE_TRANSFORM, STAGE_REFINE)
+NATIVE_RUN_STAGES = (*NATIVE_STAGES, RUN_STAGE_ALL)
+NATIVE_SAMPLING_OMITTABLE_PARAMETERS = (
+    'temperature', 'top_p', 'top_k', 'repeat_penalty', 'frequency_penalty',
+    'presence_penalty', 'max_output_tokens', 'context_window_tokens', 'stop_sequences',
+)
+WORK_OWNER_FILENAME = '.llmc.owner'
+NATIVE_EXPORT_REPORT_FILENAME = 'export_report.json'
+NATIVE_USAGE_REPORT_FILENAME = 'usage_report.json'
+NATIVE_HEARTBEAT_FILENAME = 'heartbeat.json'
+REQUEST_PREFIXES_FILENAME = 'request_prefixes.jsonl'
+NATIVE_PREFIX_CATALOG_KIND = 'request_prefix_catalog'
+NATIVE_PREFIX_BINDING_KIND = 'request_prefix_binding'
+NATIVE_PREFIX_KIND = 'request_prefix'
+NATIVE_PREVIEW_KIND = 'request_preview'
+NATIVE_MASK_FORMAT_VERSION = 10
+NATIVE_PROMPT_TEXT = 'TEXT'
+NATIVE_PROMPT_CONTEXT = 'CONTEXT'
+NATIVE_PROMPT_GLOSSARY = 'GLOSSARY'
+NATIVE_PROMPT_ORIGINAL = 'ORIGINAL_TEXT'
+NATIVE_PROMPT_PATH = 'KEY_PATH'
+NATIVE_PROMPT_PREFIX = 'REQUEST_PREFIX'
+NATIVE_PROMPT_ORIGINAL_MASKED = 'ORIGINAL_IS_MASKED'
+NATIVE_PROMPT_MARKERS = frozenset((NATIVE_PROMPT_TEXT, NATIVE_PROMPT_CONTEXT, NATIVE_PROMPT_GLOSSARY,
+                                  NATIVE_PROMPT_ORIGINAL, NATIVE_PROMPT_PATH, NATIVE_PROMPT_PREFIX))
+NATIVE_PROMPT_CONDITIONS = frozenset((NATIVE_PROMPT_CONTEXT, NATIVE_PROMPT_GLOSSARY,
+                                     NATIVE_PROMPT_ORIGINAL, NATIVE_PROMPT_ORIGINAL_MASKED))
+NATIVE_REFERENCE_SUBJECTS = frozenset((NATIVE_PROMPT_ORIGINAL, NATIVE_PROMPT_ORIGINAL_MASKED))
+NATIVE_CONTENT_SEPARATOR = '; '
+NATIVE_GLOSSARY_SEPARATOR = ' = '
+INHERITED_PRIORITY_REDUCTION = 5
+INHERITED_MIN_PRIORITY = 1
+INHERITED_CONFIDENCE_FACTOR = 0.8
+NATIVE_PREFIX_DOMAINS = ('source', 'context', 'glossary', 'content')
+SHA256_HEX_LENGTH = 64
+NATIVE_REFINE_PRELIMINARY_NOTE = (
+    'Future transformed text is not yet known; this refine request is preliminary '
+    'and uses the original text as a placeholder.'
+)
+NATIVE_PROFILE_DESCRIPTION = 'Text transformation and refinement on a local Ollama server'
+TRANSFORM_TASK_MARKER = '<TRANSFORM_TASK>'
+REFINE_TASK_MARKER = '<REFINE_TASK>'
+NATIVE_SETUP_MARKERS = (*LANGUAGE_SETUP_MARKERS, TRANSFORM_TASK_MARKER, REFINE_TASK_MARKER)
+DEFAULT_TRANSFORM_SYSTEM_PROMPT = (
+    'You transform one text value according to the task in the user message.\n'
+    'Return only the resulting text, without explanations, alternatives, or Markdown fences.\n'
+    'Preserve every protected-fragment marker exactly once. Do not invent markers.\n'
+)
+DEFAULT_TRANSFORM_USER_PROMPT = (
+    f'Task:\n{TRANSFORM_TASK_MARKER}\n\nContext:\n{{CONTEXT}}\n\n'
+    'Glossary:\n{GLOSSARY}\n\nText:\n{TEXT}\n'
+)
+DEFAULT_REFINE_SYSTEM_PROMPT = (
+    'You refine one draft text value according to the task in the user message.\n'
+    'If the draft already satisfies the task, return it unchanged.\n'
+    'Return only the resulting text, without explanations, alternatives, or Markdown fences.\n'
+    'Preserve every protected-fragment marker exactly once. Do not invent markers.\n'
+    'Original text is reference material only; do not copy its markers into the result.\n'
+)
+DEFAULT_REFINE_USER_PROMPT = (
+    f'Task:\n{REFINE_TASK_MARKER}\n\nContext:\n{{CONTEXT}}\n\n'
+    'Glossary:\n{GLOSSARY}\n\nOriginal text (reference only):\n{ORIGINAL_TEXT}\n\nDraft:\n{TEXT}\n'
+)
