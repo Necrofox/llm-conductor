@@ -540,8 +540,9 @@ def plan_state_migration(selection: StateMigrationSelection, file_ops: FileOpera
                 existing = document.get(new_key)
                 if isinstance(existing, dict) and existing.get('value') != text:
                     raise ProgressError('conflict: destination cache answer differs')
-                target = dict(entry if isinstance(entry, dict) else {}, value=text, cache_key_version=CACHE_KEY_VERSION,
-                              fingerprints=request.fingerprints)
+                target: dict[str, Any] = dict(
+                    entry if isinstance(entry, dict) else {}, value=text, cache_key_version=CACHE_KEY_VERSION,
+                    fingerprints=request.fingerprints)
                 target.pop(SOURCE_CACHE_REVIEW_OPERATION, None)
                 if isinstance(existing, dict):
                     target['timestamp'] = min(target['timestamp'], existing['timestamp'])
