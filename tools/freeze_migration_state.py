@@ -170,9 +170,8 @@ def capture(root: Path, release: str = '1.1.4', include_reports: bool = False) -
                     return value
 
                 text = json.dumps(normalize(report), ensure_ascii=False, indent=4) + '\n'
-            elif path.name == '.llmc.target':
-                if os.path.normcase(text).startswith(os.path.normcase(str(work))):
-                    text = ('$WORK' + text[len(str(work)):]).replace(os.sep, '/')
+            elif path.name == '.llmc.target' and os.path.normcase(text).startswith(os.path.normcase(str(work))):
+                text = ('$WORK' + text[len(str(work)):]).replace(os.sep, '/')
             artifacts[path.relative_to(work).as_posix()] = text
         records[scenario] = {'files': artifacts, 'sql': sql, 'http_count': len(calls),
                              'accepted_count': len(tables['leaf'])}
