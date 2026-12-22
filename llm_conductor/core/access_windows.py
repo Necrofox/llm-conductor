@@ -72,10 +72,37 @@ if sys.platform == 'win32':
         return descriptor
 
 
+    def _dacl_text(descriptor: Any) -> str:
+        text = wt.LPWSTR()
+        _check(_security.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor, WINDOWS_SECURITY_REVISION, WINDOWS_SECURITY_DACL, ct.byref(text), None))
+        try:
+            return str(text.value)
+        finally:
+            _kernel.LocalFree(text)
+
+
+    @lru_cache(maxsize=1)
+    def _private_aces(sid: str) -> frozenset[str]:
+        # Windows can serialize a full SID as an SDDL alias (e.g. LA or SY).
+        entries = set()
+        for template in (PRIVATE_WINDOWS_DACL, PRIVATE_WINDOWS_DIRECTORY_DACL):
+            text = template.format(sid=sid)
+            entries.add(text.partition('(')[2])
+            descriptor = _descriptor(text)
+            try:
+                entries.add(_dacl_text(descriptor).partition('(')[2])
+            finally:
+                _kernel.LocalFree(descriptor)
+        return frozenset(entries)
+
+
     def create(path: str, *, directory: bool = False) -> int:
         """Create a new object with a protected DACL before exposing its name."""
         template = PRIVATE_WINDOWS_DIRECTORY_DACL if directory else PRIVATE_WINDOWS_DACL
-        descriptor = _descriptor(template.format(sid=account()))
+        sid = account()
+        # An elevated token can default to the Administrators group as owner.
+        descriptor = _descriptor('O:' + sid + template.format(sid=sid))
         try:
             attributes = _Attributes(ct.sizeof(_Attributes), descriptor, False)
             if directory:
@@ -104,13 +131,7 @@ if sys.platform == 'win32':
         defaulted = wt.BOOL()
         _check(_security.GetSecurityDescriptorOwner(buffer, ct.byref(owner), ct.byref(defaulted)))
         _check(_security.GetSecurityDescriptorGroup(buffer, ct.byref(group), ct.byref(defaulted)))
-        text = wt.LPWSTR()
-        _check(_security.ConvertSecurityDescriptorToStringSecurityDescriptorW(
-            buffer, WINDOWS_SECURITY_REVISION, WINDOWS_SECURITY_DACL, ct.byref(text), None))
-        try:
-            dacl = str(text.value)
-        finally:
-            _kernel.LocalFree(text)
+        dacl = _dacl_text(buffer)
         flags = dacl.partition('(')[0]
         return {'platform': 'windows', 'owner_sid': _sid(owner), 'group_sid': _sid(group) if group else None,
                     'dacl_sddl': dacl, 'dacl_protected': 'P' in flags, 'dacl_auto_inherited': 'AI' in flags,
@@ -119,9 +140,11 @@ if sys.platform == 'win32':
 
     def private(access: Mapping[str, Any]) -> bool:
         """Recognize an account-only DACL with no inherited grants."""
-        return (access['owner_sid'] == account() and access['dacl_protected']
-                and access['dacl_sddl'] in (PRIVATE_WINDOWS_DACL.format(sid=account()),
-                                              PRIVATE_WINDOWS_DIRECTORY_DACL.format(sid=account())))
+        sid = account()
+        flags, _, entries = access['dacl_sddl'].partition('(')
+        return (access['owner_sid'] == sid and access['dacl_protected']
+                and flags in ('D:P', 'D:PAI', 'D:PAR', 'D:PARAI')
+                and entries in _private_aces(sid))
 
 
     def apply(path: str, access: Mapping[str, Any]) -> None:
