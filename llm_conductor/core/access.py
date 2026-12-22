@@ -85,7 +85,10 @@ def require_account_owner(path: str) -> None:
     """Require ownership of historical instructions without trusted ACL records."""
     access = platform.capture(path)
     if sys.platform == 'win32':
-        owned = access['owner_sid'] == access_windows.account()
+        # Released tools used default creation permissions, including the token's
+        # owner-capable group when Windows assigned it as the default owner.
+        owner = access['owner_sid']
+        owned = owner == access_windows.account() or owner == access_windows.default_owner()
     else:
         owned = access['uid'] == os.geteuid() and not (access['mode'] & 0o022)
     if not owned:

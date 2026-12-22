@@ -18,6 +18,7 @@ from llm_conductor.constants import (
     WINDOWS_SECURITY_GROUP,
     WINDOWS_SECURITY_OWNER,
     WINDOWS_SECURITY_REVISION,
+    WINDOWS_TOKEN_OWNER,
     WINDOWS_TOKEN_QUERY,
     WINDOWS_TOKEN_USER,
 )
@@ -49,20 +50,29 @@ if sys.platform == 'win32':
             _kernel.LocalFree(text)
 
 
-    @lru_cache(maxsize=1)
-    def account() -> str:
-        """Return the SID of the account running this process."""
+    def _token_sid(information_class: int) -> str:
         token = wt.HANDLE()
         process = wt.HANDLE(_kernel.GetCurrentProcess())
         _check(_security.OpenProcessToken(process, WINDOWS_TOKEN_QUERY, ct.byref(token)))
         try:
             size = wt.DWORD()
-            _security.GetTokenInformation(token, WINDOWS_TOKEN_USER, None, 0, ct.byref(size))
+            _security.GetTokenInformation(token, information_class, None, 0, ct.byref(size))
             buffer = ct.create_string_buffer(size.value)
-            _check(_security.GetTokenInformation(token, WINDOWS_TOKEN_USER, buffer, size, ct.byref(size)))
+            _check(_security.GetTokenInformation(token, information_class, buffer, size, ct.byref(size)))
             return _sid(ct.c_void_p.from_buffer(buffer))
         finally:
             _kernel.CloseHandle(token)
+
+
+    @lru_cache(maxsize=1)
+    def account() -> str:
+        """Return the SID of the account running this process."""
+        return _token_sid(WINDOWS_TOKEN_USER)
+
+
+    def default_owner() -> str:
+        """Return the owner SID Windows assigns to objects created by this token."""
+        return _token_sid(WINDOWS_TOKEN_OWNER)
 
 
     def _descriptor(text: str) -> ct.c_void_p:
