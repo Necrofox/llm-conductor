@@ -681,6 +681,32 @@ class NativeRequestEndpointProtocol(Protocol):
     def endpoint(self) -> str: ...
 
 
+class LeafTransportProtocol(HasLogger, HasDebugMode, Protocol):
+    """Per-run transport counters and resilience controls."""
+
+    @property
+    def metrics(self) -> MetricsProtocol: ...
+    @property
+    def usage_ledger(self) -> UsageLedgerProtocol: ...
+    @property
+    def circuit_breaker(self) -> CircuitBreakerProtocol: ...
+
+
+class NativeTransportEndpointProtocol(NativeRequestEndpointProtocol, Protocol):
+    """Only the connection settings required to send a prepared request."""
+
+    @property
+    def api_key(self) -> str | None: ...
+    @property
+    def timeout_seconds(self) -> int: ...
+    @property
+    def max_attempts(self) -> int: ...
+    @property
+    def retry_backoff_base(self) -> float: ...
+
+    def require_credentials(self, stage: str) -> None: ...
+
+
 class NativeRequestStageProtocol(Protocol):
     """One native stage's effective generation settings."""
 

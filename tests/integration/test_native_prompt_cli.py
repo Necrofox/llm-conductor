@@ -18,7 +18,15 @@ from llm_conductor.cli.work_layout import NativeWorkLayout
 from llm_conductor.core.io import FileOperations
 from llm_conductor.core.native_identity import domain_digest
 from llm_conductor.core.request_prefixes import PrefixCatalog, load_prefix_catalog
+from llm_conductor.exceptions import TargetError
+from llm_conductor.l10n.context import KeyPath
+from llm_conductor.l10n.native_acceptance import (
+    Candidate,
+    CandidateSource,
+    final_answer,
+)
 from llm_conductor.l10n.native_context import NativeContext
+from llm_conductor.l10n.native_identity import output_digest, source_digest
 from llm_conductor.l10n.native_prompt import compile_prompt
 from llm_conductor.l10n.native_request import NativeGlossary, content_digest
 from llm_conductor.native_config import NativeProfile, resolve_context
@@ -74,10 +82,10 @@ def test_dry_run_actual_stdout_and_jsonl_identity_boundary(simple_job, capsys):
     captured = capsys.readouterr().out
     assert 'key_path: ["a.b"]' in captured and 'Literal {TEXT}' in captured and 'Other' not in captured
     output.write_text('keep', encoding='utf-8')
-    assert _dispatch_native([*args, '--preview-output', str(output)]) == 1
+    assert _dispatch_native([*args, '--preview-output', str(output)], identity=lambda _: 'truncated') == 1
     assert output.read_text(encoding='utf-8') == 'keep'
     assert 'full native request identity' in capsys.readouterr().err
-    assert _dispatch_native([*args, '--preview-output', str(output)], identity=fixture_key) == 0
+    assert _dispatch_native([*args, '--preview-output', str(output)]) == 0
     record = json.loads(output.read_text(encoding='utf-8'))
     schema = json.loads((Path(__file__).resolve().parents[2] / 'doc/contracts/managed-v10.schema.json').read_text(encoding='utf-8'))
     Draft202012Validator(schema).validate(record)
@@ -437,6 +445,50 @@ def test_prepared_source_and_draft_views_cannot_change_snapshot(simple_job):
     prepared.recheck(ops, logger)
     assert item.original == {'items': ['Original A']}
     assert item.draft == {'items': ['Draft A']}
+    assessment = item.assess('refine', KeyPath(('items', 0)), prepared.prefix_catalog)
+    assert assessment.proof.draft_digest == source_digest(item.draft)
+    assert assessment.validator.request.input_text == 'Draft A'
+    assert assessment.validator.request.payload['messages'][-1]['content'].startswith('P: ')
+
+
+def test_prepared_snapshot_rechecks_dependent_answers(simple_job):
+    conductor, _, source = simple_job
+    reader, _, _ = _native_read_services(30, 100, 'INFO')
+    resolver = NativeJobResolver(reader, _native_read_services)
+    job = resolver.resolve(str(source), str(conductor), JobOptions(stage='all'))
+    item = resolver.prepare(job, can_call_api=False).entries[0]
+    path = KeyPath(('items', 0))
+    transform = item.assess('transform', path, None)
+    blocked = item.assess('refine', path, None).select([])
+    assert not blocked.accepted and blocked.answer.result.reason == 'dependency_missing'
+    refine_only = resolver.resolve(str(source), str(conductor), JobOptions(stage='refine'))
+    with pytest.raises(TargetError, match='eligible transform'):
+        resolver.prepare(refine_only, can_call_api=False).entries[0].assess('refine', path, None)
+    with pytest.raises(TargetError, match='container'):
+        item.assess('transform', KeyPath(('items', 0, 0)), None)
+
+    def accepted(assessment, text):
+        proof = assessment.proof
+        return assessment.select([Candidate(CandidateSource.PROGRESS, proof.request_key, text,
+                                            proof, output_digest(text))], accepted_only=True)
+
+    selected = accepted(transform, 'Draft')
+    other_snapshot = resolver.prepare(job, can_call_api=False).entries[0]
+    mixed = other_snapshot.assess('refine', path, None, selected)
+    assert mixed.proof is None
+    assert final_answer('Guild', transform=selected, refine=mixed.select([])).value == 'Guild'
+    with pytest.raises(TargetError, match='string leaf'):
+        item.assess('refine', KeyPath(('items',)), None, selected)
+    rechecked = accepted(other_snapshot.assess('transform', path, None), 'Draft')
+    assert other_snapshot.assess('refine', path, None, rechecked).proof.input_kind == 'accepted_transform'
+    assert item.assess('refine', KeyPath(('a.b',)), None, selected).proof is None
+    refine = item.assess('refine', path, None, selected)
+    assert refine.validator.request.input_text == 'Draft'
+    assert refine.proof.stage_fingerprint == item.fingerprints['refine'].digest
+    assert refine.proof.input_kind == 'accepted_transform'
+    assert final_answer('Guild', transform=selected, refine=accepted(refine, 'New')).value == 'New'
+    assert final_answer('Guild', transform=selected, refine=refine.select([])).value == 'Draft'
+    assert not final_answer('Guild', transform=rechecked, refine=accepted(refine, 'New')).complete
 
 
 def test_identity_callback_and_preview_share_authoritative_payload(simple_job, capsys):

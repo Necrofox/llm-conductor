@@ -2,11 +2,19 @@
 import hashlib
 import json
 import math
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-from llm_conductor.constants import NATIVE_IDENTITY_VERSION
+from llm_conductor.constants import NATIVE_IDENTITY_VERSION, SHA256_HEX_LENGTH
+
+_DIGEST = re.compile(r'[0-9a-f]{' + str(SHA256_HEX_LENGTH) + '}')
+
+
+def valid_digest(value: object) -> bool:
+    """Whether a value is an exact, full native lowercase SHA-256 digest."""
+    return isinstance(value, str) and _DIGEST.fullmatch(value) is not None
 
 
 def freeze_json(value: Any) -> Any:

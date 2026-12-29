@@ -33,6 +33,12 @@ Place the current stage input explicitly in `[transform.prompts].user` or
 `[refine.prompts].user`. Each user template needs an unconditional `{TEXT}`.
 Choose the labels, punctuation and line breaks in the authored template.
 
+Two identical requests at different JSON paths can share a request key.
+If the template includes `{KEY_PATH}`, the rendered path becomes part of
+the provider message. Different rendered paths then produce different keys.
+The same rule applies to inserted context, glossary text and prepared prefixes.
+Each recipient still applies its own [validation policy](configuration.md#native-response-validation).
+
 | Marker | Inserted content |
 | --- | --- |
 | `{TEXT}` | Protected current input, source for transform or draft for refine, with outer whitespace peeled. |

@@ -58,7 +58,7 @@ from llm_conductor.exceptions import (
 from llm_conductor.interfaces import HttpAttemptControlProtocol
 
 if TYPE_CHECKING:
-    from llm_conductor.interfaces import ProcessorConfigProtocol
+    from llm_conductor.interfaces import LeafTransportProtocol, ProcessorConfigProtocol
 
 
 class ParsedReply(NamedTuple):
@@ -632,7 +632,7 @@ def post_json(
 def make_request_with_retry(
     url: str,
     json_data: dict,
-    config: 'ProcessorConfigProtocol',
+    config: 'LeafTransportProtocol',
     headers: Optional[Dict[str, str]] = None,
     timeout: Optional[int] = None,
     max_retries: Optional[int] = None,
@@ -641,6 +641,7 @@ def make_request_with_retry(
     usage_provider: Optional[str] = None,
     usage_model: Optional[str] = None,
     usage_stage: Optional[str] = None,
+    safe_diagnostics: bool = False,
 ) -> Tuple[requests.Response, int]:
     """
     Execute an HTTP POST with exponential backoff on transient failures.
@@ -669,6 +670,7 @@ def make_request_with_retry(
         usage_provider: Provider id for the usage ledger (e.g. api_type).
         usage_model: Model name for the usage ledger.
         usage_stage: Pipeline stage / preflight bucket for the usage ledger.
+        safe_diagnostics: Restrict native diagnostics to status, type and counters.
     Returns:
         ``(response, attempts)`` for the successful response; ``attempts``
         is 1-based count of HTTP tries including the successful one.
@@ -709,8 +711,9 @@ def make_request_with_retry(
         )
 
     if config.is_debug_mode:
+        destination = "HTTP POST" if safe_diagnostics else f"HTTP POST to {url}"
         config.logger.debug(
-            f"HTTP POST to {url}\n"
+            f"{destination}\n"
             f"  Timeout: {timeout}s\n"
             f"  Max retries: {max_retries}"
         )
@@ -744,12 +747,17 @@ def make_request_with_retry(
         except (requests.exceptions.InvalidURL, requests.exceptions.MissingSchema,
                 requests.exceptions.InvalidSchema) as e:
             _record_failed_attempt(1)
+            if safe_diagnostics:
+                raise APIRequestError("Request rejected locally: invalid endpoint") from None
             raise APIRequestError(f"Request rejected locally: {e}", original_exception=e) from e
 
         except requests.RequestException as e:
             last_exception = e
             status_code = e.response.status_code if e.response is not None else None
-            last_detail = describe_http_error(e.response, api_client) if e.response is not None else None
+            if safe_diagnostics:
+                last_detail = f"HTTP {status_code}" if status_code is not None else type(e).__name__
+            else:
+                last_detail = describe_http_error(e.response, api_client) if e.response is not None else None
             _record_failed_attempt(attempt + 1)
 
             if status_code in NON_RETRYABLE_HTTP_STATUS_CODES:
@@ -780,7 +788,7 @@ def make_request_with_retry(
     _refuse_new_attempt()
     raise APIRequestError(
         f"Failed after {attempt + 1} attempt(s): {last_detail or last_exception}",
-        original_exception=last_exception
+        original_exception=None if safe_diagnostics else last_exception
     )
 
 
@@ -825,8 +833,8 @@ def build_model_payload(value: str, runtime_config: dict, glossary_string: str =
     return api_client.build_request_payload(model_name, user_prompt, system_prompt, sampling_params)
 
 
-def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProtocol', runtime_config: dict,
-                  glossary_string: str = "") -> CallOutcome:
+def call_model_api(value: str, operation_type: str, config: 'LeafTransportProtocol', runtime_config: dict,
+                  glossary_string: str = "", *, prepared_payload: Optional[dict] = None) -> CallOutcome:
     """
     Call the model API to process one text leaf (translate or verify).
 
@@ -854,6 +862,7 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
         config: Processor-facing config (logger, metrics, debug flag).
         runtime_config: Flattened API request parameters.
         glossary_string: Glossary definitions to inject into the prompt.
+        prepared_payload: Detached native body already used to compute request identity.
 
     Returns:
         A CallOutcome; on any failure its text is the unmodified value.
@@ -870,7 +879,8 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
         config.logger.warning(f"{e}. Falling back to 'ollama'")
         api_client = create_api_client('ollama')
 
-    json_data = build_model_payload(value, runtime_config, glossary_string)
+    json_data = (prepared_payload if prepared_payload is not None
+                 else build_model_payload(value, runtime_config, glossary_string))
     user_prompt = json_data['messages'][-1]['content']
     system_prompt = runtime_config.get('system_prompt', '')
     model_name = runtime_config.get('model', '')
@@ -883,7 +893,7 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
     if api_type == 'openai' and isinstance(api_key, str) and api_key.strip():
         headers["Authorization"] = f"Bearer {api_key.strip()}"
 
-    if config.is_debug_mode:
+    if config.is_debug_mode and prepared_payload is None:
         # Mask the API key before logging the headers
         safe_headers = headers.copy()
         if "Authorization" in safe_headers:
@@ -962,6 +972,7 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
             usage_provider=provider,
             usage_model=model_for_usage,
             usage_stage=operation_type,
+            safe_diagnostics=prepared_payload is not None,
         )
 
         end_time = time.time()
@@ -1023,7 +1034,7 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
                     failure_kind=FAILURE_KIND_PARSE, usage_unknown=usage_unknown,
                 )
             else:
-                result_value = parsed.text.strip()
+                result_value = parsed.text if prepared_payload is not None else parsed.text.strip()
                 failure_kind = None
                 config.metrics.update(
                     operation_type, request_duration, failed=False,
@@ -1035,9 +1046,10 @@ def call_model_api(value: str, operation_type: str, config: 'ProcessorConfigProt
                     usage_unknown=usage_unknown,
                 )
 
-        except (json.JSONDecodeError, ValueError, TypeError, AttributeError, KeyError) as e:
+        except (json.JSONDecodeError, ValueError, TypeError, AttributeError, KeyError, IndexError) as e:
+            detail = "" if prepared_payload is not None else f": {e}"
             config.logger.error(
-                f"Failed to parse response ({type(e).__name__}): {e}. Using original value."
+                f"Failed to parse response ({type(e).__name__}){detail}. Using original value."
             )
             result_value = value
             failure_kind = FAILURE_KIND_PARSE

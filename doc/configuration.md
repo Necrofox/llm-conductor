@@ -4,12 +4,47 @@ The [version 10 configuration contract](contracts/configuration.md) describes
 the upcoming native profile, manifest and job layout. The versioned declarations
 and read-only job preparation are available in the development integration.
 The current command dispatch in this branch still uses the released layout
-until its native identity, state and report producers are connected. The
+until its native state and report producers are connected. The
 configuration below describes that released dispatch. See also the
 [v10 account access rules](migration.md#account-access) for services sharing files.
 The native contract specifies the effective IO limits, session
 logging precedence, JSON readiness constraints and UTF-8 BOM support
 for manifest and context catalogs.
+
+## Native response validation
+
+In a v10 profile, `validation.enabled` defaults to true. Protected fragments
+are checked even when the optional length, scripts and tag nesting groups
+are all off, as they are by default. Turning off the master switch skips
+content checks. Transport, format, identity and provenance checks still apply.
+
+```toml
+[validation.length]
+enabled = true
+max_ratio = 1.5
+extra_chars = 1
+```
+
+The rule is `len(restored_core) <= len(input_core) * max_ratio + extra_chars`.
+With these settings a two-character input allows four response characters.
+Count the restored fragments and exclude the input's outer whitespace.
+Refine uses the actual draft.
+
+With `validation.scripts.enabled`, the validator considers the current
+input, `validation.scripts.allowed` and translations in the entire active
+glossary, including terms omitted from the prompt. For unexpected Latin
+characters, `validation.scripts.latin_policy = "warn"` permits reuse and
+reports `unexpected_latin`. The `"reject"` setting rejects the answer.
+
+With `validation.tag_nesting.enabled`, list standalone names in
+`validation.tag_nesting.void_tags`. Only ASCII letters are folded for
+that lookup. For example, `"BR"` covers `<br>`, while `"Ä"` and `"ä"`
+are distinct names. If the input has broken nesting, the validator
+reports `tag_nesting_skipped` once for the leaf. All other active checks
+still apply.
+
+See [native reuse rules](pipeline.md#native-answer-reuse) for the effect of
+changing these settings between runs.
 
 ## Native context and glossary
 

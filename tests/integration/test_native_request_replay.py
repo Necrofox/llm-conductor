@@ -11,6 +11,7 @@ from llm_conductor.core.request_prefixes import PrefixCatalogError, parse_prefix
 from llm_conductor.l10n.content import ContentRules
 from llm_conductor.l10n.context import KeyPath
 from llm_conductor.l10n.native_context import NativeContext
+from llm_conductor.l10n.native_identity import native_request_key
 from llm_conductor.l10n.native_prompt import compile_prompt
 from llm_conductor.l10n.native_request import (
     NativeGlossary,
@@ -91,6 +92,14 @@ def assert_request(case, expected, context, glossary, rules, prefix, relative='f
     prepared = prepared_request(case, context, glossary, rules, prefix, relative)
     assert prepared is not None, case['id']
     assert prepared.payload == expected['payload'], case['id']
+    body = expected['payload'].copy()
+    runtime = case['runtime']
+    if runtime['api_type'] == 'ollama':
+        body.pop('keep_alive', None)
+    material = {'stage': case['stage'], 'protocol': runtime['api_type'], 'endpoint': runtime['api_url'],
+                'payload': body, 'input_text': case['input_text'], 'content_digest': content_digest(rules)}
+    wire = json.dumps(['request', 10, material], ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    assert native_request_key(prepared) == hashlib.sha256(wire.encode('utf-8')).hexdigest(), case['id']
     for name in ('prefix', 'core', 'suffix', 'masked_text', 'tag_map'):
         assert getattr(prepared, name) == expected['request'][name], (case['id'], name)
 

@@ -31,6 +31,7 @@ from llm_conductor.constants import (
     RESULT_DIR_NAME,
     RUN_STAGE_ALL,
     STAGE_REFINE,
+    STAGE_TRANSFORM,
 )
 from llm_conductor.core.input_snapshot import (
     InputSnapshot,
@@ -41,7 +42,6 @@ from llm_conductor.core.input_snapshot import (
 from llm_conductor.core.io import parse_json_with_duplicate_count
 from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.native_identity import (
-    domain_digest,
     freeze_json,
     thaw_json,
     validate_json_value,
@@ -51,6 +51,7 @@ from llm_conductor.core.paths import (
     canonical_path,
     host_relative_path,
     native_relative_identity,
+    valid_native_key_path,
     valid_native_relative_path,
     validate_path_text,
 )
@@ -71,7 +72,20 @@ from llm_conductor.interfaces import (
     PromptReadinessProtocol,
     TomlReaderProtocol,
 )
+from llm_conductor.l10n.context import KeyPath
+from llm_conductor.l10n.native_acceptance import (
+    BlockedLeaf,
+    LeafAddress,
+    LeafAssessment,
+    Selection,
+)
 from llm_conductor.l10n.native_context import NativeContext
+from llm_conductor.l10n.native_identity import (
+    Fingerprint,
+    input_digest,
+    source_digest,
+    stage_fingerprint,
+)
 from llm_conductor.l10n.native_prompt import (
     CompiledPrompt,
     PromptSyntaxError,
@@ -79,9 +93,12 @@ from llm_conductor.l10n.native_prompt import (
 )
 from llm_conductor.l10n.native_request import (
     NativeGlossary,
+    NativeLeafRequest,
     content_digest,
+    prepare_native_request,
     string_leaves,
 )
+from llm_conductor.l10n.native_validation import LeafValidator, ResponsePolicy
 from llm_conductor.native_config import NativeConductor, NativeProfile, resolve_context
 from llm_conductor.schema import MANIFEST_SCHEMA
 
@@ -170,10 +187,97 @@ class PreparedEntry:
     prompts: Mapping[str, CompiledPrompt]
     context_selector: NativeContext
     glossary_selector: NativeGlossary
+    source_digest: str = field(init=False)
+    draft_digest: str | None = field(init=False)
+    fingerprints: Mapping[str, Fingerprint] = field(init=False)
+    policy: ResponsePolicy = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
+        source = source_digest(self._original)
+        draft = source_digest(self._draft) if self.entry.draft_path is not None else None
+        object.__setattr__(self, 'source_digest', source)
+        object.__setattr__(self, 'draft_digest', draft)
+        object.__setattr__(self, 'fingerprints', MappingProxyType({
+            name: stage_fingerprint(self.profile.stages[name], template, self.profile.content, source)
+            for name, template in self.prompts.items()
+        }))
+        object.__setattr__(self, 'policy', ResponsePolicy.resolve(
+            self.profile.validation, self.profile.content, self.glossary_selector))
         object.__setattr__(self, '_original', freeze_json(self._original))
         object.__setattr__(self, '_draft', freeze_json(self._draft))
+
+    def prepare_request(self, stage: str, path: KeyPath, value: str,
+                        catalog: PrefixCatalog | None) -> NativeLeafRequest | None:
+        """Render a current or preview input against the verified reference and prefix."""
+        template = self.prompts[stage]
+        prefix = None
+        if template.uses_prefix and catalog is not None:
+            prefix = catalog.lookup(self.entry.relative_path, stage, path.segments)
+        return prepare_native_request(
+            stage=self.profile.stages[stage], template=template, relative_path=self.entry.relative_path,
+            path=path, value=value, original=self._read_leaf(self._original, path),
+            context=self.context_selector, glossary=self.glossary_selector,
+            rules=self.profile.content, request_prefix=prefix,
+        )
+
+    @staticmethod
+    def _read_leaf(tree: Any, path: KeyPath) -> Any:
+        if not valid_native_key_path(path.segments):
+            raise TargetError('Invalid native leaf address.')
+        try:
+            for segment in path.segments:
+                if isinstance(segment, int):
+                    if not isinstance(tree, tuple):
+                        raise TargetError('Native index requires an array container.')
+                    tree = tree[segment]
+                else:
+                    if not isinstance(tree, Mapping):
+                        raise TargetError('Native key requires an object container.')
+                    tree = tree[segment]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise TargetError('Unknown native leaf address.') from exc
+        return tree
+
+    def assess(self, stage: str, path: KeyPath, catalog: PrefixCatalog | None,
+               transform: Selection | None = None) -> LeafAssessment | BlockedLeaf | None:
+        """Prepare one required stage in this immutable entry.
+
+        Args:
+            stage: Required stage name.
+            path: Structural address in the verified tree.
+            catalog: Verified prefixes from the same job snapshot.
+            transform: Current checked selection for dependent refine.
+
+        Returns:
+            Assessment for a real input, a blocked dependency or None for a skip.
+
+        Raises:
+            TargetError: Invalid address or missing source for a refine-only target.
+        """
+        refine = stage == STAGE_REFINE
+        transform_fingerprint = None
+        if refine and self.draft_digest is None:
+            original = self._read_leaf(self._original, path)
+            if not isinstance(original, str):
+                raise TargetError('A native request requires a string leaf.')
+            if transform is None and self.entry.stage == STAGE_REFINE:
+                raise TargetError('Refine requires an eligible transform or a frozen draft.')
+            address = LeafAddress(self.entry.relative_path, path.segments, stage)
+            transform_fingerprint = self.fingerprints[STAGE_TRANSFORM].digest
+            if (transform is None or not transform.supplies(address, self.policy, transform_fingerprint)
+                    or transform.proof is None or transform.proof.input_digest != input_digest(original)):
+                return BlockedLeaf(address, self.policy)
+            value = transform.answer.value
+        else:
+            value = self._read_leaf(self._draft if refine else self._original, path)
+        if not isinstance(value, str):
+            raise TargetError('A native request requires a string leaf.')
+        request = self.prepare_request(stage, path, value, catalog)
+        if request is None:
+            return None
+        return LeafAssessment(LeafValidator(request, self.policy), self.fingerprints[stage].digest,
+                              transform=transform, transform_fingerprint=transform_fingerprint,
+                              draft_digest=self.draft_digest if refine else None)
 
     @property
     def original(self) -> Any:
@@ -531,7 +635,7 @@ class NativeJobResolver:
             prefix_stages = tuple(stage for stage, prompt in item.prompts.items() if prompt.uses_prefix)
             if prefix_stages and catalog is not None:
                 original = item.original
-                live = {'source': domain_digest('source', original), 'context': item.context_selector.digest,
+                live = {'source': item.source_digest, 'context': item.context_selector.digest,
                         'glossary': item.glossary_selector.digest, 'content': content_digest(item.profile.content)}
                 paths = tuple(path.segments for path, _ in string_leaves(original))
                 for stage in prefix_stages:

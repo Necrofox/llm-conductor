@@ -9,7 +9,7 @@ from llm_conductor.constants import (
     NATIVE_REFINE_PRELIMINARY_NOTE,
     NATIVE_SCHEMA_VERSION,
 )
-from llm_conductor.core.request_prefixes import valid_digest
+from llm_conductor.core.native_identity import valid_digest
 from llm_conductor.exceptions import ProgressError
 from llm_conductor.l10n.native_request import NativeLeafRequest
 from llm_conductor.l10n.preview import hint_preview_fields

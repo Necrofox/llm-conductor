@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping
@@ -15,11 +14,10 @@ from llm_conductor.constants import (
     NATIVE_PREFIX_KIND,
     NATIVE_SCHEMA_VERSION,
     NATIVE_STAGES,
-    SHA256_HEX_LENGTH,
 )
 from llm_conductor.core.input_snapshot import InputSnapshot, read_input_snapshot
 from llm_conductor.core.io import parse_json_with_duplicate_count
-from llm_conductor.core.native_identity import validate_json_value
+from llm_conductor.core.native_identity import valid_digest, validate_json_value
 from llm_conductor.core.paths import valid_native_key_path, valid_native_relative_path
 from llm_conductor.exceptions import TargetError
 from llm_conductor.interfaces import FileOperationsProtocol
@@ -28,7 +26,6 @@ _HEADER_FIELDS = frozenset(('kind', 'schema_version', 'owner_digest'))
 _ADDRESS_FIELDS = frozenset(('kind', 'schema_version', 'relative_path', 'stage'))
 _BINDING_FIELDS = _ADDRESS_FIELDS | {f'{domain}_digest' for domain in NATIVE_PREFIX_DOMAINS}
 _PREFIX_FIELDS = _ADDRESS_FIELDS | {'key_path', 'prefix', 'prefix_digest'}
-_DIGEST = re.compile(r'[0-9a-f]{' + str(SHA256_HEX_LENGTH) + '}')
 StructuralPath = tuple[str | int, ...]
 BindingAddress = tuple[str, str]
 PrefixAddress = tuple[str, str, StructuralPath]
@@ -40,11 +37,6 @@ class PrefixCatalogError(TargetError):
     def __init__(self, code: str, detail: str):
         self.code = code
         super().__init__(f'{code}: {detail}')
-
-
-def valid_digest(value: Any) -> bool:
-    """Whether a value is an exact, full native lowercase SHA-256 digest."""
-    return isinstance(value, str) and _DIGEST.fullmatch(value) is not None
 
 
 def _check_version(record: Any, where: str) -> None:

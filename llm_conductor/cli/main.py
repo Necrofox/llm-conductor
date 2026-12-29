@@ -119,6 +119,7 @@ from llm_conductor.exceptions import (
     TargetError,
 )
 from llm_conductor.interfaces import NativeRequestKeyProtocol, PromptReadinessProtocol
+from llm_conductor.l10n.native_identity import native_request_key
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
 from llm_conductor.schema import CONDUCTOR_SCHEMA
 
@@ -1224,7 +1225,8 @@ def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol 
     try:
         return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
                                template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt,
-                               identity=identity, recovery_io=file_ops, recovery_checkpoint=checkpoint)
+                               identity=native_request_key if identity is None else identity,
+                               recovery_io=file_ops, recovery_checkpoint=checkpoint)
     finally:
         for sig, handler in previous.items():
             if handler is not None:

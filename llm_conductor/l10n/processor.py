@@ -3,7 +3,17 @@ import os
 import threading
 import time
 from functools import partial
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Tuple,
+)
 
 from llm_conductor.constants import (
     FAILURE_KIND_REJECTED,
@@ -25,12 +35,17 @@ from llm_conductor.constants import (
     REJECTED_REPLY_LOG_LENGTH,
     REJECTED_REPLY_META_SUFFIX,
     REJECTED_REPLY_NO_FILE_LABEL,
+    STAGE_TRANSFORM,
     STATISTICS_LOG_LEVELS,
     USAGE_NON_API_CACHE_HIT,
     USAGE_NON_API_DEDUP,
     USAGE_NON_API_RESUME,
 )
-from llm_conductor.core.api_client import build_model_payload
+from llm_conductor.core.api_client import (
+    CallOutcome,
+    build_model_payload,
+    call_model_api,
+)
 from llm_conductor.core.io import safe_write_file
 from llm_conductor.core.leaf_report import (
     hash_text,
@@ -59,6 +74,14 @@ from llm_conductor.l10n.context import (
 )
 from llm_conductor.l10n.descend import original_child
 from llm_conductor.l10n.leaf_gate import LeafDisposition, classify_leaf_gate
+from llm_conductor.l10n.native_acceptance import (
+    BlockedLeaf,
+    Candidate,
+    CandidateSource,
+    LeafAssessment,
+    LeafDecision,
+    Selection,
+)
 from llm_conductor.l10n.preview import (
     PreviewSelection,
     build_preview_record,
@@ -72,6 +95,8 @@ from llm_conductor.utils import unmask_tags
 if TYPE_CHECKING:
     from llm_conductor.interfaces import (
         HeartbeatProgressProtocol,
+        LeafTransportProtocol,
+        NativeTransportEndpointProtocol,
         ProcessorConfigProtocol,
         ProgressStorageProtocol,
     )
@@ -107,6 +132,85 @@ def count_string_leaves(data: Any, max_depth: int, current_depth: int = 0) -> in
     if isinstance(data, str):
         return 1
     return 0
+
+
+def _invoke(send: Callable[[], CallOutcome], heartbeat: Optional['HeartbeatProgressProtocol']) -> CallOutcome:
+    if heartbeat is not None:
+        heartbeat.set_activity(HEARTBEAT_ACTIVITY_WAITING_API)
+    try:
+        raise_if_stop_requested()
+        return send()
+    finally:
+        if heartbeat is not None:
+            heartbeat.set_activity(HEARTBEAT_ACTIVITY_PROCESSING)
+
+
+def _finish_attempt(config: 'LeafTransportProtocol', operation: str, accepted: bool) -> bool:
+    """Update the failure streak once per completed model call, after validation."""
+    if accepted:
+        config.circuit_breaker.record_success(operation)
+        return False
+    if not config.circuit_breaker.record_failure(operation):
+        return False
+    config.logger.error(
+        f"Circuit breaker tripped for {operation}: consecutive failure threshold reached "
+        "([resilience].max_consecutive_failures). Aborting the stage; already processed leaves are kept."
+    )
+    return True
+
+
+class NativeLeafProcessor:
+    """Run prepared leaves with the same transport boundary as recursive processing."""
+
+    def __init__(self, config: 'LeafTransportProtocol', endpoint: 'NativeTransportEndpointProtocol',
+                 heartbeat: Optional['HeartbeatProgressProtocol'] = None):
+        self.config = config
+        self.endpoint = endpoint
+        self.heartbeat = heartbeat
+
+    def process(self, assessment: LeafAssessment | BlockedLeaf, candidates: Iterable[Candidate]) -> Selection:
+        """Process a run leaf after the caller has ordered and screened candidate sources."""
+        raise_if_stop_requested()
+        result = self._process_leaf(assessment, candidates)
+        if self.heartbeat is not None:
+            self.heartbeat.note_leaf()
+        return result
+
+    def _process_leaf(self, assessment: LeafAssessment | BlockedLeaf, candidates: Iterable[Candidate]) -> Selection:
+        selected = assessment.select(candidates)
+        if isinstance(assessment, BlockedLeaf) or selected.proof is None:
+            return selected
+        request = assessment.validator.request
+        operation = OPERATION_TRANSLATION if request.stage == STAGE_TRANSFORM else OPERATION_VERIFICATION
+        if selected.accepted:
+            kind = USAGE_NON_API_RESUME
+            if selected.source == CandidateSource.CACHE:
+                kind = USAGE_NON_API_CACHE_HIT
+            elif selected.source == CandidateSource.DEDUP:
+                kind = USAGE_NON_API_DEDUP
+            self.config.usage_ledger.record_non_api(operation, kind)
+            return selected
+        endpoint = self.endpoint
+        body = request.payload
+        if (request.protocol, request.endpoint, body['model']) != (endpoint.protocol, endpoint.endpoint, endpoint.model):
+            raise ValueError('Transport endpoint does not match the prepared request.')
+        if self.config.circuit_breaker.is_tripped(operation):
+            return Selection(selected.decision, selected.rejected, breaker_tripped=True)
+        endpoint.require_credentials(request.stage)
+        runtime = {'api_type': request.protocol, 'api_url': request.endpoint, 'model': body['model'],
+                   'api_key': endpoint.api_key, 'api_timeout': endpoint.timeout_seconds,
+                   'max_retries': endpoint.max_attempts, 'retry_backoff_factor': endpoint.retry_backoff_base}
+        send = partial(call_model_api, request.masked_text, operation, self.config, runtime, prepared_payload=body)
+        outcome = _invoke(send, self.heartbeat)
+        decision = LeafDecision(assessment, outcome)
+        result = decision.answer.result
+        if outcome.success and not result.accepted:
+            self.config.metrics.record_rejection(operation)
+            if outcome.usage_attempt_id is not None:
+                self.config.usage_ledger.mark_attempt_rejected(
+                    outcome.usage_attempt_id, failure_kind=result.reason or FAILURE_KIND_REJECTED)
+        tripped = _finish_attempt(self.config, operation, result.accepted)
+        return Selection(decision, selected.rejected, tripped)
 
 
 class RecursiveProcessor:
@@ -302,23 +406,6 @@ class RecursiveProcessor:
                     f"since last save, flushing to disk"
                 )
             self.config.cache_manager.save(operation_type)
-
-    def _log_circuit_breaker_trip(self, operation_type: str) -> None:
-        """
-        Log that the consecutive-failure circuit breaker just tripped.
-
-        Called only on the one record_failure() call that returns True for
-        operation_type - every later failure is silent, and traverse()
-        already stops recursing into that operation's remaining nodes.
-
-        Args:
-            operation_type: OPERATION_TRANSLATION or OPERATION_VERIFICATION.
-        """
-        self.config.logger.error(
-            f"Circuit breaker tripped for {operation_type}: consecutive failure "
-            f"threshold reached ([resilience].max_consecutive_failures). "
-            f"Aborting the stage; already processed leaves are kept."
-        )
 
     @staticmethod
     def _preview_rejected_reply(masked_reply: str) -> str:
@@ -695,26 +782,13 @@ class RecursiveProcessor:
 
 
         try:
-            if self._heartbeat is not None:
-                self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_WAITING_API)
-            raise_if_stop_requested()
-            try:
-                outcome = process_func(
-                    masked_text,
-                    self.config,
-                    enhanced_config,
-                    "",  # the glossary is already part of the prompt
-                )
-            finally:
-                if self._heartbeat is not None:
-                    self._heartbeat.set_activity(HEARTBEAT_ACTIVITY_PROCESSING)
+            outcome = _invoke(partial(process_func, masked_text, self.config, enhanced_config, ""), self._heartbeat)
 
             if not outcome.success:
                 if self.config.is_debug_mode:
                     self.config.logger.warning(f"Model call failed for {path}: {outcome.failure_kind}")
 
-                if self.config.circuit_breaker.record_failure(operation_type):
-                    self._log_circuit_breaker_trip(operation_type)
+                _finish_attempt(self.config, operation_type, False)
 
                 with self._stats_lock:
                     self.stats['failed_leaves'] += 1
@@ -758,8 +832,7 @@ class RecursiveProcessor:
                     )
                 self.config.metrics.record_rejection(operation_type)
 
-                if self.config.circuit_breaker.record_failure(operation_type):
-                    self._log_circuit_breaker_trip(operation_type)
+                _finish_attempt(self.config, operation_type, False)
 
                 with self._stats_lock:
                     self.stats['failed_leaves'] += 1
@@ -776,7 +849,7 @@ class RecursiveProcessor:
                     )
                 return value
 
-            self.config.circuit_breaker.record_success(operation_type)
+            _finish_attempt(self.config, operation_type, True)
             unmasked_result = prefix + unmask_result.text + suffix
 
             if self.cache_enabled and cache_manager is not None and cache_key is not None:
@@ -827,8 +900,7 @@ class RecursiveProcessor:
 
             # Same decision class as CallOutcome.success=False / validator reject:
             # unexpected process_func failures feed the consecutive-failure streak.
-            if self.config.circuit_breaker.record_failure(operation_type):
-                self._log_circuit_breaker_trip(operation_type)
+            _finish_attempt(self.config, operation_type, False)
 
             with self._stats_lock:
                 self.stats['failed_leaves'] += 1

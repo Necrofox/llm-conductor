@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Compute native v10 request keys, stage fingerprints and dependency
+  digests from the effective inputs and generation settings. Share the
+  prepared payload between preview and inference. Recheck fresh and saved
+  answers under the current profile without changing request identity
+  when only validation settings change. Check proposed corrections against
+  every affected recipient, including those outside the review selection.
+  See [native answer reuse](doc/pipeline.md#native-answer-reuse).
+
 - Implement the native prompt compiler, literal markers and optional sections,
   ordered glossary and context selection, and owner-bound prepared prefix
   catalog validation. Share a native provider payload producer with
@@ -37,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevent native HTTP diagnostics from exposing URLs, response bodies
+  and exception text. Check protected line feeds before trimming replies
+  and reject ambiguous fragments that cannot be verified after restoration.
+  Preserve ASCII-only case folding for standalone tag names. Block dependent
+  refine when the transform is missing or no longer eligible in the current
+  snapshot.
 - Harden native job preparation against redirected stage views, foreign work,
   pending migration guards, protected resource aliases and conflicting file
   and directory roles. Validate canonical JSON material in originals and

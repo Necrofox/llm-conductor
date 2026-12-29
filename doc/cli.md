@@ -38,11 +38,12 @@ the original, profile, catalog or other protected inputs.
 Readiness and publication also refuse changes to the selected file material,
 default resource selection and destination directory during preparation.
 
-During development, the native dispatcher supports stdout request previews
-for fresh transform and independent frozen drafts. Publishing a nonpreliminary
-native JSONL preview requires the native identity consumer, and previews of
-accepted transform inputs require the native accepted-state reader. The public
-entry point remains connected to the released command tree below.
+The development dispatcher can publish stdout and JSONL previews for a
+fresh transform or an independent frozen draft. For these requests,
+`request_key` contains 64 lowercase hexadecimal characters. A preliminary
+refine record cannot establish a cache hit. Previewing a saved transform
+requires the native accepted-state reader. The public entry point still
+uses the released command tree below.
 
 ## Commands
 

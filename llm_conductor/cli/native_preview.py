@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 from llm_conductor.cli.native_jobs import PreparedJob
 from llm_conductor.constants import STAGE_REFINE
@@ -16,14 +15,8 @@ from llm_conductor.l10n.native_preview import (
     format_native_preview,
     native_preview_record,
 )
-from llm_conductor.l10n.native_request import prepare_native_request, string_leaves
+from llm_conductor.l10n.native_request import string_leaves
 from llm_conductor.l10n.preview import PreviewSelection
-
-
-def _at_path(document: Any, path: tuple[str | int, ...]) -> Any:
-    for segment in path:
-        document = document[segment]
-    return document
 
 
 def preview_native_job(prepared: PreparedJob, selection: PreviewSelection, file_ops: FileOperationsProtocol,
@@ -36,7 +29,6 @@ def preview_native_job(prepared: PreparedJob, selection: PreviewSelection, file_
         original = item.original
         draft = item.draft
         for stage in item.entry.selected_stages:
-            template = item.prompts[stage]
             refine = stage == STAGE_REFINE
             preliminary = refine and item.entry.draft_path is None
             if preliminary and item.entry.stage == STAGE_REFINE:
@@ -45,15 +37,7 @@ def preview_native_job(prepared: PreparedJob, selection: PreviewSelection, file_
             for path, value in string_leaves(current, max_depth=max_depth):
                 if not item.profile.content.accepts(value) or not selection.reserve(path.report_key()):
                     continue
-                prefix = None
-                if template.uses_prefix and prepared.prefix_catalog is not None:
-                    prefix = prepared.prefix_catalog.lookup(item.entry.relative_path, stage, path.segments)
-                request = prepare_native_request(
-                    stage=item.profile.stages[stage], template=template, relative_path=item.entry.relative_path,
-                    path=path, value=value, original=_at_path(original, path.segments),
-                    context=item.context_selector, glossary=item.glossary_selector,
-                    rules=item.profile.content, request_prefix=prefix,
-                )
+                request = item.prepare_request(stage, path, value, prepared.prefix_catalog)
                 if request is None:
                     continue
                 if selection.stdout:

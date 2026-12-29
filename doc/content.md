@@ -20,6 +20,32 @@ replacement map. Missing or blank originals, disabled protection and
 zero replacements all yield false, even when the input contains literal
 marker-looking strings. See [native prompt templates](prompts.md#native-v10-prompt-templates).
 
+### Native response fragments
+
+For the input `<b>Open</b>`, a model might receive `[T0]Open[T1]`.
+With protection enabled it must return the issued markers, for example
+`[T0]Ouvrir[T1]`. The saved answer is `<b>Ouvrir</b>`. A later check
+matches the restored tags against the protected values in the input.
+The same distinction applies to protected line feeds and placeholders.
+
+Dropping or adding a protected fragment changes the expected counts.
+Reordering is allowed when every fragment can be identified unambiguously
+and any enabled tag nesting check passes. An invalid input nesting
+diagnostic applies only to the affected leaf.
+
+The native validator checks the raw reply for protected line feeds before
+trimming it. With default protection, `"OK\n"`, `"\r\nOK"` and `"O\nK"` all
+fail with `newline_in_reply`. A blank reply fails even when validation is
+disabled. After trimming model whitespace and restoring markers, the client
+reapplies the input's outer whitespace.
+
+A fresh answer must also pass the saved-answer check. For example, with
+`protect_pattern = '(?<=x-)A'` the input `x-A A` protects only the first
+`A`. The reply `x-[T0] A` would leave two identical occurrences in the
+saved text. Their provenance cannot be verified from the restored value,
+so the validator rejects the ambiguity as `fabricated_tag`. A reply such
+as `OK [T0]` keeps one identifiable occurrence and passes this check.
+
 ## Contract
 
 - Missing settings use the defaults below. An empty `required_content_pattern`

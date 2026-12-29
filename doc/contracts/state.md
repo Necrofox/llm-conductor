@@ -141,7 +141,10 @@ validation before its single transaction. An unchanged exported
 record cannot restore a more recent stored value. A conflict or
 invalid edit refuses the selected import atomically. One canonical
 answer per full request key propagates across all matching accepted
-rows in the work, including rows outside export selection. Different
+rows in the work, including rows outside export selection. Validate each
+proposed answer under every recipient's current policy before writing.
+A rejection at any recipient refuses the entire import and its preview.
+A warning alone permits the edit. Different
 answers for a common key are a conflict. Refine dependencies reset
 only when their actual accepted transform input changes. Frozen
 drafts remain independent.
