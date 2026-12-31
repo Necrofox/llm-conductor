@@ -238,7 +238,7 @@ def test_complete_upgrade_audit_resume_and_new_review_cycle(tmp_path, monkeypatc
     assert _dispatch(['undo-import', '--target', target]) == 0
 
 
-@pytest.mark.parametrize('damage', ['source', 'leaf_key', 'input_digest', 'missing_file', 'old_schema'])
+@pytest.mark.parametrize('damage', ['source', 'leaf_key', 'input_digest', 'missing_file', 'old_schema', 'meta_view'])
 def test_unprovable_accepted_work_blocks_the_entire_set(tmp_path, monkeypatch, damage):
     restore(tmp_path)
     if damage == 'source':
@@ -251,10 +251,15 @@ def test_unprovable_accepted_work_blocks_the_entire_set(tmp_path, monkeypatch, d
                 db.execute("UPDATE leaf SET cache_key='stale' WHERE stage='translated' AND leaf_path=?", ('["a"]',))
             elif damage == 'input_digest':
                 db.execute("UPDATE leaf SET input_digest='stale'")
+            elif damage == 'meta_view':
+                db.execute('ALTER TABLE meta RENAME TO meta_saved')
+                db.execute('CREATE VIEW meta AS SELECT key,value FROM meta_saved')
             else:
                 db.execute('PRAGMA user_version=1')
     monkeypatch.setenv('LLMC_CONFIG', str(tmp_path / 'conductor.toml'))
     before = contents(tmp_path)
+    assert _dispatch(['migrate', '--target', str(tmp_path / 'job.toml'), '--dry-run']) == 2
+    assert contents(tmp_path) == before
     assert _dispatch(['migrate', '--target', str(tmp_path / 'job.toml')]) == 2
     assert contents(tmp_path) == before
 

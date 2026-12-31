@@ -1,0 +1,625 @@
+{
+    "expectations": {
+        "ollama": {
+            "request_material": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Task"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 1.0,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "num_predict": 128,
+                        "num_ctx": 2048,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "Guild",
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+            },
+            "request_digest": "2e288a6d55c83c439d9687c7046fc24e9413e0b97b6c7efe8c719cd878cc4c3d",
+            "stage_material": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "model": "fixture",
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 1.0,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "num_predict": 128,
+                    "num_ctx": 2048,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                },
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7",
+                "source_digest": "157d7ad16ab2daf785c6fa49020f0b894f8a9decda0199c03fb91a7550481aaa"
+            },
+            "stage_digest": "78b78e50d351240318c247617e3ceeaa3b2bd1c3f2762fa519213d283a803b50"
+        },
+        "ollama-stop-reordered": {
+            "request_material": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Task"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 1.0,
+                        "top_k": 40,
+                        "repeat_penalty": 1.05,
+                        "num_predict": 128,
+                        "num_ctx": 2048,
+                        "stop": [
+                            "STOP",
+                            "END"
+                        ]
+                    }
+                },
+                "input_text": "Guild",
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+            },
+            "request_digest": "38017629219b0632d3067ed641dce151014bed929bd75474be36c48de93cd9ea",
+            "stage_material": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "model": "fixture",
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 1.0,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "num_predict": 128,
+                    "num_ctx": 2048,
+                    "stop": [
+                        "STOP",
+                        "END"
+                    ]
+                },
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7",
+                "source_digest": "157d7ad16ab2daf785c6fa49020f0b894f8a9decda0199c03fb91a7550481aaa"
+            },
+            "stage_digest": "bff3b1f83db58361dd55cce23f28eacc612f23f7d1ee632744b87641d57dd4cc"
+        },
+        "openai-max-tokens": {
+            "request_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Task"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "temperature": 0.0,
+                    "max_tokens": 128
+                },
+                "input_text": "Guild",
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+            },
+            "request_digest": "221286c9649413eb842f8cb3e04bd048bfb7a3ff613786c2d19f3ec7f7c9ea8d",
+            "stage_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "model": "fixture",
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 0.0,
+                    "max_tokens": 128
+                },
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7",
+                "source_digest": "157d7ad16ab2daf785c6fa49020f0b894f8a9decda0199c03fb91a7550481aaa"
+            },
+            "stage_digest": "5e558ac519d31e971a50aa595f3e9f07b538e9a150ab882fe20c517843058cc7"
+        },
+        "openai-completion-tokens": {
+            "request_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Task"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "temperature": 0.0,
+                    "max_completion_tokens": 128
+                },
+                "input_text": "Guild",
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+            },
+            "request_digest": "315c763c067be557471bb6b285526ef4354fc31ccd85622e953cdb885c664d7d",
+            "stage_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "model": "fixture",
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 0.0,
+                    "max_completion_tokens": 128
+                },
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7",
+                "source_digest": "157d7ad16ab2daf785c6fa49020f0b894f8a9decda0199c03fb91a7550481aaa"
+            },
+            "stage_digest": "dd111bee3a9ecdf03fef6e59487db114d3193fa2932ff589d83f822e02a045a5"
+        },
+        "openai-omitted-limit": {
+            "request_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Task"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "temperature": 0.0
+                },
+                "input_text": "Guild",
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+            },
+            "request_digest": "d02e37c5a43ea35511f0022062777050848b9258522107717e1181be992722d2",
+            "stage_material": {
+                "stage": "transform",
+                "protocol": "openai",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "model": "fixture",
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 0.0
+                },
+                "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7",
+                "source_digest": "157d7ad16ab2daf785c6fa49020f0b894f8a9decda0199c03fb91a7550481aaa"
+            },
+            "stage_digest": "1f2c05acdfff6445388b4f4afef1cbf1f2926e738d78ae175a80c695ea14848d"
+        }
+    },
+    "cases": [
+        {
+            "id": "ollama-integer-validation-on",
+            "raw": {
+                "api": {
+                    "protocol": "OLLAMA",
+                    "endpoint": "https://fixture.invalid/api/chat",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": 1,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [
+                        "END",
+                        "STOP"
+                    ],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": true,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "ollama",
+            "eligible": false
+        },
+        {
+            "id": "ollama-float-keepalive-validation-off",
+            "raw": {
+                "api": {
+                    "protocol": "ollama",
+                    "endpoint": "https://fixture.invalid/api/chat",
+                    "model": "fixture",
+                    "keep_alive": "25m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": 1.0,
+                    "top_p": 0.1,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [
+                        "END",
+                        "STOP"
+                    ],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": false,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "ollama",
+            "eligible": true
+        },
+        {
+            "id": "ollama-stop-order",
+            "raw": {
+                "api": {
+                    "protocol": "OLLAMA",
+                    "endpoint": "https://fixture.invalid/api/chat",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": 1,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [
+                        "STOP",
+                        "END"
+                    ],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": true,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "ollama-stop-reordered",
+            "eligible": false
+        },
+        {
+            "id": "openai-max-tokens",
+            "raw": {
+                "api": {
+                    "protocol": "openai",
+                    "endpoint": "https://fixture.invalid/v1/chat/completions",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": -0.0,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": true,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "openai-max-tokens",
+            "eligible": false
+        },
+        {
+            "id": "openai-numeric-and-unsupported-equivalence",
+            "raw": {
+                "api": {
+                    "protocol": "OpenAI",
+                    "endpoint": "https://fixture.invalid/v1/chat/completions",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": 0,
+                    "top_p": 0.9,
+                    "top_k": 999,
+                    "repeat_penalty": 1.0,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 4096,
+                    "stop_sequences": [],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": false,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "openai-max-tokens",
+            "eligible": true
+        },
+        {
+            "id": "openai-max-completion-tokens",
+            "raw": {
+                "api": {
+                    "protocol": "openai",
+                    "endpoint": "https://fixture.invalid/v1/chat/completions",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_completion_tokens"
+                },
+                "sampling": {
+                    "temperature": -0.0,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": true,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "openai-completion-tokens",
+            "eligible": false
+        },
+        {
+            "id": "openai-omit-token-limit",
+            "raw": {
+                "api": {
+                    "protocol": "openai",
+                    "endpoint": "https://fixture.invalid/v1/chat/completions",
+                    "model": "fixture",
+                    "keep_alive": "5m",
+                    "token_limit_parameter": "max_tokens"
+                },
+                "sampling": {
+                    "temperature": -0.0,
+                    "top_p": 0.9,
+                    "top_k": 40,
+                    "repeat_penalty": 1.05,
+                    "frequency_penalty": 0.0,
+                    "presence_penalty": 0.0,
+                    "max_output_tokens": 128,
+                    "context_window_tokens": 2048,
+                    "stop_sequences": [],
+                    "omit_parameters": [
+                        "top_p",
+                        "frequency_penalty",
+                        "presence_penalty",
+                        "max_output_tokens"
+                    ]
+                },
+                "content": {
+                    "include_pattern": "\\p{L}",
+                    "protect_pattern": ""
+                },
+                "validation": {
+                    "enabled": true,
+                    "length": {
+                        "enabled": true,
+                        "max_ratio": 1.0,
+                        "extra_chars": 0
+                    }
+                },
+                "system": "Task",
+                "prompt": "Text: {TEXT}",
+                "source": {
+                    "title": "Guild"
+                },
+                "input_text": "Guild",
+                "prepared_user": "Text: Guild",
+                "saved_answer": "Too many characters"
+            },
+            "expected": "openai-omitted-limit",
+            "eligible": false
+        }
+    ],
+    "equal": [
+        [
+            "ollama-integer-validation-on",
+            "ollama-float-keepalive-validation-off"
+        ],
+        [
+            "openai-max-tokens",
+            "openai-numeric-and-unsupported-equivalence"
+        ]
+    ],
+    "different": [
+        [
+            "ollama-integer-validation-on",
+            "ollama-stop-order"
+        ],
+        [
+            "openai-max-tokens",
+            "openai-max-completion-tokens"
+        ],
+        [
+            "openai-max-tokens",
+            "openai-omit-token-limit"
+        ]
+    ]
+}

@@ -1,0 +1,419 @@
+[
+    {
+        "id": "plain",
+        "input_text": "Hello",
+        "masked_reply": "Привет",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "blank",
+        "input_text": "  ",
+        "masked_reply": "",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "mask_valid",
+        "input_text": "<b>Hello</b> {0}",
+        "masked_reply": "[T0]Привет[T1] [T2]",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "missing_marker",
+        "input_text": "<b>Hello</b>",
+        "masked_reply": "[T0]Привет",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "duplicate_marker",
+        "input_text": "<b>Hello</b>",
+        "masked_reply": "[T0][T0]Привет[T1]",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "orphan_marker",
+        "input_text": "Hello",
+        "masked_reply": "[T99]Привет",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "fabricated",
+        "input_text": "Hello",
+        "masked_reply": "<i>Привет</i>",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "literal_lf",
+        "input_text": "Hello",
+        "masked_reply": "Привет\nМир",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "masked_lf",
+        "input_text": "Hello\nWorld",
+        "masked_reply": "Привет[T0]Мир",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "protection_off",
+        "input_text": "Hello",
+        "masked_reply": "<b>Привет</b>",
+        "protect_pattern": "",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "length",
+        "input_text": "A",
+        "masked_reply": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 1.0,
+            "max_length_slack": 0,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "foreign_script",
+        "input_text": "Hello",
+        "masked_reply": "你好",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "latin_warning",
+        "input_text": "Hello",
+        "masked_reply": "NewWords",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "latin_rejected",
+        "input_text": "Hello",
+        "masked_reply": "NewWords",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic"
+            ],
+            "latin_text_policy": "reject",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "glossary_allowed",
+        "input_text": "Guild",
+        "masked_reply": "Guild2",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {
+            "Guild": "Guild2"
+        },
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "crossed_tags",
+        "input_text": "<b><i>Hello</i></b>",
+        "masked_reply": "[T0][T1]Привет[T3][T2]",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "malformed_input",
+        "input_text": "<b>Hello",
+        "masked_reply": "[T0]Привет",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "void_tag",
+        "input_text": "<br>Hello",
+        "masked_reply": "[T0]Привет",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": true,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    },
+    {
+        "id": "master_off",
+        "input_text": "Hello",
+        "masked_reply": "[T99]",
+        "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+        "glossary": {},
+        "validation": {
+            "enabled": false,
+            "max_length_ratio": 3.0,
+            "max_length_slack": 20,
+            "allowed_scripts": [
+                "cyrillic",
+                "latin"
+            ],
+            "latin_text_policy": "warn",
+            "check_tag_nesting": true,
+            "void_tags": [
+                "br",
+                "img"
+            ]
+        }
+    }
+]

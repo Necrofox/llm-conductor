@@ -1,0 +1,12 @@
+schema_version = 10
+
+[meta]
+name = "Prepared request prefix"
+description = "Use prepared work-bound instructions and the current input."
+
+[transform.prompts]
+user = '{REQUEST_PREFIX}{TEXT}'
+
+# Requires a valid work_dir/request_prefixes.jsonl for the selected job.
+# A producer prepares its owner, dependency bindings and all leaf addresses.
+# Copying this profile alone cannot prepare another job.

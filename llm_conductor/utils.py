@@ -340,13 +340,27 @@ def unmask_tags(
     Returns:
         An UnmaskResult with the original tags restored.
     """
+    restored = restore_markers(masked_text, tag_map, bool((rules if rules is not None else config.processing).mask_pattern))
+    missing_markers = restored.missing_markers
+    orphaned_markers = restored.orphaned_markers
     limit = config.max_error_display
-
-    missing_markers = [marker for marker in tag_map if marker not in masked_text]
     if missing_markers and config.is_debug_mode:
         config.logger.warning(
             f"Unmasking: {len(missing_markers)} marker(s) not found in text: {', '.join(missing_markers[:limit])}"
             f"{'...' if len(missing_markers) > limit else ''}. Tags may have been lost during processing.")
+
+    if orphaned_markers and config.is_debug_mode:
+        config.logger.warning(
+            f"Unmasking: found {len(orphaned_markers)} orphaned marker(s) not in tag_map: "
+            f"{', '.join(orphaned_markers[:limit])}"
+            f"{'...' if len(orphaned_markers) > limit else ''}")
+
+    return restored
+
+
+def restore_markers(masked_text: str, tag_map: Dict[str, str], mask_enabled: bool) -> UnmaskResult:
+    """Restore markers and report discrepancies without logging or changing shared state."""
+    missing_markers = [marker for marker in tag_map if marker not in masked_text]
 
     # Longest first; '[T1]' is no prefix of '[T10]' thanks to the bracket,
     # so the order is harmless rather than protective.
@@ -364,12 +378,6 @@ def unmask_tags(
 
     orphaned_markers = (
         re.findall(r'\[' + re.escape(prefix) + r'\d+\]', result)
-        if tag_map or (rules if rules is not None else config.processing).mask_pattern else []
+        if tag_map or mask_enabled else []
     )
-    if orphaned_markers and config.is_debug_mode:
-        config.logger.warning(
-            f"Unmasking: found {len(orphaned_markers)} orphaned marker(s) not in tag_map: "
-            f"{', '.join(orphaned_markers[:limit])}"
-            f"{'...' if len(orphaned_markers) > limit else ''}")
-
     return UnmaskResult(result, missing_markers, orphaned_markers)

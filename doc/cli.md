@@ -1,5 +1,50 @@
 # CLI and results
 
+The [version 10 CLI contract](contracts/configuration.md#cli-and-precedence)
+defines the development command tree. Its parser, configuration templates,
+native request preparation and read-only preview are staged for integration. The commands
+below remain valid for the currently connected released pipeline.
+The native contract also describes the command-specific option table,
+readiness diagnostics, filesystem guards and offline cache policy.
+
+## Native request readiness and preview
+
+The development native `validate` checks both profile stages. `run --dry-run`
+checks the selected job stages and the required dependencies, so a ready
+transform-only job can use a profile with an unfinished refine task. An
+independent frozen-draft refine does not require a ready transform prompt.
+
+After native command cutover, an explicit request preview uses:
+
+```text
+llm-conductor --config conductor.toml run --job job.json --stage transform --dry-run --preview-requests
+llm-conductor --config conductor.toml run --job job.json --dry-run --preview-output requests.jsonl --preview-path '["items",0,"text"]'
+```
+
+The stdout preview shows the prepared provider JSON body, stable relative
+file path, typed key path, stage, protocol and selected context provenance.
+Future refine requests with an unknown draft are marked preliminary and
+use source text as a placeholder. Machine previews carry `request_preview`
+records with schema version 10 and a full request key for nonpreliminary
+requests, or a null key for preliminary ones. The two explicit sinks are
+independent. `--preview-path` filters exact structural paths and
+`--preview-limit` counts displayed records across the entire selection,
+including zero. Neither changes the required job or catalog coverage.
+
+Read-only native preparation checks all required prefix bindings before
+publishing a preview. An invalid selection makes no model calls and writes
+no accepted state, locks or preview file. Preview destinations must not alias
+the original, profile, catalog or other protected inputs.
+Readiness and publication also refuse changes to the selected file material,
+default resource selection and destination directory during preparation.
+
+The development dispatcher can publish stdout and JSONL previews for a
+fresh transform or an independent frozen draft. For these requests,
+`request_key` contains 64 lowercase hexadecimal characters. A preliminary
+refine record cannot establish a cache hit. Previewing a saved transform
+requires the native accepted-state reader. The public entry point still
+uses the released command tree below.
+
 ## Commands
 
 ```text
@@ -25,6 +70,10 @@ From a checkout without install: `python llm-conductor.py …` (same configs
 layout as the frozen exe). After `pip install`: `llm-conductor …`.
 
 ### Explicit upgrade
+
+The public command below accepts `--target`. The [internal v10 migration
+route](migration.md#internal-command-status) uses `--job` and currently
+installs configuration only.
 
 `migrate` converts released 1.1.4 profiles and selected compatible work to the
 single-profile format. Start with `migrate --target job.toml --dry-run`, then
@@ -135,6 +184,46 @@ backups, journal, progress or output files.
 `--version` reports the version generated at build/install time. A fresh
 checkout without generated version metadata reports `0.0.0+unknown`.
 See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
+
+### Migration arguments for the v10 target contract
+
+These examples exercise the internal dispatcher. Keep using `--target`
+with the public command above. The following sequence assumes an original
+1.1.4 `llm.toml` beside the conductor and a JSON input in the current
+directory. The second invocation installs configuration. The third checks
+the installed files without creating a new archive.
+
+```text
+migrate --source-version 1.1.4 --dry-run
+migrate --source-version 1.1.4
+migrate
+migrate --job one.json --profile profile.strict.toml --no-cache --dry-run
+```
+
+The final command selects the strict branch explicitly. It currently exits
+2 after the available checks because accumulated work conversion is pending.
+Do not use a successful configuration preview as a readiness check for work.
+Exit 2 also covers invalid selections and recovery. After restoration,
+inspect the summary and invoke migration again. Configuration errors use 3,
+a busy lock uses 7, mandatory write failures use 8 and interruption uses 130.
+See [exit priority](contracts/reports.md#exit-codes-and-finalization) for
+multiple causes.
+
+On repeat, the internal command compiles the current profile's ready
+templates. A syntax error such as a missing unconditional `{TEXT}` exits
+3, as in `validate`. An unfinished setup marker still produces a notice
+and must be resolved before running that stage. An unexpected failure
+of the work verifier exits 1 without printing its exception text.
+
+Jobs that select the same released profile share the evidence for its
+source version. A manifest's explicit `strict = false` can disambiguate
+a JSON job using that profile even if the JSON job comes first.
+
+Update scripts manually when switching to v10. Replace each `--target`
+with `--job`, use `--profile` for a standalone JSON input and keep resource
+and directory choices inside a [manifest](migration.md#a-mixed-manifest-in-a-subdirectory).
+Explicit command-line paths use the invocation directory. Read status from
+the exit code, the summary from stdout and diagnostics from stderr.
 
 ### Review package
 

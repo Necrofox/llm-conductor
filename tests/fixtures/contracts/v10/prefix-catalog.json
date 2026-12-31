@@ -1,0 +1,1296 @@
+{
+    "owner_digest": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+    "catalogs": {
+        "base": {
+            "records": [
+                {
+                    "kind": "request_prefix_catalog",
+                    "schema_version": 10,
+                    "owner_digest": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "source_digest": "43130ca5f3b740e3abc540d64d2466d842f99dff7b300950358f84d7d11560cb",
+                    "context_digest": "02ec017bdc148e1643fcfce6b8b97ff639731009022eedfc3b0e478f748f96b7",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b7aeec60c5a3927448766d89b42abc7b5ba77ef331c3ca1ea603c3cc5e482e2a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b1e199441854168930e761c3013396c20ae918621f064996f06aa0a9a457e8b0"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "95deb07abded8cba47c2f5070e4ea9bfd1d3369b293cadbc16080cfafd134089"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "",
+                    "prefix_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "source_digest": "43130ca5f3b740e3abc540d64d2466d842f99dff7b300950358f84d7d11560cb",
+                    "context_digest": "02ec017bdc148e1643fcfce6b8b97ff639731009022eedfc3b0e478f748f96b7",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild A\n\n\n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nVerify this\n",
+                    "prefix_digest": "3a0e8c4e739b0971d144b7d22d7cd24511e5cc33577a429ab453835bf868285a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild flat\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "702d79d549a79494dc73669f6c60b2d80407633096be66ecee2bd17cdd985618"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild nested\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "0811b487e466775cb66afce2c7f7267970711af90dd233f1301c3355cf61ed8e"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Bare\n",
+                    "prefix_digest": "09cdca6bcb16a9e37aa6e35cc943087a85eb99b37173255a2df66fd4ba2ae67c"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "source_digest": "c683267bcd8861453ea0ce69e859d43e2c3542613392f52410e9d6b4d838deab",
+                    "context_digest": "02ec017bdc148e1643fcfce6b8b97ff639731009022eedfc3b0e478f748f96b7",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b7aeec60c5a3927448766d89b42abc7b5ba77ef331c3ca1ea603c3cc5e482e2a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b1e199441854168930e761c3013396c20ae918621f064996f06aa0a9a457e8b0"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "95deb07abded8cba47c2f5070e4ea9bfd1d3369b293cadbc16080cfafd134089"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "",
+                    "prefix_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "source_digest": "c683267bcd8861453ea0ce69e859d43e2c3542613392f52410e9d6b4d838deab",
+                    "context_digest": "02ec017bdc148e1643fcfce6b8b97ff639731009022eedfc3b0e478f748f96b7",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild B\n\n\n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nVerify this\n",
+                    "prefix_digest": "d05d0a5ad75c1203a12ad64b3c86a0931501768e64eb7c4825e8b429fa6c46ed"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild flat\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "702d79d549a79494dc73669f6c60b2d80407633096be66ecee2bd17cdd985618"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild nested\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "0811b487e466775cb66afce2c7f7267970711af90dd233f1301c3355cf61ed8e"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Bare\n",
+                    "prefix_digest": "09cdca6bcb16a9e37aa6e35cc943087a85eb99b37173255a2df66fd4ba2ae67c"
+                }
+            ],
+            "live": {
+                "a/dialogue.json": {
+                    "source": {
+                        "items": [
+                            {
+                                "text": "Guild A\n\nVerify this"
+                            }
+                        ],
+                        "a.b": "Guild flat",
+                        "a": {
+                            "b": "Guild nested"
+                        },
+                        "empty_prefix": "Bare"
+                    },
+                    "context": {
+                        "inherited_prefix": "",
+                        "rules": [],
+                        "overrides": [
+                            {
+                                "key_path": [
+                                    "items",
+                                    0,
+                                    "text"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"items\",0,\"text\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a.b"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"a.b\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a",
+                                    "b"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"a\",\"b\"]"
+                            }
+                        ],
+                        "templates": {}
+                    },
+                    "glossary": [
+                        [
+                            "Guild",
+                            "Гильдия"
+                        ]
+                    ],
+                    "content": {
+                        "include_pattern": "",
+                        "protect_pattern": "",
+                        "mask_format_version": 10
+                    }
+                },
+                "b/dialogue.json": {
+                    "source": {
+                        "items": [
+                            {
+                                "text": "Guild B\n\nVerify this"
+                            }
+                        ],
+                        "a.b": "Guild flat",
+                        "a": {
+                            "b": "Guild nested"
+                        },
+                        "empty_prefix": "Bare"
+                    },
+                    "context": {
+                        "inherited_prefix": "",
+                        "rules": [],
+                        "overrides": [
+                            {
+                                "key_path": [
+                                    "items",
+                                    0,
+                                    "text"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"items\",0,\"text\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a.b"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"a.b\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a",
+                                    "b"
+                                ],
+                                "slot": "note",
+                                "priority": 0,
+                                "text": "Context for [\"a\",\"b\"]"
+                            }
+                        ],
+                        "templates": {}
+                    },
+                    "glossary": [
+                        [
+                            "Guild",
+                            "Гильдия"
+                        ]
+                    ],
+                    "content": {
+                        "include_pattern": "",
+                        "protect_pattern": "",
+                        "mask_format_version": 10
+                    }
+                }
+            }
+        },
+        "ordered": {
+            "records": [
+                {
+                    "kind": "request_prefix_catalog",
+                    "schema_version": 10,
+                    "owner_digest": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "ordered.json",
+                    "stage": "transform",
+                    "source_digest": "2454574940bb599b5929c1386d069c51b61c6cbe368704186860559b6be025d9",
+                    "context_digest": "2ff645c474de5de94e161c36118352fae04f10e49bb2292c90992715ad010da6",
+                    "glossary_digest": "e677807d1cf41e812d559a44c9ba21bf53177da68abd5648cd58222d2b1d924b",
+                    "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "ordered.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "message"
+                    ],
+                    "prefix": "Rules.\n[GLOSSARY DEFINITIONS]: Guild = G; Order = O.\nTranslate: ",
+                    "prefix_digest": "1576e4e1ac46e0e6b5d90cbd444e005e112d3368bceb251c820b9a50a4146dcb"
+                }
+            ],
+            "live": {
+                "ordered.json": {
+                    "source": {
+                        "message": "Guild Order"
+                    },
+                    "context": null,
+                    "glossary": [
+                        [
+                            "Guild",
+                            "G"
+                        ],
+                        [
+                            "Order",
+                            "O"
+                        ]
+                    ],
+                    "content": {
+                        "include_pattern": "",
+                        "protect_pattern": "",
+                        "mask_format_version": 10
+                    }
+                }
+            }
+        },
+        "released_bound": {
+            "records": [
+                {
+                    "kind": "request_prefix_catalog",
+                    "schema_version": 10,
+                    "owner_digest": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "source_digest": "43130ca5f3b740e3abc540d64d2466d842f99dff7b300950358f84d7d11560cb",
+                    "context_digest": "d3ae17b1daada142142d7ae609e8730cf437e8c740005faa561e0993f3a8a72a",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b7aeec60c5a3927448766d89b42abc7b5ba77ef331c3ca1ea603c3cc5e482e2a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b1e199441854168930e761c3013396c20ae918621f064996f06aa0a9a457e8b0"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "95deb07abded8cba47c2f5070e4ea9bfd1d3369b293cadbc16080cfafd134089"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "",
+                    "prefix_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "source_digest": "43130ca5f3b740e3abc540d64d2466d842f99dff7b300950358f84d7d11560cb",
+                    "context_digest": "d3ae17b1daada142142d7ae609e8730cf437e8c740005faa561e0993f3a8a72a",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild A\n\n\n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nVerify this\n",
+                    "prefix_digest": "3a0e8c4e739b0971d144b7d22d7cd24511e5cc33577a429ab453835bf868285a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild flat\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "702d79d549a79494dc73669f6c60b2d80407633096be66ecee2bd17cdd985618"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild nested\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "0811b487e466775cb66afce2c7f7267970711af90dd233f1301c3355cf61ed8e"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "a/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Bare\n",
+                    "prefix_digest": "09cdca6bcb16a9e37aa6e35cc943087a85eb99b37173255a2df66fd4ba2ae67c"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "source_digest": "c683267bcd8861453ea0ce69e859d43e2c3542613392f52410e9d6b4d838deab",
+                    "context_digest": "d3ae17b1daada142142d7ae609e8730cf437e8c740005faa561e0993f3a8a72a",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b7aeec60c5a3927448766d89b42abc7b5ba77ef331c3ca1ea603c3cc5e482e2a"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "b1e199441854168930e761c3013396c20ae918621f064996f06aa0a9a457e8b0"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Literal {TEXT}. \n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nTranslate now: ",
+                    "prefix_digest": "95deb07abded8cba47c2f5070e4ea9bfd1d3369b293cadbc16080cfafd134089"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "transform",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "",
+                    "prefix_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                {
+                    "kind": "request_prefix_binding",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "source_digest": "c683267bcd8861453ea0ce69e859d43e2c3542613392f52410e9d6b4d838deab",
+                    "context_digest": "d3ae17b1daada142142d7ae609e8730cf437e8c740005faa561e0993f3a8a72a",
+                    "glossary_digest": "b2daf1dcf7b73b0313ba31f11e4f8a0bf416369b42f3172ba1245a0c79be35dc",
+                    "content_digest": "da9f21d35a73b3944619eda7e9cdbf8beeaa0066599b6a5a0a906de09cac52e7"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "items",
+                        0,
+                        "text"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild B\n\n\n[LINGUISTIC CONTEXT]: Context for [\"items\",0,\"text\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nVerify this\n",
+                    "prefix_digest": "d05d0a5ad75c1203a12ad64b3c86a0931501768e64eb7c4825e8b429fa6c46ed"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a.b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild flat\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a.b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "702d79d549a79494dc73669f6c60b2d80407633096be66ecee2bd17cdd985618"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "a",
+                        "b"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Guild nested\n\n\n\n[LINGUISTIC CONTEXT]: Context for [\"a\",\"b\"].\n\n[GLOSSARY DEFINITIONS]: Guild = Гильдия.\nText to proofread:\n",
+                    "prefix_digest": "0811b487e466775cb66afce2c7f7267970711af90dd233f1301c3355cf61ed8e"
+                },
+                {
+                    "kind": "request_prefix",
+                    "schema_version": 10,
+                    "relative_path": "b/dialogue.json",
+                    "stage": "refine",
+                    "key_path": [
+                        "empty_prefix"
+                    ],
+                    "prefix": "Do your best.\n[ORIGINAL]: Bare\n",
+                    "prefix_digest": "09cdca6bcb16a9e37aa6e35cc943087a85eb99b37173255a2df66fd4ba2ae67c"
+                }
+            ],
+            "live": {
+                "a/dialogue.json": {
+                    "source": {
+                        "items": [
+                            {
+                                "text": "Guild A\n\nVerify this"
+                            }
+                        ],
+                        "a.b": "Guild flat",
+                        "a": {
+                            "b": "Guild nested"
+                        },
+                        "empty_prefix": "Bare"
+                    },
+                    "context": {
+                        "inherited_prefix": "(inherited from parent) ",
+                        "rules": [],
+                        "overrides": [
+                            {
+                                "key_path": [
+                                    "items",
+                                    0,
+                                    "text"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"items\",0,\"text\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a.b"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"a.b\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a",
+                                    "b"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"a\",\"b\"]"
+                            }
+                        ],
+                        "templates": {}
+                    },
+                    "glossary": [
+                        [
+                            "Guild",
+                            "Гильдия"
+                        ]
+                    ],
+                    "content": {
+                        "include_pattern": "\\p{L}",
+                        "protect_pattern": "",
+                        "mask_format_version": 10
+                    }
+                },
+                "b/dialogue.json": {
+                    "source": {
+                        "items": [
+                            {
+                                "text": "Guild B\n\nVerify this"
+                            }
+                        ],
+                        "a.b": "Guild flat",
+                        "a": {
+                            "b": "Guild nested"
+                        },
+                        "empty_prefix": "Bare"
+                    },
+                    "context": {
+                        "inherited_prefix": "(inherited from parent) ",
+                        "rules": [],
+                        "overrides": [
+                            {
+                                "key_path": [
+                                    "items",
+                                    0,
+                                    "text"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"items\",0,\"text\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a.b"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"a.b\"]"
+                            },
+                            {
+                                "key_path": [
+                                    "a",
+                                    "b"
+                                ],
+                                "slot": "s0",
+                                "priority": 100,
+                                "text": "Context for [\"a\",\"b\"]"
+                            }
+                        ],
+                        "templates": {}
+                    },
+                    "glossary": [
+                        [
+                            "Guild",
+                            "Гильдия"
+                        ]
+                    ],
+                    "content": {
+                        "include_pattern": "\\p{L}",
+                        "protect_pattern": "",
+                        "mask_format_version": 10
+                    }
+                }
+            },
+            "source_fixture": "v1_1_5/prefix-inputs.jsonl",
+            "source_expectations": "v1_1_5/prefix-expected.jsonl"
+        }
+    },
+    "negative": [
+        {
+            "id": "wrong_owner",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "8af686b223e8addfdcba4f87eb27038cda27e97c2ff89304f25bdf01d9095266",
+            "reason_code": "prefix_wrong_owner"
+        },
+        {
+            "id": "duplicate_address",
+            "catalog": "base",
+            "mutation": {
+                "action": "duplicate",
+                "index": 7
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_duplicate"
+        },
+        {
+            "id": "prefix_checksum",
+            "catalog": "base",
+            "mutation": {
+                "action": "replace",
+                "index": 7,
+                "field": "prefix",
+                "value": "tampered"
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_corrupt"
+        },
+        {
+            "id": "unsupported_version",
+            "catalog": "base",
+            "mutation": {
+                "action": "replace",
+                "index": 0,
+                "field": "schema_version",
+                "value": 11
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_unsupported_version"
+        },
+        {
+            "id": "bool_path_segment",
+            "catalog": "base",
+            "mutation": {
+                "action": "replace",
+                "index": 7,
+                "field": "key_path",
+                "value": [
+                    "items",
+                    true,
+                    "text"
+                ]
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "escaping_relative_path",
+            "catalog": "base",
+            "mutation": {
+                "action": "replace",
+                "index": 7,
+                "field": "relative_path",
+                "value": "../other.json"
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "stale_source",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": {
+                "source": {
+                    "changed": true
+                }
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_stale"
+        },
+        {
+            "id": "stale_context",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": {
+                "context": {
+                    "inherited_prefix": "Changed",
+                    "rules": [],
+                    "overrides": [],
+                    "templates": {}
+                }
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_stale"
+        },
+        {
+            "id": "stale_glossary",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": {
+                "glossary": [
+                    [
+                        "Guild",
+                        "Changed"
+                    ]
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_stale"
+        },
+        {
+            "id": "stale_content",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": {
+                "content": {
+                    "include_pattern": "",
+                    "protect_pattern": "<[^>]+>",
+                    "mask_format_version": 10
+                }
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_stale"
+        },
+        {
+            "id": "stale_glossary_order",
+            "catalog": "ordered",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "ordered.json",
+                "stage": "transform",
+                "key_path": [
+                    "message"
+                ]
+            },
+            "live_override": {
+                "glossary": [
+                    [
+                        "Order",
+                        "O"
+                    ],
+                    [
+                        "Guild",
+                        "G"
+                    ]
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_stale"
+        },
+        {
+            "id": "missing_path",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "other"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "no_basename_fallback",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "string_index_not_integer",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    "0",
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "no_stage_fallback",
+            "catalog": "base",
+            "mutation": {
+                "action": "remove",
+                "index": 7
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "refine",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "live_override": null,
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "duplicate_header",
+            "catalog": "base",
+            "mutation": {
+                "action": "duplicate",
+                "index": 0
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_duplicate"
+        },
+        {
+            "id": "duplicate_binding",
+            "catalog": "base",
+            "mutation": {
+                "action": "duplicate",
+                "index": 1
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_duplicate"
+        },
+        {
+            "id": "orphan_prefix",
+            "catalog": "base",
+            "mutation": {
+                "action": "remove",
+                "index": 1
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "late_binding",
+            "catalog": "base",
+            "mutation": {
+                "action": "move_to_end",
+                "index": 1
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_missing"
+        },
+        {
+            "id": "missing_header",
+            "catalog": "base",
+            "mutation": {
+                "action": "remove",
+                "index": 0
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "float_lookup_segment",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0.0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "float_record_segment",
+            "catalog": "base",
+            "mutation": {
+                "action": "modify",
+                "index": 2,
+                "field": "key_path",
+                "value": [
+                    "items",
+                    0.0,
+                    "text"
+                ]
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "negative_lookup_segment",
+            "catalog": "base",
+            "mutation": null,
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    -1,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "digest_trailing_lf",
+            "catalog": "base",
+            "mutation": {
+                "action": "modify",
+                "index": 2,
+                "field": "prefix_digest",
+                "value": "b7aeec60c5a3927448766d89b42abc7b5ba77ef331c3ca1ea603c3cc5e482e2a\n"
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_invalid_address"
+        },
+        {
+            "id": "float_version",
+            "catalog": "base",
+            "mutation": {
+                "action": "modify",
+                "index": 2,
+                "field": "schema_version",
+                "value": 10.0
+            },
+            "lookup": {
+                "relative_path": "a/dialogue.json",
+                "stage": "transform",
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ]
+            },
+            "expected_owner": "1a53681d5f6d18b447caa8f1c62fe470753fc180887128bf700678e82de94e37",
+            "live_override": null,
+            "reason_code": "prefix_unsupported_version"
+        }
+    ]
+}

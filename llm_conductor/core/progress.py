@@ -16,12 +16,22 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Self, Sequence, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Iterator,
+    List,
+    Mapping,
+    Optional,
+    Self,
+    Sequence,
+    Tuple,
+)
 
 from llm_conductor.constants import (
     CACHE_REVIEW_OPERATION,
@@ -47,7 +57,7 @@ from llm_conductor.constants import (
 )
 from llm_conductor.core.legacy_resume import ResumeIndex, load_resume_index
 from llm_conductor.core.migration_guard import require_no_migration
-from llm_conductor.core.migration_types import DatabaseMigration
+from llm_conductor.core.paths import is_remote_path as _is_remote_path
 from llm_conductor.core.progress_review import (
     create_v2,
     journal_document,
@@ -69,7 +79,9 @@ from llm_conductor.core.progress_types import (
 from llm_conductor.exceptions import FileOperationError, ProgressError
 from llm_conductor.interfaces import FileOperationsProtocol, Logger
 
-_DRIVE_REMOTE = 4
+if TYPE_CHECKING:
+    from llm_conductor.core.migration_types import DatabaseMigration
+
 _SCHEMA_TABLES = frozenset({'meta', 'file_stage', 'leaf'})
 _CREATE_SCHEMA = """
 CREATE TABLE meta (
@@ -129,20 +141,6 @@ class LegacyIndexFile:
 def _utc_stamp() -> str:
     """UTC timestamp that sorts in chronological order."""
     return datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')
-
-
-def _is_remote_path(path: str) -> bool:
-    normalized = os.path.abspath(path)
-    if normalized.startswith(('\\\\', '//')):
-        return True
-    if sys.platform != 'win32':
-        return False
-    drive = os.path.splitdrive(normalized)[0]
-    if not drive:
-        return False
-    import ctypes
-    kind = ctypes.windll.kernel32.GetDriveTypeW(drive + '\\')
-    return int(kind) == _DRIVE_REMOTE
 
 
 def _require_local_directory(path: str) -> None:
@@ -482,7 +480,9 @@ def prepare_migrated_progress(plan: DatabaseMigration, backup: str, destination:
     file_ops.copy_file(backup, destination)
     connection = file_ops.open_sqlite(destination)
     try:
-        require_v2(connection)
+        _require_readable_schema(connection)
+        if connection.execute('PRAGMA user_version').fetchone()[0] != PROGRESS_SCHEMA_VERSION:
+            raise ProgressError('Prepared progress has unsupported schema version')
         if connection.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
             raise ProgressError('Original progress snapshot failed integrity validation')
         if connection.execute('PRAGMA foreign_key_check').fetchall():
@@ -519,6 +519,7 @@ def prepare_migrated_progress(plan: DatabaseMigration, backup: str, destination:
             raise ProgressError('Prepared progress failed integrity validation')
         if connection.execute('PRAGMA foreign_key_check').fetchall():
             raise ProgressError('Prepared progress has invalid dependencies')
+        _require_readable_schema(connection)
         result = _review_snapshot(connection)
         by_identity = {(row.relative_path, row.stage, row.leaf_path): row for row in result.leaves}
         for row in plan.leaves:

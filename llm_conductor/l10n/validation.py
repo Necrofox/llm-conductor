@@ -262,7 +262,28 @@ def validate_model_reply(
         A ReplyValidationResult.
     """
     rules = content_rules if content_rules is not None else config.processing
-    if '\n' in masked_reply and any('\n' in fragment for fragment in rules.protected_fragments(masked_reply)):
+    issue = check_raw_fragments(masked_reply, unmasked_reply, tag_map, missing_markers, orphaned_markers, rules)
+    if issue is not None:
+        return issue
+    policy = config.validation
+    return check_restored_text(
+        original_value, unmasked_reply, tag_nesting,
+        policy.max_length_ratio * len(original_value) + policy.max_length_slack,
+        policy.allowed_scripts if allowed_scripts is None else allowed_scripts,
+        policy.latin_text_policy, ''.join(str(t) for t in glossary.values()) if glossary else '',
+    )
+
+
+def has_protected_newline(reply: str, rules: 'ContentRulesProtocol') -> bool:
+    """Detect protected line feeds before any boundary whitespace is removed."""
+    return '\n' in reply and any('\n' in fragment for fragment in rules.protected_fragments(reply))
+
+
+def check_raw_fragments(masked_reply: str, unmasked_reply: str, tag_map: Dict[str, str],
+                        missing_markers: List[str], orphaned_markers: List[str],
+                        rules: 'ContentRulesProtocol') -> Optional[ReplyValidationResult]:
+    """Return the first raw marker violation, or None for a faithful restoration."""
+    if has_protected_newline(masked_reply, rules):
         return ReplyValidationResult(False, VALIDATION_REASON_NEWLINE_IN_REPLY, None)
 
     marker_detail = _marker_mismatch_detail(
@@ -276,15 +297,22 @@ def validate_model_reply(
     if _has_fabricated_fragments(masked_reply, unmasked_reply, tag_map, rules):
         return ReplyValidationResult(False, VALIDATION_REASON_FABRICATED_TAG, None)
 
+    return None
+
+
+def check_restored_text(original_value: str, unmasked_reply: str, tag_nesting: Optional['TagNestingRules'],
+                        max_allowed_length: Optional[float], allowed_scripts: Optional[Tuple[str, ...]],
+                        latin_policy: str, glossary_text: str) -> ReplyValidationResult:
+    """Apply active checks in order, using None for each disabled group."""
     if tag_nesting is not None and (problem := tag_nesting.problem(unmasked_reply)) is not None:
         return ReplyValidationResult(False, VALIDATION_REASON_INVALID_TAG_NESTING, None, problem)
 
-    max_allowed_length = config.validation.max_length_ratio * len(original_value) + config.validation.max_length_slack
-    if len(unmasked_reply) > max_allowed_length:
+    if max_allowed_length is not None and len(unmasked_reply) > max_allowed_length:
         return ReplyValidationResult(False, VALIDATION_REASON_RESPONSE_TOO_LONG, None)
 
-    glossary_text = ''.join(str(translation) for translation in glossary.values()) if glossary else ''
-    scripts = set(config.validation.allowed_scripts if allowed_scripts is None else allowed_scripts)
+    if allowed_scripts is None:
+        return ReplyValidationResult(True, None, None)
+    scripts = set(allowed_scripts)
     foreign_chars = set()
     latin_chars = set()
     for char in unmasked_reply:
@@ -298,7 +326,7 @@ def validate_model_reply(
         return ReplyValidationResult(False, VALIDATION_REASON_FOREIGN_SCRIPT, None)
 
     if latin_chars:
-        if config.validation.latin_text_policy == 'reject':
+        if latin_policy == 'reject':
             return ReplyValidationResult(False, VALIDATION_REASON_UNEXPECTED_LATIN, None)
         warning = (
             f"reply contains Latin text absent from the source and the glossary: "

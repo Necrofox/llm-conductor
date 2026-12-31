@@ -1,0 +1,62 @@
+{
+    "conductor": {
+        "schema_version": 10,
+        "heartbeat": {
+            "interval_seconds": 0
+        }
+    },
+    "profile": {
+        "schema_version": 10,
+        "transform": {
+            "api": {
+                "protocol": "OPENAI",
+                "endpoint": "https://fixture.invalid/v1/chat/completions",
+                "api_key_env": "FIXTURE_KEY"
+            },
+            "prompts": {
+                "system": "",
+                "user": "Rewrite: {TEXT}"
+            }
+        }
+    },
+    "context": {
+        "schema_version": 10,
+        "inherited_prefix": "",
+        "rules": [
+            {
+                "name": "note",
+                "match_on": "key",
+                "pattern": "^text$",
+                "slot": "style",
+                "text": "Be precise"
+            }
+        ],
+        "overrides": [
+            {
+                "key_path": [
+                    "items",
+                    0,
+                    "text"
+                ],
+                "slot": "style",
+                "text": "Use plain words"
+            }
+        ],
+        "templates": {}
+    },
+    "manifest": {
+        "schema_version": 10,
+        "profile": "profile.toml",
+        "work_dir": "result",
+        "jobs": [
+            {
+                "input": "a.json",
+                "stage": "transform"
+            },
+            {
+                "input": "b.json",
+                "draft": "draft.json"
+            }
+        ]
+    }
+}

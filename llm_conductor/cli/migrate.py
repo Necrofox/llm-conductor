@@ -10,7 +10,6 @@ from typing import Any, Callable, Mapping
 from llm_conductor.cli.context_file import ContextResolver
 from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.glossary import GlossaryResolver
-from llm_conductor.cli.init import format_toml_value
 from llm_conductor.cli.run_manifest import RunManifestParser
 from llm_conductor.cli.targets import (
     ResultLayout,
@@ -19,7 +18,6 @@ from llm_conductor.cli.targets import (
     is_manifest_path,
 )
 from llm_conductor.constants import (
-    CACHE_FILENAME_TEMPLATE,
     CONTEXT_FILENAME,
     GLOSSARY_FILENAME,
     LLM_CONFIG_FILENAME,
@@ -55,7 +53,6 @@ from llm_conductor.interfaces import (
     Logger,
     MigrationConfigProtocol,
 )
-from llm_conductor.l10n.content import ContentRules
 from llm_conductor.migration_legacy import (
     convert_legacy_conductor,
     convert_legacy_profile,
@@ -64,30 +61,37 @@ from llm_conductor.migration_legacy import (
     is_legacy_profile,
     legacy_runtime,
 )
+from llm_conductor.source_contracts.cache import cache_filename as source_cache_filename
+from llm_conductor.source_contracts.configuration_115 import (
+    ConfigData as SourceConfigData,
+)
+from llm_conductor.source_contracts.configuration_115 import (
+    RuntimeConfigFactory as SourceRuntimeFactory,
+)
+from llm_conductor.source_contracts.constants_115 import UTF8_BOM as SOURCE_UTF8_BOM
+from llm_conductor.source_contracts.content import ContentRules as SourceContentRules
+from llm_conductor.source_contracts.context import ContextRule as SourceContextRule
+from llm_conductor.source_contracts.context import (
+    compile_context_rules as compile_source_context_rules,
+)
+from llm_conductor.source_contracts.context import (
+    compile_leaf_context as compile_source_leaf_context,
+)
+from llm_conductor.source_contracts.schema_115 import (
+    CONTEXT_SCHEMA as SOURCE_CONTEXT_SCHEMA,
+)
+from llm_conductor.toml_render import render_document
 
 ConfigFactory = Callable[[dict[str, Any], dict[str, Any], str], MigrationConfigProtocol]
 
 
-def render_document(document: Mapping[str, Any]) -> str:
-    """Render scalar tables and table arrays without changing any TOML values."""
-    lines: list[str] = []
-
-    def table(node: Mapping[str, Any], path: tuple[str, ...], array: bool = False) -> None:
-        if path:
-            name = '.'.join(format_toml_value(part) for part in path)
-            lines.append(f'[[{name}]]' if array else f'[{name}]')
-        for key, value in node.items():
-            if not isinstance(value, dict) and not (isinstance(value, list) and value and isinstance(value[0], dict)):
-                lines.append(f'{format_toml_value(key)} = {format_toml_value(value)}')
-        lines.append('')
-        for key, value in node.items():
-            if isinstance(value, dict):
-                table(value, (*path, key))
-            elif isinstance(value, list) and value and isinstance(value[0], dict):
-                for item in value:
-                    table(item, (*path, key), True)
-    table(document, ())
-    return '\n'.join(lines)
+def _runtime_differences(source: Mapping[str, Any], target: Mapping[str, Any]) -> tuple[str, ...]:
+    """Compare equivalent settings across distinct content rule implementations."""
+    source_values = dict(source, processing=source['processing'].identity)
+    target_values = dict(target, processing=target['processing'].identity)
+    return tuple(sorted(key for key in source_values.keys() | target_values.keys()
+                        if key not in source_values or key not in target_values
+                        or source_values[key] != target_values[key]))
 
 
 @dataclass(frozen=True)
@@ -239,11 +243,19 @@ class UpgradePlanner:
         if is_current_profile(document):
             config = self.factory(document, self.runtime_conductor, self.base)
             runtimes = {op: config.get_stage_config(op) for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
-            result = ({MIGRATION_CURRENT_PROFILE: path}, (MigrationProfile(MIGRATION_CURRENT_PROFILE, runtimes, runtimes, config),))
-            self.profile_proofs.extend(ProfileProof(path, MIGRATION_CURRENT_PROFILE, op) for op in runtimes)
+            source_data = SourceConfigData.from_toml(
+                document, self.runtime_conductor, self.base, self.environ, require_api_key=False)
+            source_factory = SourceRuntimeFactory(source_data)
+            old = {op: source_factory.get_stage_config(op) for op in runtimes}
+            result = ({MIGRATION_CURRENT_PROFILE: path}, (MigrationProfile(MIGRATION_CURRENT_PROFILE, old, runtimes, config),))
+            for op, runtime in old.items():
+                differences = _runtime_differences(runtime, runtimes[op])
+                self.profile_proofs.append(ProfileProof(path, MIGRATION_CURRENT_PROFILE, op, differences))
+                if differences:
+                    self.profile_issues.append(f'incompatible: current effective profile settings changed: {path}')
         else:
             converted = convert_legacy_profile(document)
-            source_rules = ContentRules(**expand_legacy(document, 'llm.toml')['processing'])
+            source_rules = SourceContentRules(**expand_legacy(document, 'llm.toml')['processing'])
             strict_path = os.path.splitext(path)[0] + MIGRATION_STRICT_PROFILE_SUFFIX
             paths = {MIGRATION_STYLE_BRANCH: path, MIGRATION_STRICT_BRANCH: strict_path}
             bindings = []
@@ -257,10 +269,12 @@ class UpgradePlanner:
                        for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
                 new_runtime = {op: config.get_stage_config(op) for op in (OPERATION_TRANSLATION, OPERATION_VERIFICATION)}
                 binding = MigrationProfile(branch, old, new_runtime, config)
+                profile_different = False
                 for op, old_runtime in old.items():
-                    differences = tuple(sorted(key for key, value in old_runtime.items() if value != new_runtime[op].get(key)))
+                    differences = _runtime_differences(old_runtime, new_runtime[op])
                     self.profile_proofs.append(ProfileProof(paths[branch], branch, op, differences))
-                if binding.old != binding.new:
+                    profile_different = profile_different or bool(differences)
+                if profile_different:
                     self.profile_issues.append(f'incompatible: converted effective profile settings changed: {paths[branch]}')
                 bindings.append(binding)
                 self._add_text(paths[branch], text, new=branch == MIGRATION_STRICT_BRANCH)
@@ -374,10 +388,17 @@ class UpgradePlanner:
                     if candidate:
                         self._track(candidate)
                 hints = context_resolver.resolve(context_path, target)
+                source_context: tuple[SourceContextRule, ...] = ()
+                if hints.path:
+                    old_catalog = tomllib.loads(self._read(hints.path).lstrip(SOURCE_UTF8_BOM))
+                    rows, templates = SOURCE_CONTEXT_SCHEMA.resolve_catalog(old_catalog, source=hints.path)
+                    source_context = (compile_source_leaf_context(SOURCE_CONTEXT_SCHEMA.resolve_leaves(old_catalog), templates)
+                                      + compile_source_context_rules(rows, templates))
                 self.protected.update(path for path in (terms.path, hints.path, translated_path) if path)
                 files.append(MigrationFile(entry.relative_path, original, bindings[entry.relative_path],
                                            terms.terms, hints.rules, draft, translated,
-                                           self.branches.get((target.path, entry.relative_path)), entry.stage))
+                                           self.branches.get((target.path, entry.relative_path)), entry.stage,
+                                           source_context))
             cache = self.expanded_conductor['cache']
             per_target = target.settings.cache2target if target.settings else cache2target
             cache_dir = (os.path.join(target.directory, TARGET_CACHE_DIR_NAME) if per_target else
@@ -385,7 +406,7 @@ class UpgradePlanner:
             enabled = cache['enabled'] and not no_cache
             if enabled:
                 for operation in (OPERATION_TRANSLATION, OPERATION_VERIFICATION):
-                    self._track(os.path.join(cache_dir, CACHE_FILENAME_TEMPLATE.format(operation=operation)))
+                    self._track(os.path.join(cache_dir, source_cache_filename(operation)))
             self._track(os.path.join(layout.root, PROGRESS_DB_FILENAME))
             works.append(MigrationWork(layout.root, tuple(files), cache_dir if enabled else None,
                                        cache['expiry_days']))

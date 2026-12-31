@@ -14,5 +14,11 @@ def require_no_migration(path: str) -> None:
     Raises:
         FileOperationError: Recovery is required before this artifact is usable.
     """
-    if os.path.exists(path + MIGRATION_GUARD_SUFFIX):
+    try:
+        os.lstat(path + MIGRATION_GUARD_SUFFIX)
+    except (FileNotFoundError, NotADirectoryError):
+        return
+    except OSError as exc:
+        raise FileOperationError(f'Cannot verify migration protection for {path}') from exc
+    else:
         raise FileOperationError(f'Incomplete migration protects {path}; run migrate again to recover first')

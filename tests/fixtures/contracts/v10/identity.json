@@ -1,0 +1,1027 @@
+{
+    "version": 10,
+    "vectors": [
+        {
+            "id": "source-tree",
+            "domain": "source",
+            "value": {
+                "items": [
+                    "  Guild\r\n",
+                    {
+                        "0": "é",
+                        "a.b": "x"
+                    }
+                ],
+                "count": 1,
+                "active": true,
+                "empty": null
+            },
+            "material_utf8": "[\"source\",10,{\"active\":true,\"count\":1,\"empty\":null,\"items\":[\"  Guild\\r\\n\",{\"0\":\"é\",\"a.b\":\"x\"}]}]",
+            "digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+        },
+        {
+            "id": "source-reordered-map",
+            "domain": "source",
+            "value": {
+                "empty": null,
+                "active": true,
+                "count": 1,
+                "items": [
+                    "  Guild\r\n",
+                    {
+                        "0": "é",
+                        "a.b": "x"
+                    }
+                ]
+            },
+            "material_utf8": "[\"source\",10,{\"active\":true,\"count\":1,\"empty\":null,\"items\":[\"  Guild\\r\\n\",{\"0\":\"é\",\"a.b\":\"x\"}]}]",
+            "digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+        },
+        {
+            "id": "source-reordered-array",
+            "domain": "source",
+            "value": {
+                "items": [
+                    {
+                        "0": "é",
+                        "a.b": "x"
+                    },
+                    "  Guild\r\n"
+                ],
+                "count": 1,
+                "active": true,
+                "empty": null
+            },
+            "material_utf8": "[\"source\",10,{\"active\":true,\"count\":1,\"empty\":null,\"items\":[{\"0\":\"é\",\"a.b\":\"x\"},\"  Guild\\r\\n\"]}]",
+            "digest": "092f01c09ce9a4921076d66d9f46925ac9c85858538e6da5282ca26d686b059a"
+        },
+        {
+            "id": "source-int-to-real",
+            "domain": "source",
+            "value": {
+                "items": [
+                    "  Guild\r\n",
+                    {
+                        "0": "é",
+                        "a.b": "x"
+                    }
+                ],
+                "count": 1.0,
+                "active": true,
+                "empty": null
+            },
+            "material_utf8": "[\"source\",10,{\"active\":true,\"count\":1.0,\"empty\":null,\"items\":[\"  Guild\\r\\n\",{\"0\":\"é\",\"a.b\":\"x\"}]}]",
+            "digest": "f675ed8693751a64103c7cc7f6d679446dea99330b485b88a6ab3ccfe0515e9d"
+        },
+        {
+            "id": "leaf-input",
+            "domain": "leaf_input",
+            "value": "  Guild\r\n",
+            "material_utf8": "[\"leaf_input\",10,\"  Guild\\r\\n\"]",
+            "digest": "5714082d1a59e9ce786ab9e2d171be85b479b68aab8db268b1f80a23fab5a0cf"
+        },
+        {
+            "id": "leaf-output",
+            "domain": "leaf_output",
+            "value": "  Гильдия\r\n",
+            "material_utf8": "[\"leaf_output\",10,\"  Гильдия\\r\\n\"]",
+            "digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb"
+        },
+        {
+            "id": "leaf-output-same-value",
+            "domain": "leaf_output",
+            "value": "  Guild\r\n",
+            "material_utf8": "[\"leaf_output\",10,\"  Guild\\r\\n\"]",
+            "digest": "31fe7070e7256ffe3fb0f752ebc29a620ff8519e199ab1d73fa0e84bd56f99ce"
+        },
+        {
+            "id": "leaf-input-lf",
+            "domain": "leaf_input",
+            "value": "  Guild\n",
+            "material_utf8": "[\"leaf_input\",10,\"  Guild\\n\"]",
+            "digest": "ac3d6ea471396ddafa8eb80e50fb6e5196861aee82af252485c42dfdb4e5e943"
+        },
+        {
+            "id": "leaf-input-empty",
+            "domain": "leaf_input",
+            "value": "",
+            "material_utf8": "[\"leaf_input\",10,\"\"]",
+            "digest": "2b309099c3135ef58f31b30259422e5a48acec9d770bbff2288184ed5e26f96e"
+        },
+        {
+            "id": "leaf-input-nfc",
+            "domain": "leaf_input",
+            "value": "é",
+            "material_utf8": "[\"leaf_input\",10,\"é\"]",
+            "digest": "f81b788eee5d6f7cbade7b42fab58be8baef17bdaf89a6e962302c9d88d1192c"
+        },
+        {
+            "id": "leaf-input-nfd",
+            "domain": "leaf_input",
+            "value": "é",
+            "material_utf8": "[\"leaf_input\",10,\"é\"]",
+            "digest": "fe57e05946d94e5c7b353dab9208b866a4ede2f07e520cfcde0e7d74afc99ff7"
+        },
+        {
+            "id": "content",
+            "domain": "content",
+            "value": {
+                "include_pattern": "",
+                "protect_pattern": "(?:\\{\\d+\\})|(?:\\n)|(?:<[^>]+>)",
+                "mask_format_version": 10
+            },
+            "material_utf8": "[\"content\",10,{\"include_pattern\":\"\",\"mask_format_version\":10,\"protect_pattern\":\"(?:\\\\{\\\\d+\\\\})|(?:\\\\n)|(?:<[^>]+>)\"}]",
+            "digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+        },
+        {
+            "id": "content-altered",
+            "domain": "content",
+            "value": {
+                "include_pattern": "",
+                "protect_pattern": "",
+                "mask_format_version": 10
+            },
+            "material_utf8": "[\"content\",10,{\"include_pattern\":\"\",\"mask_format_version\":10,\"protect_pattern\":\"\"}]",
+            "digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+        },
+        {
+            "id": "context",
+            "domain": "context",
+            "value": {
+                "inherited_prefix": "(inherited) ",
+                "rules": [
+                    {
+                        "name": "one",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "  first\n"
+                    },
+                    {
+                        "name": "two",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "second"
+                    }
+                ],
+                "overrides": [
+                    {
+                        "key_path": [
+                            "items",
+                            0
+                        ],
+                        "slot": "role",
+                        "priority": 0,
+                        "text": "x"
+                    }
+                ],
+                "templates": {}
+            },
+            "material_utf8": "[\"context\",10,{\"inherited_prefix\":\"(inherited) \",\"overrides\":[{\"key_path\":[\"items\",0],\"priority\":0,\"slot\":\"role\",\"text\":\"x\"}],\"rules\":[{\"match_on\":\"key\",\"name\":\"one\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"  first\\n\"},{\"match_on\":\"key\",\"name\":\"two\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"second\"}],\"templates\":{}}]",
+            "digest": "69fabdffb794ad47ff0126b5e9abae396685f457bb1306e05b00eb4f04c3866f"
+        },
+        {
+            "id": "context-rules-reordered",
+            "domain": "context",
+            "value": {
+                "inherited_prefix": "(inherited) ",
+                "rules": [
+                    {
+                        "name": "two",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "second"
+                    },
+                    {
+                        "name": "one",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "  first\n"
+                    }
+                ],
+                "overrides": [
+                    {
+                        "key_path": [
+                            "items",
+                            0
+                        ],
+                        "slot": "role",
+                        "priority": 0,
+                        "text": "x"
+                    }
+                ],
+                "templates": {}
+            },
+            "material_utf8": "[\"context\",10,{\"inherited_prefix\":\"(inherited) \",\"overrides\":[{\"key_path\":[\"items\",0],\"priority\":0,\"slot\":\"role\",\"text\":\"x\"}],\"rules\":[{\"match_on\":\"key\",\"name\":\"two\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"second\"},{\"match_on\":\"key\",\"name\":\"one\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"  first\\n\"}],\"templates\":{}}]",
+            "digest": "c4701b15ee25106f81f9a9c768309585ae6dbf715534093aa6da87d0bb4b038f"
+        },
+        {
+            "id": "context-string-index",
+            "domain": "context",
+            "value": {
+                "inherited_prefix": "(inherited) ",
+                "rules": [
+                    {
+                        "name": "one",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "  first\n"
+                    },
+                    {
+                        "name": "two",
+                        "match_on": "key",
+                        "pattern": "a",
+                        "slot": "note",
+                        "priority": 1,
+                        "text": "second"
+                    }
+                ],
+                "overrides": [
+                    {
+                        "key_path": [
+                            "items",
+                            "0"
+                        ],
+                        "slot": "role",
+                        "priority": 0,
+                        "text": "x"
+                    }
+                ],
+                "templates": {}
+            },
+            "material_utf8": "[\"context\",10,{\"inherited_prefix\":\"(inherited) \",\"overrides\":[{\"key_path\":[\"items\",\"0\"],\"priority\":0,\"slot\":\"role\",\"text\":\"x\"}],\"rules\":[{\"match_on\":\"key\",\"name\":\"one\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"  first\\n\"},{\"match_on\":\"key\",\"name\":\"two\",\"pattern\":\"a\",\"priority\":1,\"slot\":\"note\",\"text\":\"second\"}],\"templates\":{}}]",
+            "digest": "d6ee2b26111f0e1b60da228c13ce5d11a141c21771863bc97833488dc290a857"
+        },
+        {
+            "id": "context-absent",
+            "domain": "context",
+            "value": null,
+            "material_utf8": "[\"context\",10,null]",
+            "digest": "2ff645c474de5de94e161c36118352fae04f10e49bb2292c90992715ad010da6"
+        },
+        {
+            "id": "context-empty",
+            "domain": "context",
+            "value": {
+                "inherited_prefix": "",
+                "rules": [],
+                "overrides": [],
+                "templates": {}
+            },
+            "material_utf8": "[\"context\",10,{\"inherited_prefix\":\"\",\"overrides\":[],\"rules\":[],\"templates\":{}}]",
+            "digest": "aa1485da7381e87ca60bab8416a27dc61bf4cfb32ed499094161cdae22ade090"
+        },
+        {
+            "id": "glossary",
+            "domain": "glossary",
+            "value": [
+                [
+                    "Guild",
+                    "Гильдия"
+                ],
+                [
+                    "Order",
+                    "Order"
+                ]
+            ],
+            "material_utf8": "[\"glossary\",10,[[\"Guild\",\"Гильдия\"],[\"Order\",\"Order\"]]]",
+            "digest": "28fdbdfb3bd35f132f7eee05ae42d154389acb8ce0fe9d0475321114f9b7a61d"
+        },
+        {
+            "id": "glossary-reordered",
+            "domain": "glossary",
+            "value": [
+                [
+                    "Order",
+                    "Order"
+                ],
+                [
+                    "Guild",
+                    "Гильдия"
+                ]
+            ],
+            "material_utf8": "[\"glossary\",10,[[\"Order\",\"Order\"],[\"Guild\",\"Гильдия\"]]]",
+            "digest": "d4e01214d4cff35c4193b9cedd1a176bf50dae0fdaae51125d9626b2ab766a8a"
+        },
+        {
+            "id": "glossary-absent",
+            "domain": "glossary",
+            "value": null,
+            "material_utf8": "[\"glossary\",10,null]",
+            "digest": "c788e8a88cbfb9ef7962104ad6b9afe903a042d9c2b4d0a214fb5e3ae0664e7a"
+        },
+        {
+            "id": "glossary-empty",
+            "domain": "glossary",
+            "value": [],
+            "material_utf8": "[\"glossary\",10,[]]",
+            "digest": "864db4ae94b356135a818ad028209fb183475073f82340068e68d779fc25c163"
+        },
+        {
+            "id": "request",
+            "domain": "request",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6"
+        },
+        {
+            "id": "request-same-effective-order",
+            "domain": "request",
+            "value": {
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c",
+                "input_text": "  Guild\r\n",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "endpoint": "https://fixture.invalid/api/chat",
+                "protocol": "ollama",
+                "stage": "transform"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "ab6dbff8e9ce8a96cea66557f23a2cf12d5dd04280ca8a4d0c3bc8887066b7b6"
+        },
+        {
+            "id": "request-stage-changed",
+            "domain": "request",
+            "value": {
+                "stage": "refine",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"refine\"}]",
+            "digest": "bfb7d170b41dbe55ad45f038b9b0ce611add3696789eccfd98d6b709511ee939"
+        },
+        {
+            "id": "request-content-changed",
+            "domain": "request",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"d9d256390ed8e82d1996517c3fd59735f757bb48d9842f470ff5bc90b565b375\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "398acf813fdbd140725196f05f92a645f35137b5222e8cde68918af4fde7b8c0"
+        },
+        {
+            "id": "request-stop-order",
+            "domain": "request",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "STOP",
+                            "END"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"STOP\",\"END\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "f825151a980c6674bfa7ca7598192f7abbc6b034b122a8504d53f27f2524a034"
+        },
+        {
+            "id": "request-whitespace-changed",
+            "domain": "request",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Text: Guild "
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Text: Guild \",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "7a5768cd21871847343282c8dd6fb04e0a33539d213f3f2f9c7d484a1d7d6b9d"
+        },
+        {
+            "id": "request-key-path-substituted",
+            "domain": "request",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "payload": {
+                    "model": "fixture",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "Rewrite"
+                        },
+                        {
+                            "role": "user",
+                            "content": "Key items[0]: Guild"
+                        }
+                    ],
+                    "stream": false,
+                    "options": {
+                        "temperature": 0.1,
+                        "stop": [
+                            "END",
+                            "STOP"
+                        ]
+                    }
+                },
+                "input_text": "  Guild\r\n",
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            },
+            "material_utf8": "[\"request\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"input_text\":\"  Guild\\r\\n\",\"payload\":{\"messages\":[{\"content\":\"Rewrite\",\"role\":\"system\"},{\"content\":\"Key items[0]: Guild\",\"role\":\"user\"}],\"model\":\"fixture\",\"options\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"stream\":false},\"protocol\":\"ollama\",\"stage\":\"transform\"}]",
+            "digest": "64e165d337d9d49b25a03e5d540c1ecaf247ca9ddd732113b547007166c80ad6"
+        },
+        {
+            "id": "stage",
+            "domain": "stage",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "model": "fixture",
+                "system": "Rewrite",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                },
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c",
+                "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+            },
+            "material_utf8": "[\"stage\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"model\":\"fixture\",\"prompt\":\"Text: {TEXT}\",\"protocol\":\"ollama\",\"sampling\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"source_digest\":\"90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f\",\"stage\":\"transform\",\"system\":\"Rewrite\"}]",
+            "digest": "3e2814b2d09ef95e50998fa604a91f3bb1f769f60d27a7f0762e5220c8b27ab8"
+        },
+        {
+            "id": "stage-equivalent-raw-number",
+            "domain": "stage",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "model": "fixture",
+                "system": "Rewrite",
+                "prompt": "Text: {TEXT}",
+                "sampling": {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                },
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c",
+                "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+            },
+            "material_utf8": "[\"stage\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"model\":\"fixture\",\"prompt\":\"Text: {TEXT}\",\"protocol\":\"ollama\",\"sampling\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"source_digest\":\"90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f\",\"stage\":\"transform\",\"system\":\"Rewrite\"}]",
+            "digest": "3e2814b2d09ef95e50998fa604a91f3bb1f769f60d27a7f0762e5220c8b27ab8"
+        },
+        {
+            "id": "stage-prompt-changed",
+            "domain": "stage",
+            "value": {
+                "stage": "transform",
+                "protocol": "ollama",
+                "endpoint": "https://fixture.invalid/api/chat",
+                "model": "fixture",
+                "system": "Rewrite",
+                "prompt": "Text: {TEXT}\n",
+                "sampling": {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                },
+                "content_digest": "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c",
+                "source_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+            },
+            "material_utf8": "[\"stage\",10,{\"content_digest\":\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\",\"endpoint\":\"https://fixture.invalid/api/chat\",\"model\":\"fixture\",\"prompt\":\"Text: {TEXT}\\n\",\"protocol\":\"ollama\",\"sampling\":{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1},\"source_digest\":\"90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f\",\"stage\":\"transform\",\"system\":\"Rewrite\"}]",
+            "digest": "af5e4b6bbaf456ddb55807f0b778ee38516e8bf54992f5f7aa39d63d48f21d92"
+        },
+        {
+            "id": "request-component-protocol",
+            "domain": "request_component",
+            "value": [
+                "protocol",
+                "ollama"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"protocol\",\"ollama\"]]",
+            "digest": "8b33816de1f295e481fa6b8f1e568733f28bbe05561d26a4ce2ac06ecba81548"
+        },
+        {
+            "id": "request-component-endpoint",
+            "domain": "request_component",
+            "value": [
+                "endpoint",
+                "https://fixture.invalid/api/chat"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"endpoint\",\"https://fixture.invalid/api/chat\"]]",
+            "digest": "58e0f277a2155f9ffee8a82daa091becf6928175dc339628a8b6c9f372361f54"
+        },
+        {
+            "id": "request-component-model",
+            "domain": "request_component",
+            "value": [
+                "model",
+                "fixture"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"model\",\"fixture\"]]",
+            "digest": "77309e58407ed790f8bf07d6da50cc1ecfc3a203ef99a39577c8a4ad4cbb2967"
+        },
+        {
+            "id": "request-component-system",
+            "domain": "request_component",
+            "value": [
+                "system",
+                "Rewrite"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"system\",\"Rewrite\"]]",
+            "digest": "924412fd0adc0127b21fdfc331383989f0e7fcd19a795d0c35ca3cec51d7e9e9"
+        },
+        {
+            "id": "request-component-prompt",
+            "domain": "request_component",
+            "value": [
+                "prompt",
+                "Text: Guild"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"prompt\",\"Text: Guild\"]]",
+            "digest": "f10e98b5eae2007e78d450304f8088735727ec7caf918795295bfce95467ec6a"
+        },
+        {
+            "id": "request-component-sampling",
+            "domain": "request_component",
+            "value": [
+                "sampling",
+                {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                }
+            ],
+            "material_utf8": "[\"request_component\",10,[\"sampling\",{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1}]]",
+            "digest": "83c865efe47322934a07b887c83367c24f7bd3cafb956de021dae956a6949b67"
+        },
+        {
+            "id": "request-component-content",
+            "domain": "request_component",
+            "value": [
+                "content",
+                "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"content\",\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\"]]",
+            "digest": "1c92b722b9881022a336e5fd58e600488395592121c3edaf1228ad36b7bc305b"
+        },
+        {
+            "id": "request-component-input_text",
+            "domain": "request_component",
+            "value": [
+                "input_text",
+                "  Guild\r\n"
+            ],
+            "material_utf8": "[\"request_component\",10,[\"input_text\",\"  Guild\\r\\n\"]]",
+            "digest": "88637bb8e15837a00078b9531da76177579c1e536e35117f5aefedb8fc8800cd"
+        },
+        {
+            "id": "stage-component-stage",
+            "domain": "stage_component",
+            "value": [
+                "stage",
+                "transform"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"stage\",\"transform\"]]",
+            "digest": "27422d1fe4a2390af7d01911ce2b4dabf3e844052a91915ed50c9d3550d91b50"
+        },
+        {
+            "id": "stage-component-protocol",
+            "domain": "stage_component",
+            "value": [
+                "protocol",
+                "ollama"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"protocol\",\"ollama\"]]",
+            "digest": "3c1345b41fa81968460a9fb06cb292c0548b85a52b19c18549ffa0f7de01e681"
+        },
+        {
+            "id": "stage-component-endpoint",
+            "domain": "stage_component",
+            "value": [
+                "endpoint",
+                "https://fixture.invalid/api/chat"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"endpoint\",\"https://fixture.invalid/api/chat\"]]",
+            "digest": "4819f345b0c032cfaec598423022b3c5b3ca80cf6402a45f55ad65c92804db7b"
+        },
+        {
+            "id": "stage-component-model",
+            "domain": "stage_component",
+            "value": [
+                "model",
+                "fixture"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"model\",\"fixture\"]]",
+            "digest": "e0ec8a2af018afa28066db2ced485fb4515f0f3838463ac232cdb6ab0bc24c6a"
+        },
+        {
+            "id": "stage-component-system",
+            "domain": "stage_component",
+            "value": [
+                "system",
+                "Rewrite"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"system\",\"Rewrite\"]]",
+            "digest": "f763c47846553ed57f87d6b3481da508683bb1003882c12ed43e38e37b9d5623"
+        },
+        {
+            "id": "stage-component-prompt",
+            "domain": "stage_component",
+            "value": [
+                "prompt",
+                "Text: {TEXT}"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"prompt\",\"Text: {TEXT}\"]]",
+            "digest": "e1c60ee1bafe2ad153b47e64d4c49899e9838589c11bfb15136d7bd6af6a4074"
+        },
+        {
+            "id": "stage-component-sampling",
+            "domain": "stage_component",
+            "value": [
+                "sampling",
+                {
+                    "temperature": 0.1,
+                    "stop": [
+                        "END",
+                        "STOP"
+                    ]
+                }
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"sampling\",{\"stop\":[\"END\",\"STOP\"],\"temperature\":0.1}]]",
+            "digest": "e26857857cee67e641897988c3e60b0f932469d7da813602791067b3532a8f0d"
+        },
+        {
+            "id": "stage-component-content_digest",
+            "domain": "stage_component",
+            "value": [
+                "content_digest",
+                "76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"content_digest\",\"76878595b4942af11d2951474d98b1f896cb24f06cbe6989d984e1884e30a21c\"]]",
+            "digest": "bdeb609e7fcd5422d1ff739a422746d080a39a988c839ae2d61f4623b5950991"
+        },
+        {
+            "id": "stage-component-source_digest",
+            "domain": "stage_component",
+            "value": [
+                "source_digest",
+                "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+            ],
+            "material_utf8": "[\"stage_component\",10,[\"source_digest\",\"90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f\"]]",
+            "digest": "4ddf03ba667e0899d012268fe4ceb99ccd5e39b7e531ce9fd22ae7ad20b66445"
+        },
+        {
+            "id": "owner",
+            "domain": "owner",
+            "value": {
+                "job_kind": "json",
+                "job_path": "/fixture/input.json",
+                "work_dir": "/fixture/result"
+            },
+            "material_utf8": "[\"owner\",10,{\"job_kind\":\"json\",\"job_path\":\"/fixture/input.json\",\"work_dir\":\"/fixture/result\"}]",
+            "digest": "baf66d5b0d0d5eb9a6eeb74879a749f6575b9662388f190b134cbc6b167e7b35"
+        },
+        {
+            "id": "owner-other-work",
+            "domain": "owner",
+            "value": {
+                "job_kind": "json",
+                "job_path": "/fixture/input.json",
+                "work_dir": "/fixture/other"
+            },
+            "material_utf8": "[\"owner\",10,{\"job_kind\":\"json\",\"job_path\":\"/fixture/input.json\",\"work_dir\":\"/fixture/other\"}]",
+            "digest": "019e8a2faf7fd074b9c19a1ee9548a15d40fdac85d102a52579b872356a17754"
+        },
+        {
+            "id": "refine-dependency",
+            "domain": "refine_dependency",
+            "value": {
+                "input_kind": "accepted_transform",
+                "input_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                "draft_digest": null
+            },
+            "material_utf8": "[\"refine_dependency\",10,{\"draft_digest\":null,\"input_digest\":\"4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb\",\"input_kind\":\"accepted_transform\"}]",
+            "digest": "acb3dd966acb00353c80aa15231a4fd371f0d9c704c3a1604eb8354c773a47e2"
+        },
+        {
+            "id": "refine-frozen",
+            "domain": "refine_dependency",
+            "value": {
+                "input_kind": "frozen_draft",
+                "input_digest": "4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb",
+                "draft_digest": "90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f"
+            },
+            "material_utf8": "[\"refine_dependency\",10,{\"draft_digest\":\"90cbac2778fe059bec290027d9ba41307798e624736da20b37b669d5748d095f\",\"input_digest\":\"4010df1bc21ab15cded3eeef2a4ea2ae4f6f7a04d415c97ace0684248e2205cb\",\"input_kind\":\"frozen_draft\"}]",
+            "digest": "c2444117998b2946898b8bb906b156d4de25295a980d94cb677ea21dd43e2877"
+        },
+        {
+            "id": "prefix-bytes",
+            "domain": "prefix",
+            "material_hex": "6c69746572616c207b544558547d0d0a",
+            "digest": "f21578926572dd4063adc3783940b58d90a7e4e2336e7a20455a34505e6f5935"
+        },
+        {
+            "id": "prefix-empty",
+            "domain": "prefix",
+            "material_hex": "",
+            "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+            "id": "prefix-lf",
+            "domain": "prefix",
+            "material_hex": "6c69746572616c207b544558547d0a",
+            "digest": "d38d56527766238f5679bff462ecd4e56c02da275dab6ee382ed8bdef3d4c2a5"
+        },
+        {
+            "id": "backup",
+            "domain": "backup",
+            "material_hex": "7b2261223a317d0d0a",
+            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+        },
+        {
+            "id": "snapshot",
+            "domain": "snapshot",
+            "material_hex": "7b2261223a317d0d0a",
+            "digest": "34ca028eb53bbc3ba8f2391662e32c658b6aeb2fb3b47c583cb845c70e01f47e"
+        },
+        {
+            "id": "prepared",
+            "domain": "prepared",
+            "material_hex": "7b2261223a317d0a",
+            "digest": "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
+        },
+        {
+            "id": "file-precondition",
+            "domain": "file_precondition",
+            "material_hex": "efbbbf74657874",
+            "digest": "3f290fb3a24328c76f4d09294c8be46a8c10c4a7ac8a7642782c7152d2761a13"
+        },
+        {
+            "id": "export-tree",
+            "domain": "output_tree",
+            "value": {
+                "items": [
+                    "  Гильдия\r\n",
+                    {
+                        "0": "é",
+                        "a.b": "x"
+                    }
+                ],
+                "count": 1,
+                "active": true,
+                "empty": null
+            },
+            "material_utf8": "[\"output_tree\",10,{\"active\":true,\"count\":1,\"empty\":null,\"items\":[\"  Гильдия\\r\\n\",{\"0\":\"é\",\"a.b\":\"x\"}]}]",
+            "digest": "2a61adafe2ebead4aa01c369b900c30d2761c9bb5464307b92073fdf64b39f79"
+        }
+    ],
+    "equal": [
+        [
+            "source-tree",
+            "source-reordered-map"
+        ],
+        [
+            "request",
+            "request-same-effective-order"
+        ],
+        [
+            "stage",
+            "stage-equivalent-raw-number"
+        ],
+        [
+            "backup",
+            "snapshot"
+        ]
+    ],
+    "different": [
+        [
+            "source-tree",
+            "source-reordered-array"
+        ],
+        [
+            "source-tree",
+            "source-int-to-real"
+        ],
+        [
+            "leaf-input",
+            "leaf-output-same-value"
+        ],
+        [
+            "leaf-input",
+            "leaf-input-lf"
+        ],
+        [
+            "leaf-input-nfc",
+            "leaf-input-nfd"
+        ],
+        [
+            "context",
+            "context-rules-reordered"
+        ],
+        [
+            "context",
+            "context-string-index"
+        ],
+        [
+            "context-absent",
+            "context-empty"
+        ],
+        [
+            "glossary",
+            "glossary-reordered"
+        ],
+        [
+            "glossary-absent",
+            "glossary-empty"
+        ],
+        [
+            "request",
+            "request-stage-changed"
+        ],
+        [
+            "request",
+            "request-content-changed"
+        ],
+        [
+            "request",
+            "request-stop-order"
+        ],
+        [
+            "request",
+            "request-whitespace-changed"
+        ],
+        [
+            "request",
+            "request-key-path-substituted"
+        ],
+        [
+            "stage",
+            "stage-prompt-changed"
+        ],
+        [
+            "owner",
+            "owner-other-work"
+        ],
+        [
+            "refine-dependency",
+            "refine-frozen"
+        ],
+        [
+            "prefix-bytes",
+            "prefix-lf"
+        ],
+        [
+            "prefix-bytes",
+            "prefix-empty"
+        ],
+        [
+            "backup",
+            "prepared"
+        ]
+    ]
+}

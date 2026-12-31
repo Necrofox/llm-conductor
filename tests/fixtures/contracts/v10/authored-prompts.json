@@ -1,0 +1,671 @@
+{
+    "cases": [
+        {
+            "id": "plain",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "Text: {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Text: Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "plain-empty-wrapping",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "Context:\n{CONTEXT}\nText: {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Context:\n\nText: Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "optional-empty",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT}\nContext: {CONTEXT}\n{/CONTEXT}Text: {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Text: Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "optional-present",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT}\nContext: {CONTEXT}\n{/CONTEXT}Text: {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "note",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "\nContext: note\nText: Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "optional-any",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT|GLOSSARY}{CONTEXT}|{GLOSSARY}{/CONTEXT|GLOSSARY}\n{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "Guild = G",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "|Guild = G\nInput",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "whitespace-is-present",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT}[{CONTEXT}]{/CONTEXT}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": " ",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "[ ]Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "nested-optional",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT}{CONTEXT}{#GLOSSARY} / {GLOSSARY}{/GLOSSARY}{/CONTEXT}:{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "note",
+                "GLOSSARY": "Guild = G",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "note / Guild = G:Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "escaped-marker",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{{TEXT}} {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "{TEXT} Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "escaped-section",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{{#CONTEXT}}{TEXT}{{/CONTEXT}}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "{#CONTEXT}Input{/CONTEXT}",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "data-is-literal",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{CONTEXT}\n{TEXT}",
+            "blocks": {
+                "TEXT": "{#GLOSSARY}literal{/GLOSSARY}",
+                "CONTEXT": "{TEXT}",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "{TEXT}\n{#GLOSSARY}literal{/GLOSSARY}",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "literal-other-braces",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "Example {0} {\"key\":1}\n{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Example {0} {\"key\":1}\nInput",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "repeated-marker",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{TEXT}/{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Input/Input",
+                "reason_code": null,
+                "warnings": [
+                    "repeated_marker"
+                ]
+            }
+        },
+        {
+            "id": "unused-blocks",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "note",
+                "GLOSSARY": "term = value",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Input",
+                "reason_code": null,
+                "warnings": [
+                    "unused_context",
+                    "unused_glossary"
+                ]
+            }
+        },
+        {
+            "id": "masked-original-note",
+            "stage": "refine",
+            "system": "Return only the resulting text.",
+            "user": "{#ORIGINAL_TEXT}{ORIGINAL_TEXT}{/ORIGINAL_TEXT}{#ORIGINAL_IS_MASKED}\nReference has markers.{/ORIGINAL_IS_MASKED}\n{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "[T0]Known",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {
+                "[T0]": "<em>"
+            },
+            "expected": {
+                "rendered_user": "[T0]Known\nReference has markers.\nInput",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "literal-mask-token-not-predicate",
+            "stage": "refine",
+            "system": "Return only the resulting text.",
+            "user": "{ORIGINAL_TEXT}{#ORIGINAL_IS_MASKED}!{/ORIGINAL_IS_MASKED}:{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "[T0]Known",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "[T0]Known:Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "empty-original",
+            "stage": "refine",
+            "system": "Return only the resulting text.",
+            "user": "{#ORIGINAL_TEXT|ORIGINAL_IS_MASKED}Original:{ORIGINAL_TEXT}\n{/ORIGINAL_TEXT|ORIGINAL_IS_MASKED}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "prefix-literal",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{REQUEST_PREFIX}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "note",
+                "GLOSSARY": "term = value",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": "{TEXT} original prefix\n"
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "{TEXT} original prefix\nInput",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "key-path",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{KEY_PATH}: {TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": "items[0].text: Input",
+                "reason_code": null,
+                "warnings": []
+            }
+        },
+        {
+            "id": "missing-text",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{CONTEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "missing_marker",
+                "warnings": []
+            }
+        },
+        {
+            "id": "escaped-only",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{{TEXT}}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "missing_marker",
+                "warnings": []
+            }
+        },
+        {
+            "id": "conditional-only",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT}{TEXT}{/CONTEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "missing_marker",
+                "warnings": []
+            }
+        },
+        {
+            "id": "unclosed",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{TEXT}{#CONTEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "wrong-close-order",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT|GLOSSARY}x{/GLOSSARY|CONTEXT}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "duplicate-subject",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#CONTEXT|CONTEXT}x{/CONTEXT|CONTEXT}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "unknown-subject",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#NOPE}x{/NOPE}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "empty-subject",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#}x{/}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "predicate-as-token",
+            "stage": "refine",
+            "system": "Return only the resulting text.",
+            "user": "{ORIGINAL_IS_MASKED}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "transform-original",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{TEXT}{ORIGINAL_TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "transform-predicate",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "{#ORIGINAL_IS_MASKED}x{/ORIGINAL_IS_MASKED}{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "setup-user",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "<TRANSFORM_TASK>{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "unresolved_setup_marker",
+                "warnings": []
+            }
+        },
+        {
+            "id": "old-language-setup",
+            "stage": "transform",
+            "system": "Return only the resulting text.",
+            "user": "<SOURCE_LANGUAGE>{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "unresolved_setup_marker",
+                "warnings": []
+            }
+        },
+        {
+            "id": "system-dynamic",
+            "stage": "transform",
+            "system": "Return {TEXT}",
+            "user": "{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "invalid_template",
+                "warnings": []
+            }
+        },
+        {
+            "id": "system-setup",
+            "stage": "transform",
+            "system": "<TARGET_LANGUAGE>",
+            "user": "{TEXT}",
+            "blocks": {
+                "TEXT": "Input",
+                "CONTEXT": "",
+                "GLOSSARY": "",
+                "ORIGINAL_TEXT": "",
+                "KEY_PATH": "items[0].text",
+                "REQUEST_PREFIX": ""
+            },
+            "original_replacements": {},
+            "expected": {
+                "rendered_user": null,
+                "reason_code": "unresolved_setup_marker",
+                "warnings": []
+            }
+        }
+    ]
+}

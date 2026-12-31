@@ -1,0 +1,412 @@
+{
+    "baseline_commit": "35626c23a7a058ef97c4509a52548cc8960259c9",
+    "source_sha256": {
+        "llm_conductor/__init__.py": "f96dddc7f1a30d9acfb98e2e5386cade035678d7185e506aa7d22cc3b3388c61",
+        "llm_conductor/__main__.py": "1b32c798bfad02f885334a7f7ad1cdaac3d9d486c2d7cfefd7f8d0d6e41c18cc",
+        "llm_conductor/cli/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/cli/cache_reconcile.py": "1cdb8cf8aa01eb4b27f1ffc075531c6f6ebed4ca54b3c0a1e5b7cb22f43125a1",
+        "llm_conductor/cli/context_file.py": "25eb9cd140945faedd46bd910ee36e8aa56fca80329339413be2f79fbc793648",
+        "llm_conductor/cli/draft_validate.py": "d195939a5ccedacefeaf5d4421ae53de1ffb9786d339f93b4539bec5e6af04a2",
+        "llm_conductor/cli/dry_run.py": "bd19716eb109a2ccb24605383f6d58c60de566a289aeb172e1ac7e28a744e30c",
+        "llm_conductor/cli/exit_status.py": "1a2313cb42c753cb92a39ff7698f46e0b6e118c63e5fdfee9b03f82628092c2d",
+        "llm_conductor/cli/glossary.py": "ba4de61c5d4bdfe347c51a63b8351ced01281a356b62bcebd44a50404608d23f",
+        "llm_conductor/cli/heartbeat.py": "f07432344199285fd5439b799479dc411547b8c9fc0ff3cb86bd13dfbebf2cf8",
+        "llm_conductor/cli/init.py": "778751bcb727cd7de402748f1d83f0bbb28199dfc925718f5d5a954b215be323",
+        "llm_conductor/cli/locations.py": "30866cda20e76c8f8e65afd24bf4b12191762331ef25db074a25dc6079b40be9",
+        "llm_conductor/cli/main.py": "7c537846880d5656134dddd3ebd802c09a08af48b6c01133c16b1617b6fd67ab",
+        "llm_conductor/cli/paths.py": "ee338cfe1d3a2f7ffdeb82387d6a84106522b6cac2177983576e72b99bb76cdc",
+        "llm_conductor/cli/preflight.py": "3bc9560330dd4236432a8ea6c45ad9bc0bf9249ee6a3399d588f8296ef8eee78",
+        "llm_conductor/cli/resume_audit.py": "ae2e0177d32f7cc6a2b360250dcdc7731573b9ee3ffbaaac3b8994958d57b5df",
+        "llm_conductor/cli/review.py": "dbe5cc071e0983612370e01bbe7914969fd37ebb3a04e3ce28abe8547a044b96",
+        "llm_conductor/cli/run_manifest.py": "7d6c7323447f3a93ef12820f541b936232e6ff5d1d6925bc27d53d781459378e",
+        "llm_conductor/cli/run_options.py": "0ab61c3c5a0a66e724a832bdcac099460cfbf4d4164769a5af23dd3467e4bc21",
+        "llm_conductor/cli/runner.py": "68b5d9e5c3fdd16075de99a550268f77c59523284ea1a9df3fcc16db888803c7",
+        "llm_conductor/cli/targets.py": "55f4392d08d35ebed5ac8e6c21a4fcb464d555e06e46c111c53c438469e20b8b",
+        "llm_conductor/cli/validators.py": "7cc2fa149dda8cf0befe601c04fe53b1cf493bafc32af209b4c6cd876c4a0e57",
+        "llm_conductor/cli/verification_input.py": "ede1afea910caf5030393ad31739d4c3cde6b2974ac8acc356231621cc228967",
+        "llm_conductor/cli/work_inputs.py": "ec0cd928959f9c1bba57867a43f88fc41e86a300ad3a3165898afe06a1497e94",
+        "llm_conductor/config.py": "3550714e1fcc67e1b2715cb1632ed0e26d08502e8477b6745dbdd10828f7f4db",
+        "llm_conductor/constants.py": "51ee9d666e2bee074d0ceccc300e3553e0690f6715b4097af8ca4bd87076fb50",
+        "llm_conductor/core/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/core/api_client.py": "964c414b8d2c9b48b117c4b13109013723cc32ceaecbd72a61d905a903eb877f",
+        "llm_conductor/core/cache.py": "af879c6078d0849f9170be7fb71d0458094d92d2f28036eb1ea77d5a561c4c1e",
+        "llm_conductor/core/circuit_breaker.py": "cba9032be40d12892d9f73bc05373230a6a5d4f99a1ed3711e55855bc7a2348c",
+        "llm_conductor/core/io.py": "3e026807ae995f23139a66673ed7c24067e5b690e014749ada353f0538b1aa48",
+        "llm_conductor/core/leaf_report.py": "7599a9ad719955e8127eb2cdfcdb145948e9b58dfac09b8a681d495c463ad311",
+        "llm_conductor/core/legacy_resume.py": "170db001905a0776daeedf7582fba80566f15c3a17e202ba40cd16cf003f5440",
+        "llm_conductor/core/locking.py": "a1f0df7bc19bb6c3f7f19c7943b6b76eac09997c8cd5c8b35777dca3530f741f",
+        "llm_conductor/core/metrics.py": "48618318fec978a6ff3a17f177b7cfb977181bf7d21e642e5cdb285065e89b89",
+        "llm_conductor/core/paths.py": "c697de661e29b308737920fddb96521c7dd6f0954aa2ff8bfccc691b5da1858a",
+        "llm_conductor/core/progress.py": "422b37d5af3afd4c4ad0a649be301fdc91a2f759147e472406398195443c0018",
+        "llm_conductor/core/progress_review.py": "790b181381a43c1a93d46fa14bff57e1f3cf3f4ae159cebac56e9293ee7e73ad",
+        "llm_conductor/core/progress_types.py": "238aa1fc79dd57de544071dc804f3ee1dbc79586fc6c1be04179889d7fcb1379",
+        "llm_conductor/core/resume.py": "fc6af8457cdb7aa0821f3381ae633dc9b9c61c6f820f0a3b2fc0d6618fa34a75",
+        "llm_conductor/core/review.py": "bf9449e88e125ce439080fa1efcc91233aa03cc0c8313b5e22226810f1fa0415",
+        "llm_conductor/core/review_journal.py": "b570e6f697db4fed52188901bf463ca121f43a15207280350ddcb971f730cdfa",
+        "llm_conductor/core/sampling.py": "35b77633758b388df9194f3fc7519418d25123bec5881ce9384d4b3017b961ce",
+        "llm_conductor/core/shutdown.py": "b49aaf9677e1c24dc2091151f7042180448b2bd9738c69c52c663d632bae021d",
+        "llm_conductor/core/usage.py": "b4c44013c0435804111b0ad3805e0beee336801e70d7fba1c93d1c12e1675939",
+        "llm_conductor/exceptions.py": "01cfc56402ef86554bb35f93b924c81a81dbdd418910710b3bfb3a51094a9cfc",
+        "llm_conductor/interfaces.py": "ed3114558a8e09401ff3d99dd589e6b595be3214c5b25c8e94d654e6535c2c6a",
+        "llm_conductor/l10n/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "llm_conductor/l10n/content.py": "33c61cd8ce5b3db82a06f74cf7991a658bd74ceedf6d94e6f1dbab15676111ce",
+        "llm_conductor/l10n/context.py": "3403e2310a1e6e7dc1db66e9bb8e6a6c74ab4aab5149528c5a3cdc2c6e405631",
+        "llm_conductor/l10n/descend.py": "694fec1aed87c0f7df496dea92fe1047b0da1a4f0175e057961e6e5da3a1c1c1",
+        "llm_conductor/l10n/leaf_gate.py": "ef74a137ca1b2cdc360af7781574b9f5c5f9f9466b86172e7a53f9437f8fb41a",
+        "llm_conductor/l10n/preview.py": "00dbf3eea78d86550d5f633ba18dcca96358fd803c79370a22ab4b954d3e3918",
+        "llm_conductor/l10n/processor.py": "5098bb85a5d26f59a049568091c0f1da5bea8b834205996b36c0036a0060e2ad",
+        "llm_conductor/l10n/prompt.py": "0470e52cd2e43d87ca3bff18955d8843a01c630ea503016599a47982e8612179",
+        "llm_conductor/l10n/request.py": "3fe63236ed6f2fb2d1d19afa0ebf778123a7b17853d5a1981b9cb8d7d9998b48",
+        "llm_conductor/l10n/validation.py": "c445e48568eb9f10d1158a4f0ddb50dc79864ca5c769a8ae574ad6e66200e958",
+        "llm_conductor/schema.py": "06431dcda1672325829a6c51dadb0198d161c27adf92f176256c893e5c1e4d2b",
+        "llm_conductor/utils.py": "27b215b1e9fcf48b26f5bf2bb1af98224ad751bda601a3de82f0c110420b38dc"
+    },
+    "inputs_sha256": "ee2e12d40b10cc1a1eb21d8bb74d3399c5e15b1bf2e0dc8f16a55fb19a3b78c6",
+    "validation": {
+        "plain": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "Привет",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "blank": {
+            "eligible": false,
+            "masked_text": "  ",
+            "marker_map": {},
+            "restored": {
+                "text": "",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "mask_valid": {
+            "eligible": true,
+            "masked_text": "[T0]Hello[T1] [T2]",
+            "marker_map": {
+                "[T0]": "<b>",
+                "[T1]": "</b>",
+                "[T2]": "{0}"
+            },
+            "restored": {
+                "text": "<b>Привет</b> {0}",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "missing_marker": {
+            "eligible": true,
+            "masked_text": "[T0]Hello[T1]",
+            "marker_map": {
+                "[T0]": "<b>",
+                "[T1]": "</b>"
+            },
+            "restored": {
+                "text": "<b>Привет",
+                "missing_markers": [
+                    "[T1]"
+                ],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "tag_marker_mismatch",
+                "warning": null,
+                "detail": "missing=[T1]"
+            }
+        },
+        "duplicate_marker": {
+            "eligible": true,
+            "masked_text": "[T0]Hello[T1]",
+            "marker_map": {
+                "[T0]": "<b>",
+                "[T1]": "</b>"
+            },
+            "restored": {
+                "text": "<b><b>Привет</b>",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "tag_marker_mismatch",
+                "warning": null,
+                "detail": "duplicated=[T0]"
+            }
+        },
+        "orphan_marker": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "[T99]Привет",
+                "missing_markers": [],
+                "orphaned_markers": [
+                    "[T99]"
+                ]
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "tag_marker_mismatch",
+                "warning": null,
+                "detail": "extra=[T99]"
+            }
+        },
+        "fabricated": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "<i>Привет</i>",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "fabricated_tag",
+                "warning": null,
+                "detail": null
+            }
+        },
+        "literal_lf": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "Привет\nМир",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "newline_in_reply",
+                "warning": null,
+                "detail": null
+            }
+        },
+        "masked_lf": {
+            "eligible": true,
+            "masked_text": "Hello[T0]World",
+            "marker_map": {
+                "[T0]": "\n"
+            },
+            "restored": {
+                "text": "Привет\nМир",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "protection_off": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "<b>Привет</b>",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "length": {
+            "eligible": true,
+            "masked_text": "A",
+            "marker_map": {},
+            "restored": {
+                "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "response_too_long",
+                "warning": null,
+                "detail": null
+            }
+        },
+        "foreign_script": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "你好",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "foreign_script",
+                "warning": null,
+                "detail": null
+            }
+        },
+        "latin_warning": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "NewWords",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": "reply contains Latin text absent from the source and the glossary: 'NWdrsw'",
+                "detail": null
+            }
+        },
+        "latin_rejected": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "NewWords",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": false,
+                "reason": "unexpected_latin",
+                "warning": null,
+                "detail": null
+            }
+        },
+        "glossary_allowed": {
+            "eligible": true,
+            "masked_text": "Guild",
+            "marker_map": {},
+            "restored": {
+                "text": "Guild2",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "crossed_tags": {
+            "eligible": true,
+            "masked_text": "[T0][T1]Hello[T2][T3]",
+            "marker_map": {
+                "[T0]": "<b>",
+                "[T1]": "<i>",
+                "[T2]": "</i>",
+                "[T3]": "</b>"
+            },
+            "restored": {
+                "text": "<b><i>Привет</b></i>",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "malformed_input": {
+            "eligible": true,
+            "masked_text": "[T0]Hello",
+            "marker_map": {
+                "[T0]": "<b>"
+            },
+            "restored": {
+                "text": "<b>Привет",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "void_tag": {
+            "eligible": true,
+            "masked_text": "[T0]Hello",
+            "marker_map": {
+                "[T0]": "<br>"
+            },
+            "restored": {
+                "text": "<br>Привет",
+                "missing_markers": [],
+                "orphaned_markers": []
+            },
+            "nesting_problem": null,
+            "validation": {
+                "accepted": true,
+                "reason": null,
+                "warning": null,
+                "detail": null
+            }
+        },
+        "master_off": {
+            "eligible": true,
+            "masked_text": "Hello",
+            "marker_map": {},
+            "restored": {
+                "text": "[T99]",
+                "missing_markers": [],
+                "orphaned_markers": [
+                    "[T99]"
+                ]
+            },
+            "nesting_problem": null,
+            "validation": null
+        }
+    }
+}

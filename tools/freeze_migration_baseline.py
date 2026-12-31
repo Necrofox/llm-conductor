@@ -22,6 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 BASELINE = '35626c23a7a058ef97c4509a52548cc8960259c9'
+RELEASE_115 = '25fee4473427086391c1b3ac7545373d00e80d9a'
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / 'tests' / 'fixtures' / 'migration' / 'v1_1_4'
 
@@ -168,13 +169,58 @@ def capture(inputs, root):
     return result
 
 
+def capture_validation(inputs, release):
+    """Capture released protection, unmasking and validation outcomes."""
+    import logging
+
+    from llm_conductor.l10n.content import ContentRules
+    from llm_conductor.l10n.validation import validate_model_reply
+    from llm_conductor.utils import mask_tags, unmask_tags
+
+    logger = logging.getLogger('released-validation')
+    logger.disabled = True
+    results = {}
+    for case in inputs:
+        content = ContentRules(mask_pattern=case['protect_pattern'])
+        policy = SimpleNamespace(**case['validation'])
+        config = SimpleNamespace(processing=content, validation=policy, logger=logger,
+                                 is_debug_mode=False, max_error_display=10)
+        masked, marker_map = mask_tags(case['input_text'], content)
+        restored = unmask_tags(case['masked_reply'], marker_map, config, rules=content)
+        args = {}
+        nesting_problem = None
+        if release == '1.1.5':
+            from llm_conductor.l10n.tag_nesting import TagNestingRules
+            nesting = TagNestingRules.from_config(policy)
+            if nesting is not None:
+                nesting_problem = nesting.problem(case['input_text'])
+                args['tag_nesting'] = nesting.for_input(case['input_text'], logger, 'fixture')
+        outcome = None
+        if policy.enabled:
+            outcome = validate_model_reply(
+                case['input_text'], case['masked_reply'], restored.text, marker_map,
+                restored.missing_markers, restored.orphaned_markers, case['glossary'],
+                config, **args)
+        results[case['id']] = {
+            'eligible': content.accepts(case['input_text']), 'masked_text': masked, 'marker_map': marker_map,
+            'restored': restored._asdict(), 'nesting_problem': nesting_problem,
+            'validation': outcome._asdict() if outcome is not None else None,
+        }
+    return {'validation': results}
+
+
 def main():
     """Export evidence from an isolated archive of the pinned release."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--inputs', type=Path, default=FIXTURES / 'inputs.json',
                         help='Synthetic fixture inputs; existing frozen evidence is never overwritten')
+    parser.add_argument('--release', choices=('1.1.4', '1.1.5'), default='1.1.4')
+    parser.add_argument('--validation', action='store_true',
+                        help='Capture validation fixtures using the chosen release')
     args = parser.parse_args()
+    if not args.validation and args.release != '1.1.4':
+        parser.error('Use freeze_release_contracts.py for 1.1.5 configuration and request fixtures')
     sys.path.insert(0, str(REPO))
     from llm_conductor.core.io import FileOperations, safe_read_file, safe_write_file
 
@@ -183,8 +229,9 @@ def main():
         parser.error('--output must be a new directory; frozen evidence is never overwritten')
     file_ops = FileOperations()
     input_text = safe_read_file(str(args.inputs), 'synthetic baseline inputs', file_ops, as_text=True)
+    revision = BASELINE if args.release == '1.1.4' else RELEASE_115
     archive = subprocess.run(
-        ['git', 'archive', '--format=zip', BASELINE, 'llm_conductor'],
+        ['git', 'archive', '--format=zip', revision, 'llm_conductor'],
         cwd=REPO, check=True, capture_output=True, timeout=60,
     ).stdout
     with tempfile.TemporaryDirectory(prefix='llmc-baseline-') as temporary:
@@ -200,8 +247,11 @@ def main():
                 content = bundle.read(entry)
                 file_ops.write_binary_atomic(str(target), lambda path, data=content: Path(path).write_bytes(data))
                 hashes[entry.filename] = hashlib.sha256(content).hexdigest()
+        command = [sys.executable, '-B', '-X', 'utf8', str(Path(__file__).resolve()), '--worker', temporary]
+        if args.validation:
+            command.extend(['--validation', args.release])
         worker = subprocess.run(
-            [sys.executable, '-B', '-X', 'utf8', str(Path(__file__).resolve()), '--worker', temporary],
+            command,
             input=input_text, text=True, encoding='utf-8', capture_output=True, check=False,
             cwd=temporary, timeout=60,
         )
@@ -209,7 +259,7 @@ def main():
             raise RuntimeError(f'Baseline worker failed:\n{worker.stderr}')
         captured = json.loads(worker.stdout)
     evidence = {
-        'baseline_commit': BASELINE,
+        'baseline_commit': revision,
         'source_sha256': hashes,
         'inputs_sha256': hashlib.sha256(input_text.encode('utf-8')).hexdigest(),
         **captured,
@@ -217,12 +267,15 @@ def main():
     file_ops.create_directory(str(destination))
     if not safe_write_file(str(destination / 'expected.json'), evidence, 'released migration baseline', file_ops):
         raise RuntimeError('Could not write baseline evidence')
-    print(f'Frozen {BASELINE}: {destination / "expected.json"}')
+    print(f'Frozen {revision}: {destination / "expected.json"}')
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--worker':
+    if len(sys.argv) in (3, 5) and sys.argv[1] == '--worker':
         sys.path.insert(0, sys.argv[2])
-        print(json.dumps(capture(json.load(sys.stdin), Path(sys.argv[2])), ensure_ascii=False))
+        inputs = json.load(sys.stdin)
+        result = (capture_validation(inputs, sys.argv[4]) if len(sys.argv) == 5
+                  else capture(inputs, Path(sys.argv[2])))
+        print(json.dumps(result, ensure_ascii=False))
     else:
         main()

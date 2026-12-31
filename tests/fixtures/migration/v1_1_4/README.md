@@ -88,3 +88,28 @@ full capture into a new local directory with:
 The committed supplemental document retains the input hash, release commit,
 source hashes for config/provider builders and the `configs` results; the
 unchanged schema/template evidence is already in the original `expected.json`.
+
+## Additional validation and historical report evidence
+
+`validation-expected.json` captures the actual released protection,
+restore and validation results using the shared synthetic
+`../validation-inputs.json`. The released v1.1.4 does not apply the
+later tag nesting check. Existing baseline and accepted-state evidence
+remain intact. Additional historical report and shared owner examples
+are captured in `accepted/extended-state.json` using the same release:
+
+```powershell
+.\.venv\Scripts\python.exe tools/freeze_migration_baseline.py --release 1.1.4 --validation --inputs tests/fixtures/migration/validation-inputs.json --output history/v114-validation
+.\.venv\Scripts\python.exe tools/freeze_migration_state.py --release 1.1.4 --include-reports --output history/v114-extended-state
+```
+
+The shared owner marker is the released canonical target path, while
+the local work layout permits its absence. Volatile timestamps, speed
+and elapsed values and actual temporary paths in report evidence are
+normalized as described in the v1.1.5 fixture README.
+
+Shared `../cache-inputs.json` describes released cache decoding and
+stricter transferable candidate proof cases. The integration checks
+cover actual cached entries, complete revision allocation records,
+and source schema refusals, including a view substituted for a required
+physical table.

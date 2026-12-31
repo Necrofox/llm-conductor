@@ -1,5 +1,111 @@
 # Configuration
 
+The [version 10 configuration contract](contracts/configuration.md) describes
+the upcoming native profile, manifest and job layout. The versioned declarations
+and read-only job preparation are available in the development integration.
+The current command dispatch in this branch still uses the released layout
+until its native state and report producers are connected. The
+configuration below describes that released dispatch. See also the
+[v10 account access rules](migration.md#account-access) for services sharing files.
+The native contract specifies the effective IO limits, session
+logging precedence, JSON readiness constraints and UTF-8 BOM support
+for manifest and context catalogs.
+
+## What carries over from 1.1.5
+
+The internal v10 command resolves omitted settings with the defaults of
+the selected release. A direct 1.1.4 conversion expands both branches
+before applying the 1.1.5 mapping. An already separate 1.1.5 profile
+keeps its own settings. Compare [source and target profile names](migration.md#profile-names-and-job-selection)
+before changing scripts. The public command still uses the released layout.
+
+| Setting | Migrated configuration | Fresh v10 configuration |
+| --- | --- | --- |
+| Eligible strings | The old `required_content_pattern` becomes `content.include_pattern`. Its omitted value is `\p{L}`. | An empty include pattern admits all nonblank strings. |
+| Response checks | The profile inherits the conductor's master switch. Length and script checks stay enabled under it, even with an empty list of scripts. | The master switch is on. Length and script checks are opt-in. |
+| Heartbeat | `interval_sec` becomes `interval_seconds`. Omission means 30 seconds in 1.1.4 and five in 1.1.5. Zero keeps urgent events only. The old leaf-count trigger is removed. | Five seconds. |
+| Context | The selected catalog keeps rule order, exact paths and the prefix `(inherited from parent) ` including its final space. | The catalog and inherited prefix are empty. |
+
+Each stage keeps both provider settings tables. Changing the provider later
+will select the corresponding migrated table. A named API key variable
+stays a reference. Its current value is used only in memory. Any literal
+fallback key in the old profile remains sensitive in the new profile and
+in retained copies.
+
+A legacy template may have produced text with leading or trailing spaces
+removed. When v10 expansion would restore those spaces, the affected rule
+or override stores the effective instruction as direct text. Later edits
+to the template no longer affect that instruction. See the
+[field mappings and context rules](contracts/configuration.md#source-mappings).
+
+## Native response validation
+
+In a v10 profile, `validation.enabled` defaults to true. Protected fragments
+are checked even when the optional length, scripts and tag nesting groups
+are all off, as they are by default. Turning off the master switch skips
+content checks. Transport, format, identity and provenance checks still apply.
+
+```toml
+[validation.length]
+enabled = true
+max_ratio = 1.5
+extra_chars = 1
+```
+
+The rule is `len(restored_core) <= len(input_core) * max_ratio + extra_chars`.
+With these settings a two-character input allows four response characters.
+Count the restored fragments and exclude the input's outer whitespace.
+Refine uses the actual draft.
+
+With `validation.scripts.enabled`, the validator considers the current
+input, `validation.scripts.allowed` and translations in the entire active
+glossary, including terms omitted from the prompt. For unexpected Latin
+characters, `validation.scripts.latin_policy = "warn"` permits reuse and
+reports `unexpected_latin`. The `"reject"` setting rejects the answer.
+
+With `validation.tag_nesting.enabled`, list standalone names in
+`validation.tag_nesting.void_tags`. Only ASCII letters are folded for
+that lookup. For example, `"BR"` covers `<br>`, while `"Ä"` and `"ä"`
+are distinct names. If the input has broken nesting, the validator
+reports `tag_nesting_skipped` once for the leaf. All other active checks
+still apply.
+
+See [native reuse rules](pipeline.md#native-answer-reuse) for the effect of
+changing these settings between runs.
+
+## Native context and glossary
+
+In a `schema_version = 10` context catalog, `[[rules]]` uses `match_on = "key"`
+or `"path"`. A key rule examines the final segment when it is a string. Array
+indices use the ordinary ancestor scan for a matching parent key. A path rule
+uses the human-readable structural path. `[[overrides]]` accepts a typed
+`key_path`, including `[]` for the root. Exact overrides win their slots and
+never inherit. The first applicable regex rule fills each remaining slot.
+Nearest ancestors fill unoccupied slots with the existing reduced priority.
+The final hints sort by effective descending priority and keep selection order
+on ties. Duplicate exact addresses for one slot are configuration errors.
+
+For example, a key rule matching `items` with priority 10 contributes an
+inherited hint at `items[0]` with priority 5 and parent `['items']`.
+
+The optional root `inherited_prefix` defaults to the empty string and is
+prepended literally once to each inherited instruction. Local and exact
+instructions retain their authored text. Template bodies substitute `{value}`
+once at each occurrence. Effective nonblank values preserve all decoded
+whitespace, punctuation and line breaks.
+
+Glossary matching uses case-insensitive Unicode word lookarounds. Transform
+searches the source string, and refine searches a known original string or
+its current draft when the original is unavailable. Selected pairs retain
+their JSON file order even when different terms have the same value. The
+native `{CONTEXT}` and `{GLOSSARY}` markers insert only the selected content.
+
+The [native prefix catalog](contracts/requests.md#2-prepared-prefix-catalog)
+binds each file and stage to the original JSON, entire effective context
+catalog, ordered glossary and content rules. A catalog differs from an absent
+resource even if it is empty. Reordering glossary entries can invalidate a
+prepared binding. See [prompts.md](prompts.md#native-v10-prompt-templates).
+
 Configuration files, split by what changes when you switch models:
 
 | File | Role |

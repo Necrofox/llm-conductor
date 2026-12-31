@@ -36,6 +36,9 @@ from llm_conductor.core.progress_types import (
 if TYPE_CHECKING:
     import sqlite3
 
+    from llm_conductor.l10n.native_request import NativeLeafRequest
+    from llm_conductor.migration_exchange import WorkEffects, WorkJob, WorkRefusal
+
 
 # ============================================================================
 # LOGGING INTERFACE (Logger ABC)
@@ -165,8 +168,16 @@ class UsageLedgerProtocol(Protocol):
 # ============================================================================
 # FILE OPERATIONS
 # ============================================================================
+class EvidenceReaderProtocol(Protocol):
+    """Read physical file evidence without allowing publication or removal."""
+
+    def file_digest(self, path: str) -> str: ...
+    def read_regular_bytes(self, file_path: str, max_retries: int = 3,
+                           retry_delay: float = 1.0) -> tuple[bytes, tuple[int, int] | None]: ...
+
+
 @runtime_checkable
-class FileOperationsProtocol(Protocol):
+class FileOperationsProtocol(EvidenceReaderProtocol, Protocol):
     """
     File operations used by the managers and the entry point.
 
@@ -181,7 +192,6 @@ class FileOperationsProtocol(Protocol):
     def create_directory(self, path: str) -> None: ...
     def move_directory(self, source: str, destination: str) -> None: ...
     def copy_file(self, source: str, destination: str) -> None: ...
-    def file_digest(self, path: str) -> str: ...
     def remove_path(self, path: str) -> None: ...
 
     def read_json(self, file_path: str) -> dict: ...
@@ -192,12 +202,46 @@ class FileOperationsProtocol(Protocol):
                           use_timeout: bool = True) -> None: ...
     def write_text_atomic(self, file_path: str, data: str, encoding: str = 'utf-8', *,
                           sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> None: ...
+    def write_guarded_text_atomic(self, file_path: str, data: str,
+                                   check_destination: Callable[[str], None], *,
+                                   before_commit: Callable[[], None]) -> None: ...
+    def write_fallback(self, path: str, data: dict | str, *, sync: bool) -> None: ...
     def write_json_with_retry(self, file_path: str, data: dict,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
     def write_text_with_retry(self, file_path: str, data: str,
                                max_retries: int = 3, retry_delay: float = 1.0, *,
                                sync: bool = True, on_written: Optional[Callable[[int], None]] = None) -> bool: ...
+
+
+class AccessProtocol(Protocol):
+    """Platform access checks used by atomic publication."""
+
+    def capture(self, path: str) -> dict[str, Any]: ...
+    def private(self, access: Mapping[str, Any]) -> bool: ...
+    def apply(self, path: str, access: Mapping[str, Any]) -> None: ...
+    def create(self, path: str, *, directory: bool = False) -> int: ...
+
+
+class ProtectedFileProtocol(FileOperationsProtocol, Protocol):
+    """IO boundary for recoverable migration of ordinary files and snapshots."""
+
+    def check_publication_access(self, path: str, access: dict[str, Any] | None) -> None: ...
+    def write_private_bytes(self, path: str, data: bytes) -> None: ...
+    def closed_directory(self, path: str, *, exclusive: bool = False) -> None: ...
+    def protected_copy(self, source: str, path: str, access: dict[str, Any] | None,
+                       check: Callable[[], None], *, exclusive: bool) -> None: ...
+    def remove_regular(self, path: str) -> None: ...
+    def create_text_if_absent(self, file_path: str, data: str) -> bool: ...
+
+
+class WorkMigrationProtocol(Protocol):
+    """Plan the entire work selection offline without installing any effects."""
+
+    def plan(self, jobs: tuple['WorkJob', ...]) -> 'tuple[WorkEffects, ...] | WorkRefusal':
+        """Return one decision per supplied job in order, or refuse the whole batch."""
+        ...
+
 
 class ResumeAuditSourceProtocol(Protocol):
     """Read accepted stages and the whole work from one snapshot."""
@@ -627,3 +671,88 @@ class ConfigProtocol(ProcessorConfigProtocol, CacheConfigProtocol, Protocol):
     def print_token_metrics(self) -> None: ...
     def print_leaf_outcome_banner(self) -> None: ...
     def failure_ratio_violations(self) -> List[Tuple[str, float]]: ...
+
+
+class PromptReadinessProtocol(Protocol):
+    """Validate authored prompt grammar for one selected native stage."""
+
+    def __call__(self, stage: str, system: str, user: str) -> Tuple[str, ...]: ...
+
+
+class NativeRequestEndpointProtocol(Protocol):
+    """Provider settings needed for native payload preparation."""
+
+    @property
+    def protocol(self) -> str: ...
+    @property
+    def model(self) -> str: ...
+    @property
+    def endpoint(self) -> str: ...
+
+
+class LeafTransportProtocol(HasLogger, HasDebugMode, Protocol):
+    """Per-run transport counters and resilience controls."""
+
+    @property
+    def metrics(self) -> MetricsProtocol: ...
+    @property
+    def usage_ledger(self) -> UsageLedgerProtocol: ...
+    @property
+    def circuit_breaker(self) -> CircuitBreakerProtocol: ...
+
+
+class NativeTransportEndpointProtocol(NativeRequestEndpointProtocol, Protocol):
+    """Only the connection settings required to send a prepared request."""
+
+    @property
+    def api_key(self) -> str | None: ...
+    @property
+    def timeout_seconds(self) -> int: ...
+    @property
+    def max_attempts(self) -> int: ...
+    @property
+    def retry_backoff_base(self) -> float: ...
+
+    def require_credentials(self, stage: str) -> None: ...
+
+
+class NativeRequestStageProtocol(Protocol):
+    """One native stage's effective generation settings."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def api(self) -> NativeRequestEndpointProtocol: ...
+    @property
+    def system(self) -> str: ...
+    @property
+    def user(self) -> str: ...
+
+    def transport_sampling(self) -> Dict[str, Any]: ...
+
+
+class NativeRequestKeyProtocol(Protocol):
+    """Supply the full native identity of an actual, nonpreliminary request."""
+
+    def __call__(self, request: 'NativeLeafRequest') -> str: ...
+
+
+class TomlReaderProtocol(Protocol):
+    """Read a TOML document through the configured file operations."""
+
+    def read_document(self, path: str, description: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]: ...
+    def parse_document(self, path: str, text: str, *, allow_utf8_bom: bool = False) -> Dict[str, Any]: ...
+
+
+class NativeReadServicesFactoryProtocol(Protocol):
+    """Create read-only command services using effective conductor settings."""
+
+    def __call__(self, timeout: int, threshold_mib: int, log_level: str
+                 ) -> Tuple[TomlReaderProtocol, FileOperationsProtocol, Logger]: ...
+
+
+class TemplateWriterProtocol(Protocol):
+    """Exclusive creation operations needed by native init."""
+
+    def create_directory(self, path: str) -> None: ...
+    def create_text_if_absent(self, file_path: str, data: str) -> bool: ...

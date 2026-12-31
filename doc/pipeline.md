@@ -3,6 +3,88 @@
 Operator-facing view of what happens to each string leaf. For architecture
 rationale kept locally, see `history/` on a maintainer checkout.
 
+## Native v10 request preparation
+
+The native job resolver compiles the selected authored prompts and resolves
+each profile, source/independent draft, context and glossary. For stages with
+an active `{REQUEST_PREFIX}`, it also reads one complete native catalog and
+verifies its owner, live dependency bindings and all required structural
+addresses before request handling. Prefix lookups use this checked snapshot.
+Read-only preparation rechecks inputs and guards before reporting success or
+publishing the explicitly requested preview.
+Each parser consumes the exact byte observation used for its input stamp.
+Default resource presence is captured with selection, including absence.
+Read-only preparation refuses changed stamps or a changed default selection.
+
+For each eligible string, the native request builder separates boundary
+whitespace, applies the selected mask policy and prepares reference original,
+context, glossary and prefix values. Refine reference masking uses an
+independent replacement map. The compiled template inserts these values
+literally, and the selected provider's wire builder produces the actual JSON
+body. Nothing automatically appends the input or adds block headings.
+
+The prepared request includes its structural address, current unmasked input,
+restoration data, effective content identity, context provenance and provider
+payload. The native preview, identity and leaf transport components consume
+that prepared body. The prepared catalog supplies inputs for a
+request. Its lookup records no accepted answer and does not warm the cache.
+Source, draft and request payload are stored as immutable material; consumers
+receive detached JSON views. A compiled template must match its effective
+stage and authored fields. Explicit preview publication pins the verified
+physical destination directory and rechecks the inputs and output guard
+before atomic replacement.
+See the [native authoring grammar](prompts.md#native-v10-prompt-templates)
+and [canonical request contract](contracts/requests.md).
+
+## Native answer reuse
+
+These v10 rules describe the development components and the accepted-state
+contract. The released commands below still use their existing storage.
+
+| Evidence | What it identifies |
+| --- | --- |
+| `stage_fingerprint` | Source tree and effective stage settings before leaf substitution |
+| `request_key` | Stage, protocol, endpoint, effective provider body, unmasked input and content rules |
+| `input_digest` | Full current stage input, including boundary whitespace |
+| `output_digest` | Full restored answer |
+
+The provider still receives an explicitly configured Ollama `keep_alive`.
+It controls model residency and is excluded from the key. Validation
+settings are excluded from both the request key and the stage fingerprint.
+
+For example, a four-character answer to a two-character input passes
+with a length ratio of 2 and zero extra characters. Lowering the ratio
+to 1 makes that answer ineligible. It stays in history. Restoring the
+ratio to 2 allows reuse if the record remains compatible, unexpired,
+unrevoked and unreplaced. Another profile may accept it throughout.
+
+Resume checks the full key and current policy for each candidate. For
+accepted work it also checks the typed file and leaf address, stage,
+input evidence and digest of the restored value. A rejected candidate
+consumes no HTTP attempt. Search continues until a hit or exhaustion.
+Each hit counts once as resume, cache hit or deduplication. Only a
+completed model call updates the consecutive-failure streak. The call
+that trips the breaker keeps its failure reason. Further calls are
+stopped. Native [transport diagnostics](contracts/reports.md#safe-diagnostics)
+omit URLs, provider bodies, prompts and exception text even in debug mode.
+
+Dependent refine requires an eligible transform at the same address in
+the current snapshot and the exact draft used for the request. Recheck
+the transform even when selecting refine alone. A missing dependency
+blocks the leaf. An explicit frozen draft has separate provenance and
+does not require transform. Offline final export reads only accepted
+work. It falls back to the eligible transform or the original as
+applicable. A frozen draft is never a fallback. A fallback does not
+complete a missing stage.
+
+Under the [review contract](contracts/state.md#review), a historical
+record can appear in review even if it fails today's final export checks.
+A correction applies to every matching accepted record in the work.
+Warnings identify the affected recipient and allow the edit. A single
+rejection, even outside the export selection, blocks the entire import
+and its preview. Undo restores history. Reuse checks the restored text
+again.
+
 ## Leaf processing (order)
 
 `publish` has a separate path from this inference walk: it reads one accepted

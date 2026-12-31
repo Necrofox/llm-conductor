@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add offline configuration migration from 1.1.4 and 1.1.5 to the internal
+  v10 command. Preserve release defaults, separate style and strict profiles,
+  check request compatibility and retain protected source copies for later
+  work selection. Preserve manifest resource choices and the origin of
+  local and prepared profiles across later selections. Job-dependent
+  templates require verification before installation. Preview JSON and
+  manifest selections together. Work
+  conversion is still pending, so selecting a job stops before installation.
+  The public command continues to use `--target`. See the
+  [migration guide](doc/migration.md#internal-command-status).
+
+- Compute native v10 request keys, stage fingerprints and dependency
+  digests from the effective inputs and generation settings. Share the
+  prepared payload between preview and inference. Recheck fresh and saved
+  answers under the current profile without changing request identity
+  when only validation settings change. Check proposed corrections against
+  every affected recipient, including those outside the review selection.
+  See [native answer reuse](doc/pipeline.md#native-answer-reuse).
+
+- Implement the native prompt compiler, literal markers and optional sections,
+  ordered glossary and context selection, and owner-bound prepared prefix
+  catalog validation. Share a native provider payload producer with
+  read-only request previews and the later identity, inference and migration
+  consumers. Add independent system escape vectors, production catalog
+  conformance tests and full frozen request payload replay. Verify exact-byte
+  input snapshots, preserve immutable request material, and guard external
+  preview publication against directory redirection.
+
+- Prepare versioned native configuration, profile and manifest readers,
+  template generation, command routing and job/work ownership checks for
+  the 1.2.0 CLI. Add read-only job preparation, independent profile
+  settings and configuration conformance tests. The native command cutover
+  and first-result acceptance require integration with the native pipeline
+  producers.
+
+- Define the [1.2.0 v10 contracts](doc/contracts.md) for managed TOML,
+  SQLite, request identities, reports, protected migration artifacts,
+  review, cache obligations and prepared request prefixes. Include
+  independent schema, grammar, identity, receipt and negative conformance
+  fixtures for the subsequent implementation tasks.
+- Freeze the supported v1.1.4 and v1.1.5 source interpretation and capture
+  reproducible offline request payloads, complete source keys, validation,
+  accepted state, cache ownership and recovery evidence. Keep historical
+  readers and semantic protocols isolated from ordinary CLI commands.
+
+### Fixed
+
+- Prevent native HTTP diagnostics from exposing URLs, response bodies
+  and exception text. Check protected line feeds before trimming replies
+  and reject ambiguous fragments that cannot be verified after restoration.
+  Preserve ASCII-only case folding for standalone tag names. Block dependent
+  refine when the transform is missing or no longer eligible in the current
+  snapshot.
+- Harden native job preparation against redirected stage views, foreign work,
+  pending migration guards, protected resource aliases and conflicting file
+  and directory roles. Validate canonical JSON material in originals and
+  frozen drafts, retain duplicate-key diagnostics and effective per-file
+  dry-run settings, honor command-specific cache access and conductor IO
+  limits, accept manifest/context UTF-8 BOMs, and reduce path alias checks
+  to indexed filesystem identities.
+- Refuse damaged or unsupported released SQLite layouts before migration
+  writes, including views substituted for required tables and inconsistent
+  revision/generation allocators. Preserve the historical high-water records
+  needed to prove later migrations. Check prepared state against the
+  destination's supported schema before publication.
+- Use released cache filenames, key versions, timestamps, reply decoding
+  and ownership rules for source transfer proof. Retain the stricter proof
+  requirement for historical timestamps and malformed tuple values.
+- Resolve v10 contract inconsistencies for historical empty context regexes,
+  native cache value/revocation evidence, confirmation and durability
+  receipts, exact digest length and typed structural addresses. Expand
+  regression and mutation checks for SQLite, cache, source isolation and
+  the normative schemas.
+
 ## [1.1.5] - 2026-12-15
 
 ### Added

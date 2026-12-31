@@ -1,0 +1,16 @@
+schema_version = 10
+
+[meta]
+name = "Refine support ticket titles"
+description = "Refine an independently supplied draft using the original request."
+
+[refine.prompts]
+user = '''
+Make the draft a concise support ticket title. Keep it unchanged if it is already suitable.
+{#ORIGINAL_TEXT}Original: {ORIGINAL_TEXT}
+{/ORIGINAL_TEXT}{#ORIGINAL_IS_MASKED}Original markers are reference only.
+{/ORIGINAL_IS_MASKED}{#GLOSSARY}Glossary: {GLOSSARY}
+{/GLOSSARY}Draft: {TEXT}
+'''
+
+# Select refine with an independent draft. Transform remains unfinished.

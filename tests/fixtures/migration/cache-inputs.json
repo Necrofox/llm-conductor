@@ -1,0 +1,382 @@
+{
+    "cases": [
+        {
+            "id": "v5-string",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "answer",
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": "answer"
+        },
+        {
+            "id": "v5-empty",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "",
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "",
+            "proof_text": ""
+        },
+        {
+            "id": "v5-array",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": [
+                    true,
+                    "edited"
+                ],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "edited",
+            "proof_text": "edited"
+        },
+        {
+            "id": "v5-short-array",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": [
+                    "first"
+                ],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "first",
+            "proof_text": null
+        },
+        {
+            "id": "v5-empty-array",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": [],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "original",
+            "proof_text": null
+        },
+        {
+            "id": "v5-missing-timestamp",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "answer"
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": null
+        },
+        {
+            "id": "v5-expired",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "answer",
+                "timestamp": -86300
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v5-future",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "answer",
+                "timestamp": 101
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": "answer"
+        },
+        {
+            "id": "v5-bad-timestamp",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": "answer",
+                "timestamp": true
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v5-malformed-type",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 5,
+                "value": {
+                    "value": "bad"
+                },
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v5-wrong-version",
+            "version": 5,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 11,
+                "value": "answer",
+                "timestamp": 100
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v6-string",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "answer",
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": "answer"
+        },
+        {
+            "id": "v6-empty",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "",
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "",
+            "proof_text": ""
+        },
+        {
+            "id": "v6-array",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": [
+                    true,
+                    "edited"
+                ],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "edited",
+            "proof_text": "edited"
+        },
+        {
+            "id": "v6-short-array",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": [
+                    "first"
+                ],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "first",
+            "proof_text": null
+        },
+        {
+            "id": "v6-empty-array",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": [],
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": "original",
+            "proof_text": null
+        },
+        {
+            "id": "v6-missing-timestamp",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "answer"
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": null
+        },
+        {
+            "id": "v6-expired",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "answer",
+                "timestamp": -86300
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v6-future",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "answer",
+                "timestamp": 101
+            },
+            "loaded": true,
+            "decoded": "answer",
+            "proof_text": "answer"
+        },
+        {
+            "id": "v6-bad-timestamp",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": "answer",
+                "timestamp": true
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v6-malformed-type",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 6,
+                "value": {
+                    "value": "bad"
+                },
+                "timestamp": 100
+            },
+            "loaded": true,
+            "decoded": null,
+            "proof_text": null
+        },
+        {
+            "id": "v6-wrong-version",
+            "version": 6,
+            "now": 100,
+            "expiry_days": 1,
+            "input_text": "original",
+            "entry": {
+                "cache_key_version": 11,
+                "value": "answer",
+                "timestamp": 100
+            },
+            "loaded": false,
+            "decoded": null,
+            "proof_text": null
+        }
+    ],
+    "ownership": [
+        {
+            "id": "confirmed-without-marker",
+            "entry": {
+                "value": "text"
+            },
+            "operation_id": "op",
+            "confirmed": true,
+            "owned": true
+        },
+        {
+            "id": "unconfirmed-matching",
+            "entry": {
+                "review_operation": "op"
+            },
+            "operation_id": "op",
+            "confirmed": false,
+            "owned": true
+        },
+        {
+            "id": "foreign-marker",
+            "entry": {
+                "review_operation": "other"
+            },
+            "operation_id": "op",
+            "confirmed": false,
+            "owned": false
+        },
+        {
+            "id": "no-entry",
+            "entry": null,
+            "operation_id": "op",
+            "confirmed": false,
+            "owned": false
+        }
+    ]
+}

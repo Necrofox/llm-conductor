@@ -32,11 +32,12 @@ _TOKEN = regex.compile(
 _ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 
-def validate_void_tag_names(names: tuple[str, ...]) -> None:
+def validate_void_tag_names(names: tuple[str, ...], *, setting: str = '[validation].void_tags') -> None:
     """Validate the configured names against the same grammar as the scanner.
 
     Args:
         names: The configured standalone tag names.
+        setting: Configuration location used in diagnostics.
 
     Raises:
         ConfigValidationError: A name does not match the supported grammar.
@@ -44,7 +45,7 @@ def validate_void_tag_names(names: tuple[str, ...]) -> None:
     for name in names:
         if _NAME_PATTERN.fullmatch(name) is None:
             raise ConfigValidationError(
-                f"Invalid [validation].void_tags name {name!r}; use a bare tag name"
+                f"Invalid {setting} name {name!r}; use a bare tag name"
             )
 
 

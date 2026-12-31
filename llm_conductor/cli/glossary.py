@@ -37,6 +37,14 @@ class GlossarySource:
         return f"Glossary: {self.path} ({self.origin}), {len(self.terms)} term(s)"
 
 
+def validate_glossary(data: object, path: str) -> Dict[str, str]:
+    """Validate ordered, decoded glossary material shared by both loaders."""
+    if not isinstance(data, dict) or not all(
+            isinstance(term, str) and isinstance(translation, str) for term, translation in data.items()):
+        raise TargetError(f"Glossary {path} must be a JSON object mapping terms to translation strings")
+    return data
+
+
 class GlossaryResolver:
     """Walks the lookup chain and loads the glossary it finds."""
 
@@ -103,7 +111,4 @@ class GlossaryResolver:
         except FileOperationError as e:
             raise TargetError(str(e)) from e
 
-        if not isinstance(data, dict) or not all(
-                isinstance(term, str) and isinstance(translation, str) for term, translation in data.items()):
-            raise TargetError(f"Glossary {path} must be a JSON object mapping terms to translation strings")
-        return GlossarySource(data, path, origin)
+        return GlossarySource(validate_glossary(data, path), path, origin)
