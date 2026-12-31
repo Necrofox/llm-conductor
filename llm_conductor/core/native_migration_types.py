@@ -60,6 +60,24 @@ class ArchiveRef:
 
 
 @dataclass(frozen=True)
+class ManifestResources:
+    """Effective released resources in row order, including explicit absence."""
+
+    context: str | None
+    glossary: str | None
+
+
+@dataclass(frozen=True)
+class ProfileProjection:
+    """Ordinary source projection behind a local copy or a work-bound profile."""
+
+    branch: str
+    ordinary_digest: str
+    primary: str | None = None
+    prepared_owner: str | None = None
+
+
+@dataclass(frozen=True)
 class PlannedFile:
     """One physical effect, with moves represented by two independent records.
 
@@ -78,6 +96,16 @@ class PlannedFile:
     dependencies: tuple[ArchiveRef, ...] = ()
     convert: Callable[[sqlite3.Connection], None] | None = field(default=None, repr=False)
     proof_dependencies: tuple[ArchiveRef, ...] = ()
+    manifest_resources: tuple[ManifestResources, ...] = ()
+    projection: ProfileProjection | None = None
+    pending_prompts: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def retained_sources(self) -> tuple[FileProof, ...]:
+        """Return original documents to snapshot and bind for this release."""
+        if self.source_version is None:
+            return ()
+        return self.sources or (self.target,)
 
     @property
     def references(self) -> tuple[ArchiveRef, ...]:
@@ -94,6 +122,7 @@ class VerifiedMigrationPlan:
     locks: tuple[str, ...] = ()
     inputs: tuple[FileProof, ...] = ()
     owners: tuple[tuple[str, str], ...] = ()
+    notices: tuple[str, ...] = ()
 
 
 @dataclass

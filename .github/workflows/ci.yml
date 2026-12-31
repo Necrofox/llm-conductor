@@ -101,7 +101,7 @@ jobs:
           python_bin=$(command -v python)
           probe() {
             sudo -n -u "$1" -- env LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
-              "$python_bin" -I -B - "$2" "$folder" < tools/check_migration_access.py
+              "$python_bin" -I -B - "$2" "${3:-$folder}" < tools/check_migration_access.py
           }
           check_access() {
             local current
@@ -115,3 +115,21 @@ jobs:
           check_access restored
           probe llmc-operator rewrite
           check_access rewritten
+
+          # Exercise released documents through the installed internal dispatcher.
+          for policy in mixed shared; do
+            project="$folder/$policy"
+            "${operator[@]}" mkdir -m 700 "$project"
+            "${operator[@]}" setfacl -m "u:$service_uid:--x" "$project"
+            probe llmc-operator seed "$project"
+            sources=("$project/llm.toml" "$project/shared.toml")
+            if [[ $policy == shared ]]; then
+              sources+=("$project/conductor.toml")
+            fi
+            "${operator[@]}" setfacl -m "u:$service_uid:r--" "${sources[@]}"
+            before=$("${operator[@]}" getfacl -pn "${sources[@]}")
+            probe llmc-operator "convert-$policy" "$project"
+            after=$("${operator[@]}" getfacl -pn "${sources[@]}")
+            diff -u <(echo "$before") <(echo "$after")
+            probe llmc-service "read-$policy" "$project"
+          done

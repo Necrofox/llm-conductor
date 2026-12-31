@@ -5,10 +5,8 @@ The 'init' command: commented templates of conductor.toml and llm.toml.
 Templates are rendered from the schema (llm_conductor/schema.py), so every key the
 loader accepts appears in them with its description and default.
 """
-import json
-import math
 import os
-from typing import Any, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from llm_conductor.constants import CONTEXT_FILENAME
 from llm_conductor.core.io import FileOperations, safe_write_file
@@ -26,64 +24,7 @@ from llm_conductor.schema import (
     FileSchema,
     Setting,
 )
-
-_LITERAL_DELIMITER = "'''"
-_DEL = "\x7f"
-
-
-def format_toml_value(value: Any) -> str:
-    """
-    Render a scalar or a list as a TOML value.
-
-    Strings become basic (double-quoted) strings: JSON escapes are a subset
-    of TOML ones, and DEL, which JSON leaves raw but TOML forbids, is
-    escaped separately.
-
-    Args:
-        value: bool, int, float, str, or a list/tuple of those.
-
-    Returns:
-        The TOML representation.
-
-    Raises:
-        TypeError: For any other type (tables are rendered by the caller).
-    """
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        if math.isnan(value):
-            return "nan"
-        if math.isinf(value):
-            return "inf" if value > 0 else "-inf"
-        return repr(value)
-    if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False).replace(_DEL, "\\u007f")
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(format_toml_value(item) for item in value) + "]"
-    raise TypeError(f"Cannot render {type(value).__name__} as a TOML value")
-
-
-def format_toml_multiline(value: str) -> str:
-    """
-    Render a string as a multi-line literal, kept byte for byte without escaping.
-
-    Falls back to a basic string when a literal cannot hold the text
-    (it contains ''' or control characters other than newline and tab, or
-    ends with a quote that would merge with the closing delimiter).
-
-    Args:
-        value: The string.
-
-    Returns:
-        The TOML representation.
-    """
-    has_control = any((ch < " " or ch == _DEL) and ch not in "\n\t" for ch in value)
-    if _LITERAL_DELIMITER in value or has_control or value.endswith("'"):
-        return format_toml_value(value)
-    # The newline right after the opening delimiter is trimmed by TOML parsers.
-    return f"{_LITERAL_DELIMITER}\n{value}{_LITERAL_DELIMITER}"
+from llm_conductor.toml_render import format_toml_multiline, format_toml_value
 
 
 class TomlTemplateRenderer:

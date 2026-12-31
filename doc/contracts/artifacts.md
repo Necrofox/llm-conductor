@@ -11,6 +11,7 @@ paths for every selected action, including destinations initially absent.
 | --- | --- | --- | --- |
 | Operator conductor configuration | conductor.toml (unversioned TOML) | conductor.toml, TOML 10 | Verify, snapshot and replace selected source config. Byte-stable current repeat. |
 | Model profile | llm.toml or custom name, unversioned | profile.toml default, custom names retained, TOML 10 | Resolve released defaults and explicit branch copies; archive the source and create/replace the planned target. At a different name retain the old file as historical material. An in-place conversion replaces only the selected profile. |
+| Direct 1.1.4 strict branch | Same original model and conductor | profile.strict.toml or a custom stem with .strict.toml | Preserve the separate branch and its source bindings. Create a protected local copy only when default selection and contained references cannot reach the chosen profile. Copies are independent after installation. |
 | Context catalog | context.toml or selected catalog, unversioned | TOML 10 | Convert rules, templates, overrides and inherited behavior; preserve explicit selection. |
 | Job manifest | unversioned targets TOML | jobs TOML 10 | Convert bindings and paths, preserving effective selections and relative location semantics. |
 | Glossary | JSON term/value map | same user JSON | Read-only input; canonical dependency preserves term order. No managed wrapper. |

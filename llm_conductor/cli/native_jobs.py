@@ -329,7 +329,8 @@ def _resolve_resource(value: str | None, base: str) -> str | None:
     return path
 
 
-def _explicit_path(value: str | None) -> str | None:
+def explicit_job_path(value: str | None) -> str | None:
+    """Validate an explicit job selector relative to the invocation directory."""
     if value is None:
         return None
     try:
@@ -355,8 +356,9 @@ def configured_read_services(conductor: NativeConductor, factory: NativeReadServ
                    conductor.log_level)
 
 
-def _read_json_material(path: str, description: str, snapshot: InputSnapshot, logger: Logger,
-                        *, warn_duplicates: bool) -> Any:
+def read_json_material(path: str, description: str, snapshot: InputSnapshot, logger: Logger,
+                       *, warn_duplicates: bool) -> Any:
+    """Validate the captured JSON tree before using it as input, draft or glossary."""
     try:
         value, duplicates = parse_json_with_duplicate_count(snapshot.text())
         if value is None:
@@ -380,7 +382,7 @@ class NativeJobResolver:
 
     def resolve(self, job_path: str, conductor_path: str, options: JobOptions) -> ResolvedJob:
         """Resolve paths and effective per-entry selections without reading job data."""
-        path = _explicit_path(job_path)
+        path = explicit_job_path(job_path)
         assert path is not None
         if not os.path.isfile(path):
             raise TargetError(f'Job {path} not found.')
@@ -401,10 +403,9 @@ class NativeJobResolver:
         except (FileOperationError, TargetError) as exc:
             raise ConfigValidationError(str(exc)) from exc
         selection_stamps = [(conductor_path, conductor_snapshot.stamp)]
-        base = os.path.dirname(path)
-        defaults = {candidate: os.path.isfile(candidate) for candidate in (
-            os.path.join(base, CONTEXT_FILENAME), os.path.join(base, GLOSSARY_FILENAME),
-            os.path.join(conductor_dir, CONTEXT_FILENAME), os.path.join(conductor_dir, PROFILE_FILENAME))}
+        defaults = {candidate: os.path.isfile(candidate)
+                    for candidate in self.default_paths(path, conductor_dir)}
+        manifest = None
         if extension == MANIFEST_EXTENSION:
             bootstrap = conductor.with_session(log_level=options.log_level, cache_dir=conductor.cache_dir,
                                                no_cache=options.no_cache)
@@ -417,9 +418,35 @@ class NativeJobResolver:
                                          snapshot=manifest_snapshot), path)
             except ConfigValidationError as exc:
                 raise TargetError(str(exc)) from exc
-            entries = self._manifest_entries(manifest, base, conductor_dir, defaults)
-            work = self._directory(manifest.get('work_dir'), base)
-            cache = self._directory(manifest.get('cache_dir'), base)
+        job = self.resolve_selection(path, conductor_path, conductor, options, manifest, defaults,
+                                     tuple(selection_stamps))
+        _, file_ops, logger = configured_read_services(job.conductor, self._services_factory)
+        job.layout.check_owner(file_ops, logger)
+        return job
+
+    @staticmethod
+    def default_paths(path: str, conductor_dir: str) -> tuple[str, ...]:
+        """List fallback candidates in the same order for live and planned jobs."""
+        base = os.path.dirname(path)
+        return tuple(dict.fromkeys((
+            os.path.join(base, CONTEXT_FILENAME), os.path.join(base, GLOSSARY_FILENAME),
+            os.path.join(conductor_dir, CONTEXT_FILENAME), os.path.join(conductor_dir, PROFILE_FILENAME))))
+
+    @classmethod
+    def resolve_selection(cls, path: str, conductor_path: str, conductor: NativeConductor, options: JobOptions,
+                          manifest: Mapping[str, Any] | None, defaults: Mapping[str, bool],
+                          selection_stamps: tuple[tuple[str, InputStamp], ...] = ()) -> ResolvedJob:
+        """Resolve validated documents and guard output paths without opening work state.
+
+        The caller supplies the exact default resource selection and checks ownership
+        separately. Migration can therefore verify prepared bytes before publication.
+        """
+        base = os.path.dirname(path)
+        conductor_dir = os.path.dirname(conductor_path)
+        if manifest is not None:
+            entries = cls._manifest_entries(manifest, base, conductor_dir, defaults)
+            work = cls._directory(manifest.get('work_dir'), base)
+            cache = cls._directory(manifest.get('cache_dir'), base)
             log_level = options.log_level or manifest.get('log_level')
             kind = 'manifest'
         else:
@@ -428,16 +455,16 @@ class NativeJobResolver:
                 raise TargetError(f'Unknown stage: {stage}')
             entries = (JobEntry(
                 path, os.path.basename(path), stage,
-                _explicit_path(options.profile) or os.path.join(conductor_dir, PROFILE_FILENAME),
-                _explicit_path(options.context) or _existing_resource(base, CONTEXT_FILENAME, defaults)
+                explicit_job_path(options.profile) or os.path.join(conductor_dir, PROFILE_FILENAME),
+                explicit_job_path(options.context) or _existing_resource(base, CONTEXT_FILENAME, defaults)
                 or _existing_resource(conductor_dir, CONTEXT_FILENAME, defaults),
-                _explicit_path(options.glossary) or _existing_resource(base, GLOSSARY_FILENAME, defaults),
+                explicit_job_path(options.glossary) or _existing_resource(base, GLOSSARY_FILENAME, defaults),
             ),)
-            work = _explicit_path(options.work_dir)
-            cache = _explicit_path(options.cache_dir)
+            work = explicit_job_path(options.work_dir)
+            cache = explicit_job_path(options.cache_dir)
             log_level = options.log_level
             kind = 'json'
-        self._check_entries(entries)
+        cls._check_entries(entries)
         work_root = work or os.path.join(conductor_dir, RESULT_DIR_NAME, os.path.basename(path))
         cache_root = cache or conductor.cache_dir
         require_no_migration(work_root)
@@ -449,10 +476,8 @@ class NativeJobResolver:
             require_no_migration(cache_root)
         default_resources = tuple(defaults)
         job = ResolvedJob(path, conductor_path, conductor, layout, entries, default_resources,
-                          tuple(defaults.items()), tuple(selection_stamps))
+                          tuple(defaults.items()), selection_stamps)
         job.layout.check_paths(job.protected_inputs, (entry.relative_path for entry in entries), include_cache=include_cache)
-        _, file_ops, logger = configured_read_services(conductor, self._services_factory)
-        job.layout.check_owner(file_ops, logger)
         return job
 
     @staticmethod
@@ -594,7 +619,7 @@ class NativeJobResolver:
             if entry.glossary_path is not None:
                 glossary_key = canonical_path(entry.glossary_path)
                 if glossary_key not in glossaries:
-                    material = _read_json_material(entry.glossary_path, 'glossary', capture(entry.glossary_path),
+                    material = read_json_material(entry.glossary_path, 'glossary', capture(entry.glossary_path),
                                                    logger, warn_duplicates=warn_duplicates)
                     terms = validate_glossary(material, entry.glossary_path)
                     glossaries[glossary_key] = MappingProxyType(terms)
@@ -607,11 +632,11 @@ class NativeJobResolver:
                     glossary_selectors[glossary_key] = NativeGlossary.compile(glossary)
             except (ValueError, TypeError) as exc:
                 raise TargetError(f'Invalid context or glossary material for {entry.relative_path}.') from exc
-            original = _read_json_material(entry.input_path, 'job input', capture(entry.input_path), logger,
+            original = read_json_material(entry.input_path, 'job input', capture(entry.input_path), logger,
                                            warn_duplicates=warn_duplicates)
             draft = None
             if entry.draft_path is not None:
-                draft = _read_json_material(entry.draft_path, 'frozen draft', capture(entry.draft_path), logger,
+                draft = read_json_material(entry.draft_path, 'frozen draft', capture(entry.draft_path), logger,
                                             warn_duplicates=warn_duplicates)
                 issues = compare_json_structure(original, draft)
                 if not issues:

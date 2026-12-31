@@ -3479,6 +3479,30 @@
         "migration_artifact": {
             "type": "object",
             "properties": {
+                "manifest_resources": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "context": {"type": ["string", "null"], "minLength": 1},
+                            "glossary": {"type": ["string", "null"], "minLength": 1}
+                        },
+                        "required": ["context", "glossary"],
+                        "additionalProperties": false
+                    }
+                },
+                "projection": {
+                    "type": "object",
+                    "properties": {
+                        "branch": {"enum": ["style", "strict"]},
+                        "ordinary_digest": {"$ref": "#/$defs/digest"},
+                        "primary": {"type": ["string", "null"], "minLength": 1},
+                        "prepared_owner": {"oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]}
+                    },
+                    "required": ["branch", "ordinary_digest", "primary", "prepared_owner"],
+                    "additionalProperties": false
+                },
                 "artifact_id": {
                     "type": "string",
                     "minLength": 1

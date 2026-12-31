@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add offline configuration migration from 1.1.4 and 1.1.5 to the internal
+  v10 command. Preserve release defaults, separate style and strict profiles,
+  check request compatibility and retain protected source copies for later
+  work selection. Preserve manifest resource choices and the origin of
+  local and prepared profiles across later selections. Job-dependent
+  templates require verification before installation. Preview JSON and
+  manifest selections together. Work
+  conversion is still pending, so selecting a job stops before installation.
+  The public command continues to use `--target`. See the
+  [migration guide](doc/migration.md#internal-command-status).
+
 - Compute native v10 request keys, stage fingerprints and dependency
   digests from the effective inputs and generation settings. Share the
   prepared payload between preview and inference. Recheck fresh and saved

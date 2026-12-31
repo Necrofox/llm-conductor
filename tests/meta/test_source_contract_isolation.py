@@ -116,3 +116,43 @@ with patch.dict(os.environ, {'LLMC_CONFIG': str(root / 'conductor.toml')}), \
     assert not http.calls
 """
     subprocess.run([sys.executable, '-B', '-c', script, str(tmp_path)], cwd=ROOT, check=True, timeout=60)
+
+
+def test_v10_dispatch_loads_released_readers_only_for_explicit_migration(tmp_path):
+    script = r"""
+import sys
+from pathlib import Path
+
+from llm_conductor.cli.main import _dispatch_native
+from llm_conductor.constants import NATIVE_SETUP_MARKERS
+from llm_conductor.core.io import FileOperations
+
+root = Path(sys.argv[1])
+config = ['--config', str(root / 'conductor.toml')]
+profile = str(root / 'profile.toml')
+job = ['--job', str(root / 'input.json')]
+package = ['--package', str(root / 'package.json')]
+io = FileOperations()
+
+def isolated(args, expected):
+    assert _dispatch_native([*config, *args]) == expected, args
+    assert 'llm_conductor.cli.migration_cli' not in sys.modules, args
+    assert not any(name.startswith('llm_conductor.source_contracts') for name in sys.modules), args
+
+isolated(['init'], 0)
+text = io.read_text_with_retry(profile)
+for marker in NATIVE_SETUP_MARKERS:
+    text = text.replace(marker, 'Instructions')
+io.write_text_atomic(profile, text)
+io.write_text_atomic(job[1], '{"line":"Hello"}')
+isolated(['validate'], 0)
+isolated(['run', *job, '--dry-run'], 0)
+isolated(['export', *job], 1)
+isolated(['review', 'export', *job, *package], 1)
+isolated(['review', 'import', *job, *package, '--dry-run'], 1)
+isolated(['review', 'undo', *job, '--dry-run'], 1)
+assert _dispatch_native([*config, 'migrate', '--dry-run']) == 0
+assert 'llm_conductor.cli.migration_cli' in sys.modules
+assert 'llm_conductor.source_contracts.schema_115' in sys.modules
+"""
+    subprocess.run([sys.executable, '-B', '-c', script, str(tmp_path)], cwd=ROOT, check=True, timeout=60)

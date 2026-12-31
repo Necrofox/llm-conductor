@@ -6,6 +6,7 @@ atomic write, retry, fallback save, safe_read_file/safe_write_file.
 import json
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
@@ -472,6 +473,45 @@ def test_timed_out_preparation_cannot_replace_a_newer_file(tmp_path, file_ops, m
     finally:
         release.set()
         assert finished.wait(5)
+
+
+@pytest.mark.parametrize('exists', [False, True])
+def test_timed_out_worker_cannot_publish_without_a_competing_writer(tmp_path, file_ops, monkeypatch, exists):
+    target = tmp_path / 'state'
+    if exists:
+        file_ops.write_text_atomic(str(target), 'original', sync=False)
+    prepared = threading.Event()
+    release = threading.Event()
+    workers = []
+    published = Mock()
+
+    def before_commit():
+        prepared.set()
+        assert release.wait(5)
+
+    def deadline(func, *args):
+        workers.append(pool.submit(func))
+        assert prepared.wait(5)
+        raise ConductorTimeoutError('deadline during preparation')
+
+    # Keep the destination unchanged so the external-change check cannot mask
+    # a missing cancellation check at the publication boundary.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        monkeypatch.setattr(io_module, 'run_with_timeout', deadline)
+        try:
+            with pytest.raises(ConductorTimeoutError, match='deadline during preparation'):
+                file_ops._write_atomic(str(target), 'utf-8', lambda stream: stream.write('late'), sync=False,
+                                       before_commit=before_commit, on_written=published)
+        finally:
+            release.set()
+        worker, = workers
+        worker.result(timeout=5)
+    if exists:
+        assert target.read_bytes() == b'original'
+    else:
+        assert not target.exists()
+    published.assert_not_called()
+    assert _temp_leftovers(tmp_path) == []
 
 
 def test_timeout_waits_for_a_replacement_already_in_progress(tmp_path, file_ops, monkeypatch):

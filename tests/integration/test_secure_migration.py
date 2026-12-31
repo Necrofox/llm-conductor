@@ -20,7 +20,7 @@ from llm_conductor.core.access import platform, require_private
 from llm_conductor.core.io import FileOperations, safe_write_file
 from llm_conductor.core.locking import FileLock
 from llm_conductor.core.migration_archive import resolve_source
-from llm_conductor.core.migration_journal import validate
+from llm_conductor.core.migration_journal import artifact_ids, validate
 from llm_conductor.core.migration_recovery import recover
 from llm_conductor.core.native_migration import apply
 from llm_conductor.core.native_migration_types import (
@@ -73,6 +73,202 @@ def _plan(root, *, db=False):
 
 def _tree(root):
     return {p.relative_to(root): p.read_bytes() if p.is_file() else None for p in root.rglob('*')}
+
+
+def _config_plan(root, *, split=False):
+    version = '1.1.4' if split else '1.1.5'
+    conductor = root / 'conductor.toml'
+    profile = root / ('custom.toml' if split else 'llm.toml')
+    IO.write_text_atomic(str(conductor), 'validation')
+    IO.write_text_atomic(str(profile), SECRET)
+    settings = FileProof.read(str(conductor), IO)
+    model = FileProof.read(str(profile), IO)
+    files = [PlannedFile(settings, 'conductor', 'replace', b'new settings', source_version=version)]
+    if split:
+        files.append(PlannedFile(model, 'profile', 'replace', b'style', sources=(model, settings),
+                                 source_version=version))
+    new = root / ('custom.strict.toml' if split else 'profile.toml')
+    files.append(PlannedFile(FileProof.read(str(new), IO), 'profile', 'create',
+                             b'strict' if split else b'converted', sources=(model, settings),
+                             source_version=version))
+    return VerifiedMigrationPlan(str(root), tuple(files))
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('split', [False, True])
+def test_config_contributors_use_the_original_snapshot(tmp_path, reverse, split):
+    plan = _config_plan(tmp_path, split=split)
+    created = plan.files[-1]
+    if reverse:
+        plan = replace(plan, files=plan.files[::-1])
+    before = _tree(tmp_path)
+    assert apply(plan, IO, dry_run=True).code == 0
+    assert _tree(tmp_path) == before
+    result = apply(plan, IO)
+    assert result.code == 0, result
+    journal = _journal(result)
+    assert journal['state'] == 'COMMITTED' and not journal['prior_archives']
+    assert result.private_paths == [created.target.path]
+    require_private(created.target.path)
+    for item in plan.files:
+        assert IO.read_regular_bytes(item.target.path)[0] == item.payload
+        if item.target.destination:
+            assert platform.capture(item.target.path) == item.target.destination.access
+    if not split:
+        assert IO.read_regular_bytes(str(tmp_path / 'llm.toml'))[0] == before[Path('llm.toml')]
+    retained = [entry for entry in journal['archives'] if 'source' in entry['roles']]
+    assert len(retained) == len(created.sources)
+    for source in created.sources:
+        entry, = [e for e in retained if e['source_path'] == source.path]
+        links = [b for b in journal['source_bindings'] if b['original_path'] == source.path]
+        expected = [f.target.path for f in plan.files if source in (f.sources or (f.target,))]
+        assert sorted(b['target_path'] for b in links) == sorted(expected)
+        ref = ArchiveRef(journal['operation_id'], entry['archive_id'], source.digest)
+        assert all(ArchiveRef(**b['source_ref']) == ref and b['source_version'] == created.source_version
+                   for b in links)
+        original = resolve_source(str(tmp_path), ref, IO)
+        assert IO.read_regular_bytes(original)[0] == before[Path(source.path).relative_to(tmp_path)]
+        if source.path in expected:
+            effect, = [a for a in journal['artifacts'] if a['old_path'] == source.path]
+            assert entry['roles'] == ['source', 'recovery']
+            assert ArchiveRef(**effect['backup']) == ref
+        else:
+            assert entry['roles'] == ['source']
+
+
+@pytest.mark.parametrize('case', [
+    'kind', 'target', 'missing_version', 'unbound', 'version', 'owner', 'missing_self', 'stale', 'input', 'shared',
+])
+def test_config_contributor_conflicts_precede_any_write(tmp_path, case):
+    plan = _config_plan(tmp_path)
+    origin, consumer = plan.files
+    model, settings = consumer.sources
+    if case == 'kind':
+        origin = replace(origin, artifact_kind='context')
+    elif case == 'target':
+        consumer = replace(consumer, artifact_kind='manifest')
+    elif case == 'missing_version':
+        origin = replace(origin, source_version=None)
+        consumer = replace(consumer, source_version=None)
+    elif case == 'unbound':
+        consumer = replace(consumer, source_version=None)
+    elif case == 'version':
+        consumer = replace(consumer, source_version='1.1.4')
+    elif case == 'owner':
+        consumer = replace(consumer, owner_digest='a' * 64)
+    elif case == 'missing_self':
+        origin = replace(origin, sources=(model,))
+    elif case == 'stale':
+        IO.write_text_atomic(settings.path, 'other settings')
+        origin = replace(origin, target=FileProof.read(settings.path, IO))
+    elif case == 'input':
+        plan = replace(plan, inputs=(settings,))
+    elif case == 'shared':
+        path = Path(consumer.target.path)
+        path.write_bytes(b'shared')
+        if os.name != 'nt':
+            path.chmod(0o640)
+        assert not platform.private(platform.capture(str(path)))
+        original = FileProof.read(str(path), IO)
+        consumer = replace(consumer, target=original, sources=(original, settings), action='replace')
+    plan = replace(plan, files=(origin, consumer))
+    before = _tree(tmp_path)
+    for preview in (True, False):
+        result = apply(plan, IO, dry_run=preview)
+        assert result.code == 2 and not result.journals
+        assert _tree(tmp_path) == before
+
+
+def test_shared_config_contributors_create_private_profile(tmp_path):
+    shared = tmp_path / 'settings.toml'
+    profile = tmp_path / 'model.toml'
+    for path in (shared, profile):
+        path.write_bytes(b'old')
+        if os.name != 'nt':
+            path.chmod(0o640)
+        assert not platform.private(platform.capture(str(path)))
+    settings = FileProof.read(str(shared), IO)
+    model = FileProof.read(str(profile), IO)
+    new = FileProof.read(str(tmp_path / 'new.toml'), IO)
+    plan = VerifiedMigrationPlan(str(tmp_path), (
+        PlannedFile(settings, 'conductor', 'replace', b'new', source_version='1.1.5'),
+        PlannedFile(new, 'profile', 'create', b'combined', sources=(settings, model), source_version='1.1.5'),
+    ))
+    result = apply(plan, IO)
+    assert result.code == 0 and result.private_paths == [new.path]
+    assert platform.capture(settings.path) == settings.destination.access
+    require_private(new.path)
+
+
+def test_config_change_after_first_install_blocks_next_target(tmp_path):
+    plan = _config_plan(tmp_path)
+    origin, consumer = plan.files
+
+    def edit():
+        if IO.read_regular_bytes(origin.target.path)[0] == origin.payload:
+            IO.write_text_atomic(origin.target.path, 'operator edit')
+
+    result = apply(plan, IO, checkpoint=edit)
+    assert result.code != 0
+    assert IO.read_regular_bytes(origin.target.path)[0] == b'operator edit'
+    assert not Path(consumer.target.path).exists()
+    assert _journal(result)['state'] != 'COMMITTED'
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('forced', [False, True])
+def test_config_restore_between_replacements(tmp_path, reverse, forced):
+    plan = _config_plan(tmp_path, split=True)
+    settings, style, strict = plan.files
+    if reverse:
+        plan = replace(plan, files=(strict, style, settings))
+    before = _tree(tmp_path)
+
+    def stop():
+        if IO.read_regular_bytes(style.target.path)[0] == style.payload:
+            raise RunInterrupted('SIGINT', forced=forced)
+
+    result = apply(plan, IO, checkpoint=stop)
+    assert result.code == 130 and result.stopped
+    if forced:
+        assert _journal(result)['state'] == 'APPLYING'
+        pending = _tree(tmp_path)
+        assert recover(str(tmp_path), IO, dry_run=True).code == 2
+        assert _tree(tmp_path) == pending
+        assert recover(str(tmp_path), IO).recovered
+    assert _journal(result)['state'] == 'RESTORED'
+    for original in (settings, style):
+        path = original.target.path
+        assert IO.read_regular_bytes(path)[0] == before[Path(path).relative_to(tmp_path)]
+        assert platform.capture(path) == original.target.destination.access
+    assert not Path(strict.target.path).exists()
+    assert not list(tmp_path.glob('*.migration.json'))
+
+
+@pytest.mark.parametrize('change', ['kind', 'binding', 'backup', 'guard_alias'])
+def test_config_cross_references_must_match_the_original_effect(tmp_path, change):
+    result = apply(_config_plan(tmp_path), IO)
+    assert result.code == 0
+    journal = _journal(result)
+    origin, _ = journal['artifacts']
+    if change == 'kind':
+        origin['artifact_kind'] = journal['source_bindings'][0]['artifact_kind'] = 'context'
+    elif change == 'binding':
+        del journal['source_bindings'][0]
+    elif change == 'guard_alias':
+        guard, = [g for g in journal['guards'] if g['path'] == origin['old_path']]
+        guard['path'] = str(tmp_path / 'CONDUCTOR.toml')
+    else:
+        # A second, byte-identical recovery copy cannot replace the source reference.
+        saved, = [a for a in journal['archives'] if 'recovery' in a['roles']]
+        duplicate = 'a' * 32
+        journal['archives'].append(dict(saved, archive_id=duplicate, roles=['recovery'],
+                                        relative_path=f'recovery/{duplicate}'))
+        origin['backup'] = dict(origin['backup'], archive_id=duplicate)
+    for record, identifier in zip(journal['artifacts'], artifact_ids(journal), strict=True):
+        record['artifact_id'] = identifier
+    with pytest.raises(ProgressError, match='Invalid migration journal'):
+        validate(result.paths[0], journal)
 
 
 def _stop(root, plan, *, forced=True):
@@ -157,7 +353,8 @@ def test_interrupt_and_recovery_cli(tmp_path, forced, capsys):
     with closing(IO.open_sqlite(str(tmp_path / 'progress.sqlite'), readonly=True)) as db:
         assert db.execute('SELECT value FROM data').fetchall() == [('old',)]
     assert recover(str(tmp_path), IO).code == 0
-    assert _dispatch_native(args) == 1
+    # A fresh invocation now reaches configuration validation after recovery.
+    assert _dispatch_native(args) == 3
     assert SECRET not in str(capsys.readouterr())
 
 

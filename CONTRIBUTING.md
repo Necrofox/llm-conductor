@@ -154,20 +154,26 @@ publication. No service credentials or model endpoint are needed.
 ```bash
 python -m pytest -q tests/integration/test_secure_migration.py tests/integration/test_secure_migration_recovery.py tests/system/test_native_recovery_process.py
 python -m tools.smoke_native_recovery
+python -m tools.smoke_native_migration
+python -m pytest -q tests/unit/test_migration_selection.py tests/integration/test_migration_acceptance.py tests/system/test_configuration_migration_process.py
 python tools/mutation_check.py secure_guard_owner secure_external_acl secure_late_digest secure_prepared_guard secure_durability secure_commit secure_fallback secure_recovery_selection secure_recovery_create secure_recovery_access secure_recovery_early upgrade_guard_ignored upgrade_recovery_overwrites_edit
 ```
 
 For a Windows packaging check, run the ordinary executable smoke test
-above. Then build the internal recovery probe from the repository root.
+above. Then build the two internal probes from the repository root.
 
 ```powershell
 pyinstaller --clean --noconfirm --onefile --paths . --specpath build tools/smoke_native_recovery.py
 .\dist\smoke_native_recovery.exe
+pyinstaller --clean --noconfirm --onefile --paths . --specpath build tools/smoke_native_migration.py
+.\dist\smoke_native_migration.exe
 ```
 
-Keep these results separate. The second binary exercises a synthetic
-interrupted operation through the internal dispatcher. It is a test tool
-and must not be published with the release.
+Keep these results separate. The recovery probe restores an interrupted
+operation. The migration probe uses disposable 1.1.4 and 1.1.5 settings
+to check both previews, installation, repeat and job refusal. It checks
+terminal output and credential handling. Both probes are test tools.
+Do not publish them with the release.
 
 ### Two-account access check
 
@@ -180,6 +186,14 @@ original after each operator step. The service must read the expected
 shared bytes and get a permission error for the private catalog when it
 exists. Missing ACL support fails the job. The log records both UIDs, the
 original ACL and the outcome of each step.
+
+The same job also runs the installed migrator on two disposable projects.
+Both grant the service read access to the original model files. With a
+private conductor, updating a shared custom profile must fail before any
+write. Creating a private composite profile must succeed. With matching
+grants on both inputs, an in-place conversion must preserve service access.
+The second UID reads the resulting shared files and tests denial on the
+private conductor and composite profile.
 
 For a manual check on Linux or Windows, follow the same sequence.
 Use two distinct non-administrator accounts on a disposable local volume
@@ -203,6 +217,21 @@ checkout for each row. Use the same absolute directory each time.
 | `restored` | Service | Original shared contents are readable. |
 | `rewrite` | Operator | A new installation and ordinary atomic replacements succeed. |
 | `rewritten` | Service | Shared contents remain readable and the private file still denies access. |
+
+For the configuration cases, use two more empty operator-owned directories.
+Allow the service to traverse each directory. Run `seed` as the operator in
+each one, then grant the service explicit read access to the files listed
+below. Keep all other files private. Run each pair of steps against the
+same directory and compare the source ACLs before and after conversion.
+
+| Readable files after seeding | Operator step | Service step |
+| --- | --- | --- |
+| `llm.toml`, `shared.toml` | `convert-mixed` | `read-mixed` |
+| `llm.toml`, `shared.toml`, `conductor.toml` | `convert-shared` | `read-shared` |
+
+The mixed case first checks that both preview and installation reject a
+shared destination. It then creates a private `profile.toml` from the
+default sources. The shared case upgrades `shared.toml` in place.
 
 A missing control, an unexpected read or a missing private file fails the
 probe. Preserve the results with the OS, filesystem and access setup.

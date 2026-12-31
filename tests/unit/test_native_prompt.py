@@ -74,3 +74,10 @@ def test_selected_empty_resource_warns_even_if_no_leaf_values():
 def test_unknown_stage_cannot_compile_native_prompt():
     with pytest.raises(PromptSyntaxError, match='unsupported native prompt stage'):
         compile_prompt('unknown', '', '{TEXT}')
+
+
+def test_escaped_catalog_and_task_examples_do_not_create_live_dependencies():
+    prompt = compile_prompt('transform', '{{KEY_PATH}}', '{{REQUEST_PREFIX}}{{TEXT}}{TEXT}')
+    assert not prompt.uses_prefix and not prompt.repeated_markers
+    assert prompt.system == '{KEY_PATH}'
+    assert prompt.render({'TEXT': '<TARGET_LANGUAGE>'}) == '{REQUEST_PREFIX}{TEXT}<TARGET_LANGUAGE>'

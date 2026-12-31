@@ -11,6 +11,7 @@ from llm_conductor.constants import (
     ARCHIVE_SOURCE,
     EXIT_CODE_PRIORITY,
     JOURNAL_FIELDS,
+    MIGRATION_BRANCHES,
     MIGRATION_DIRECTORY,
     MIGRATION_FORMAT_VERSION,
     MIGRATION_GUARD_SUFFIX,
@@ -21,6 +22,7 @@ from llm_conductor.constants import (
     MIGRATION_PHASE_PREPARED,
     MIGRATION_PHASE_RESTORED,
     MIGRATION_PHASE_RESTORING,
+    MIGRATION_PROFILE_SOURCE_KINDS,
     MIGRATION_READ_ONLY_KINDS,
     MIGRATION_REMOVABLE_KINDS,
     MIGRATION_WRITABLE_KINDS,
@@ -71,6 +73,12 @@ def valid_action(kind: str, action: str) -> bool:
     if action == 'remove':
         return kind in MIGRATION_REMOVABLE_KINDS
     return action in ('replace', 'create') and kind in MIGRATION_WRITABLE_KINDS
+
+
+def valid_profile_contribution(source_kind: str, target_kind: str, action: str) -> bool:
+    """Limit reuse of a replaced document to its original profile or validation settings."""
+    return (source_kind in MIGRATION_PROFILE_SOURCE_KINDS and target_kind == 'profile'
+            and action in ('create', 'replace', 'unchanged'))
 
 
 def artifact_ids(journal: Document) -> list[str]:
@@ -129,7 +137,8 @@ def _digest(value: Any) -> bool:
 
 
 def _fields(item: Any, name: str, path: str) -> None:
-    require(isinstance(item, dict) and item.keys() == JOURNAL_FIELDS[name], path)
+    optional = {'manifest_resources', 'projection'} if name == 'migration_artifact' else set()
+    require(isinstance(item, dict) and item.keys() - optional == JOURNAL_FIELDS[name], path)
     for key, value in item.items():
         if key.endswith('digest') and value is not None:
             require(_digest(value), path)
@@ -160,6 +169,30 @@ def _ref(item: Document, path: str) -> None:
     _fields(item, 'archive_reference', path)
     require(_digest(item['digest']) and valid_native_relative_path(item['operation_id'])
             and '/' not in item['operation_id'], path)
+
+
+def _configuration_evidence(item: Document, guards: dict[str, str], path: str) -> None:
+    """Keep selection metadata closed and tied to the guarded operation."""
+    if 'manifest_resources' in item:
+        rows = item['manifest_resources']
+        require(item['artifact_kind'] == 'manifest' and item['action'] == 'replace'
+                and isinstance(rows, list) and rows, path)
+        for row in rows:
+            require(isinstance(row, dict) and row.keys() == {'context', 'glossary'}, path)
+            for resource in row.values():
+                if resource is not None:
+                    require(guards.get(physical(resource)) == resource, path)
+    if 'projection' in item:
+        data = item['projection']
+        require(item['artifact_kind'] == 'profile' and item['action'] in ('create', 'replace', 'unchanged')
+                and isinstance(data, dict)
+                and data.keys() == {'branch', 'ordinary_digest', 'primary', 'prepared_owner'}
+                and data['branch'] in MIGRATION_BRANCHES and _digest(data['ordinary_digest']), path)
+        primary = data['primary']
+        if primary is not None:
+            require(guards.get(physical(primary)) == primary and primary != item['new_path']
+                    and item['dependencies'], path)
+        require(_digest(data['prepared_owner']) or (data['prepared_owner'] is None and primary is not None), path)
 
 
 def _validate(path: str, journal: Document) -> None:
@@ -195,12 +228,12 @@ def _validate(path: str, journal: Document) -> None:
     for ref in journal['prior_archives']:
         _ref(ref, path)
     require(len(set(map(physical, journal['locks']))) == len(journal['locks']), path)
-    guards: set[str] = set()
+    guards: dict[str, str] = {}
     for guard in journal['guards']:
         _fields(guard, 'guard', path)
         key = physical(guard['path'])
         require(key not in guards and guard['journal_path'] == path and guard['operation_id'] == operation, path)
-        guards.add(key)
+        guards[key] = guard['path']
     for field, name, identifier in (('archives', 'archive_entry', 'archive_id'),
                                     ('artifacts', 'migration_artifact', 'artifact_id'),
                                     ('source_bindings', 'source_binding', 'binding_id')):
@@ -229,14 +262,25 @@ def _validate(path: str, journal: Document) -> None:
             require(entry['source_path'] and entry['source_version'], path)
     indexed = {entry['archive_id']: entry for entry in journal['archives']}
     effects = {item['new_path'] or item['old_path']: item for item in journal['artifacts']}
+    in_place = {b['original_path']: b['source_ref'] for b in journal['source_bindings']
+                if b['original_path'] == b['target_path']}
     used: set[str] = set()
     for binding in journal['source_bindings']:
-        require(physical(binding['original_path']) in guards, path)
+        # Bindings and effects must use the same spelling as the guard, even
+        # on case-insensitive filesystems. Their journal links use exact paths.
+        require(guards.get(physical(binding['original_path'])) == binding['original_path'], path)
         physical(binding['target_path'])
         require(binding['source_version'] in NATIVE_SOURCE_VERSIONS and binding['artifact_kind'] in NATIVE_ARTIFACT_KINDS
                 and _digest(binding['source_digest']), path)
         _ref(binding['source_ref'], path)
         target = effects[binding['target_path']]
+        origin = effects.get(binding['original_path'])
+        if origin is not None and origin is not target and origin['action'] in ('create', 'replace'):
+            require(origin['action'] == 'replace'
+                    and valid_profile_contribution(origin['artifact_kind'], target['artifact_kind'], target['action'])
+                    and binding['source_ref'] == origin['backup'] == in_place.get(binding['original_path'])
+                    and binding['source_digest'] == origin['before_digest']
+                    and binding['owner_digest'] == origin['owner_digest'], path)
         require(binding['target_digest'] == target['after_digest']
                 and binding['artifact_kind'] == target['artifact_kind']
                 and binding['owner_digest'] == target['owner_digest']
@@ -259,10 +303,12 @@ def _validate(path: str, journal: Document) -> None:
             _ref(ref, path)
     targets: set[str] = set()
     for item in journal['artifacts']:
+        _configuration_evidence(item, guards, path)
         action = item['action']
         address = item['new_path'] or item['old_path']
         key = physical(address)
-        require(key in guards and key not in targets and item['artifact_kind'] in NATIVE_ARTIFACT_KINDS, path)
+        require(guards.get(key) == address and key not in targets
+                and item['artifact_kind'] in NATIVE_ARTIFACT_KINDS, path)
         targets.add(key)
         require(valid_action(item['artifact_kind'], action)
                 and item['old_path'] == (None if action == 'create' else address)

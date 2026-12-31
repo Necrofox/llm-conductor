@@ -71,6 +71,10 @@ layout as the frozen exe). After `pip install`: `llm-conductor …`.
 
 ### Explicit upgrade
 
+The public command below accepts `--target`. The [internal v10 migration
+route](migration.md#internal-command-status) uses `--job` and currently
+installs configuration only.
+
 `migrate` converts released 1.1.4 profiles and selected compatible work to the
 single-profile format. Start with `migrate --target job.toml --dry-run`, then
 repeat without `--dry-run`. Repeat `--target` to select multiple works in one
@@ -172,9 +176,6 @@ Use the upgrading executable for recovery; do not run the old release against
 a partially applied set. Do not edit or delete the recovery evidence while
 an operation is pending. A committed migration keeps its backups.
 
-For the upcoming v10 recovery rules and archive roles, see the
-[protected migration guide](migration.md).
-
 Exit codes are 0 for a compatible preview or completed operation, 2 for an
 invalid/incompatible set, a failed operation or required recovery, 7 for a
 competing writer, and 130 for interruption. Dry-run creates no locks, logs,
@@ -183,6 +184,46 @@ backups, journal, progress or output files.
 `--version` reports the version generated at build/install time. A fresh
 checkout without generated version metadata reports `0.0.0+unknown`.
 See [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-builds) for dev builds.
+
+### Migration arguments for the v10 target contract
+
+These examples exercise the internal dispatcher. Keep using `--target`
+with the public command above. The following sequence assumes an original
+1.1.4 `llm.toml` beside the conductor and a JSON input in the current
+directory. The second invocation installs configuration. The third checks
+the installed files without creating a new archive.
+
+```text
+migrate --source-version 1.1.4 --dry-run
+migrate --source-version 1.1.4
+migrate
+migrate --job one.json --profile profile.strict.toml --no-cache --dry-run
+```
+
+The final command selects the strict branch explicitly. It currently exits
+2 after the available checks because accumulated work conversion is pending.
+Do not use a successful configuration preview as a readiness check for work.
+Exit 2 also covers invalid selections and recovery. After restoration,
+inspect the summary and invoke migration again. Configuration errors use 3,
+a busy lock uses 7, mandatory write failures use 8 and interruption uses 130.
+See [exit priority](contracts/reports.md#exit-codes-and-finalization) for
+multiple causes.
+
+On repeat, the internal command compiles the current profile's ready
+templates. A syntax error such as a missing unconditional `{TEXT}` exits
+3, as in `validate`. An unfinished setup marker still produces a notice
+and must be resolved before running that stage. An unexpected failure
+of the work verifier exits 1 without printing its exception text.
+
+Jobs that select the same released profile share the evidence for its
+source version. A manifest's explicit `strict = false` can disambiguate
+a JSON job using that profile even if the JSON job comes first.
+
+Update scripts manually when switching to v10. Replace each `--target`
+with `--job`, use `--profile` for a standalone JSON input and keep resource
+and directory choices inside a [manifest](migration.md#a-mixed-manifest-in-a-subdirectory).
+Explicit command-line paths use the invocation directory. Read status from
+the exit code, the summary from stdout and diagnostics from stderr.
 
 ### Review package
 

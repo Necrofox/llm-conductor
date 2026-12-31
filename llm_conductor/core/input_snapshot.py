@@ -6,7 +6,7 @@ from typing import Iterable
 from llm_conductor.core.migration_guard import require_no_migration
 from llm_conductor.core.paths import PathInspection
 from llm_conductor.exceptions import TargetError
-from llm_conductor.interfaces import FileOperationsProtocol
+from llm_conductor.interfaces import EvidenceReaderProtocol
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,7 @@ class InputSnapshot:
         return self.data.decode('utf-8')
 
 
-def read_input_snapshot(path: str, file_ops: FileOperationsProtocol) -> InputSnapshot:
+def read_input_snapshot(path: str, file_ops: EvidenceReaderProtocol) -> InputSnapshot:
     """Capture material and identity together, refusing filesystem redirection."""
     try:
         before = PathInspection().inspect(path)
@@ -46,7 +46,7 @@ def read_input_snapshot(path: str, file_ops: FileOperationsProtocol) -> InputSna
     return InputSnapshot(InputStamp(after.physical, identity, sha256(data).hexdigest()), data)
 
 
-def recheck_input_stamps(stamps: Iterable[tuple[str, InputStamp]], file_ops: FileOperationsProtocol) -> None:
+def recheck_input_stamps(stamps: Iterable[tuple[str, InputStamp]], file_ops: EvidenceReaderProtocol) -> None:
     """Refuse a changed or inaccessible captured input before reporting success."""
     for path, expected in stamps:
         try:

@@ -217,6 +217,20 @@ def _checker(stage: str, system: str, user: str) -> tuple[str, ...]:
     return ()
 
 
+def test_native_init_retains_new_profile_and_context_defaults(tmp_path):
+    assert _dispatch_native(['--config', str(tmp_path / 'conductor.toml'), 'init'], _checker) == 0
+    io = FileOperations()
+    profile = NativeProfile.from_toml(tomllib.loads(io.read_text_with_retry(str(tmp_path / 'profile.toml'))),
+                                     environ={})
+    assert profile.content.accepts('123') and not profile.content.required_content_pattern
+    assert profile.validation['enabled']
+    assert not profile.validation['length']['enabled'] and not profile.validation['scripts']['enabled']
+    context = tmp_path / 'context.toml'
+    catalog = resolve_context(tomllib.loads(io.read_text_with_retry(str(context))), str(context))
+    assert catalog['inherited_prefix'] == ''
+    assert not catalog['rules'] and not catalog['overrides'] and not catalog['templates']
+
+
 def test_native_init_and_selected_dry_run(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     config = ['--config', 'settings/conductor.toml']

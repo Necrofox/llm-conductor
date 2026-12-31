@@ -569,6 +569,31 @@ def test_failed_abort_checkpoint_retains_verified_disk_state(tmp_path, io, monke
     assert profile.read_bytes() == b'old'
 
 
+def test_unchanged_profile_keeps_its_identity_and_original_contributor(tmp_path, io):
+    conductor = tmp_path / 'conductor.toml'
+    profile = tmp_path / 'profile.toml'
+    io.write_text_atomic(str(conductor), 'original')
+    io.write_text_atomic(str(profile), 'existing')
+    origin = _item(conductor, io, kind='conductor', source_version='1.1.5')
+    unchanged = _item(profile, io, 'unchanged', b'existing', sources=(origin.target,),
+                      source_version='1.1.5')
+    plan = VerifiedMigrationPlan(str(tmp_path), (origin, unchanged))
+    before = _snapshot(tmp_path)
+    assert apply(plan, io, dry_run=True).code == 0
+    assert _snapshot(tmp_path) == before
+    result = apply(plan, io)
+    assert result.code == 0
+    unchanged.target.verify(io)
+    journal, = result.journals
+    original, current = journal['artifacts']
+    assert current['receipt']['effect'] == 'unchanged'
+    assert not current['prepared'] and not current['backup']
+    binding, = [b for b in journal['source_bindings'] if b['target_path'] == str(profile)]
+    assert binding['source_ref'] == original['backup']
+    path = resolve_source(str(tmp_path), ArchiveRef(**binding['source_ref']), io)
+    assert io.read_regular_bytes(path)[0] == b'original'
+
+
 def test_archived_contributor_without_access_proof_requires_private_target(tmp_path, io):
     source = tmp_path / 'source'
     shared = tmp_path / 'shared'

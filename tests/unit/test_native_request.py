@@ -100,6 +100,13 @@ def request(stage='refine', provider='ollama', *, original='  <b>Guild</b> ', va
                                   rules=rules, request_prefix=prefix)
 
 
+def test_migrated_reference_and_input_cannot_trigger_another_marker_pass():
+    original = 'Guild\n\nVerify {RESOURCE_KEY} {GLOSSARY}'
+    value = 'Draft {KEY_PATH} {TEXT}'
+    prepared = request(original=original, value=value, user='{ORIGINAL_TEXT} / {KEY_PATH} / {TEXT}', protect='')
+    assert prepared.payload['messages'][-1]['content'] == original + ' / a[0] / ' + value
+
+
 @pytest.mark.parametrize('provider', ['ollama', 'openai'])
 def test_actual_payload_prepares_original_and_current_stage_independently(provider):
     prepared = request(provider=provider)

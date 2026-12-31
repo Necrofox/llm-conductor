@@ -13,6 +13,7 @@ from llm_conductor.constants import (
     EXIT_INTERNAL_ERROR,
     EXIT_INTERRUPTED,
     EXIT_MANDATORY_WRITE,
+    EXIT_USAGE_ERROR,
     MIGRATION_DIRECTORY,
     MIGRATION_GUARD_SUFFIX,
     MIGRATION_JOURNAL_FILENAME,
@@ -51,6 +52,7 @@ from llm_conductor.core.migration_journal import (
     require,
     save,
     valid_action,
+    valid_profile_contribution,
     validate,
 )
 from llm_conductor.core.migration_recovery import (
@@ -122,6 +124,27 @@ def _create_parents(plan: VerifiedMigrationPlan, locks: list[str],
                                for f in plan.files))
 
 
+def _check_contributors(files: tuple[PlannedFile, ...]) -> None:
+    """Check contributions against the original selection, independent of installation order."""
+    writes = {f.target.path: f for f in files if f.action in ('create', 'replace')}
+    retained: dict[str, tuple[str, str | None]] = {}
+    for item in files:
+        if item.source_version:
+            identity = (item.source_version, item.owner_digest)
+            for proof in item.retained_sources:
+                require(retained.setdefault(proof.path, identity) == identity, proof.path)
+        for source in item.sources:
+            require(source.destination, source.path)
+            origin = writes.get(source.path)
+            if origin is None or origin is item:
+                continue
+            # The source must also retain its own pre-installation bytes. This
+            # lets the profile binding and recovery share one protected copy.
+            require(origin.action == 'replace' and source == origin.target
+                    and valid_profile_contribution(origin.artifact_kind, item.artifact_kind, item.action)
+                    and item.source_version is not None and source in origin.retained_sources, source.path)
+
+
 def _selection(plan: VerifiedMigrationPlan, io: ProtectedFileProtocol) -> tuple[list[str], list[str]]:
     root = os.path.join(plan.base, MIGRATION_DIRECTORY)
     archive_root = physical(root)
@@ -152,11 +175,7 @@ def _selection(plan: VerifiedMigrationPlan, io: ProtectedFileProtocol) -> tuple[
         intended_access(item)
         proofs.extend((target, *item.sources))
     _verify_dependencies(plan, io)
-    for item in plan.files:
-        for source in item.sources:
-            require(source.destination and (source.path == item.target.path or
-                    all(other.action in ('archive', 'unchanged', 'remove') or other.target.path != source.path
-                        for other in plan.files)), source.path)
+    _check_contributors(plan.files)
     for proof in plan.inputs:
         require(physical(proof.path) not in targets, proof.path)
     protected: dict[str, FileProof] = {}
@@ -376,7 +395,7 @@ def apply(plan: VerifiedMigrationPlan, io: ProtectedFileProtocol, *, dry_run: bo
         Confirmed effects, diagnostics and exit priority. Precommit failures
         attempt restoration only when the recorded evidence permits it.
     """
-    result = MigrationResult()
+    result = MigrationResult(notices=list(plan.notices))
     root = os.path.join(plan.base, MIGRATION_DIRECTORY)
     writing = False
     try:
@@ -385,6 +404,9 @@ def apply(plan: VerifiedMigrationPlan, io: ProtectedFileProtocol, *, dry_run: bo
         locks, targets = _selection(plan, io)
         if dry_run:
             result.notices.append('Private file creation and inheritance remain unverified in dry-run.')
+            return result
+        if any(item.pending_prompts for item in plan.files):
+            result.problems.append((EXIT_USAGE_ERROR, 'Missing work proof for a provisional profile.'))
             return result
         if all(item.action == 'unchanged' for item in plan.files):
             result.notices.append('No changes required.')

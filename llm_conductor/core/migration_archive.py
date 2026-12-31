@@ -212,10 +212,8 @@ class Archive:
 
     def retain_sources(self, item: PlannedFile) -> None:
         """Materialize selected immutable sources before recovery-only copies."""
-        if item.source_version:
-            sources = item.sources or (item.target,)
-            for proof in sources:
-                self._retain(proof, item, ARCHIVE_SOURCE)
+        for proof in item.retained_sources:
+            self._retain(proof, item, ARCHIVE_SOURCE)
 
     def _prepare(self, item: PlannedFile, backup: Document | None) -> Document:
         path = self._path(ARCHIVE_RECOVERY)
@@ -264,15 +262,19 @@ class Archive:
         for dep in deps:
             if dep not in self.journal['prior_archives']:
                 self.journal['prior_archives'].append(dep)
-        if item.source_version:
-            for proof in item.sources or (target,):
-                ref = self._saved[proof.path]
-                self.journal['source_bindings'].append({
-                    'binding_id': uuid.uuid4().hex, 'source_version': item.source_version,
-                    'original_path': proof.path, 'artifact_kind': item.artifact_kind,
-                    'source_digest': proof.digest, 'source_ref': ref, 'target_path': target.path,
-                    'target_digest': after, 'owner_digest': item.owner_digest, 'dependencies': deps})
-        return {'artifact_id': None, 'artifact_kind': item.artifact_kind,
+        for proof in item.retained_sources:
+            ref = self._saved[proof.path]
+            self.journal['source_bindings'].append({
+                'binding_id': uuid.uuid4().hex, 'source_version': item.source_version,
+                'original_path': proof.path, 'artifact_kind': item.artifact_kind,
+                'source_digest': proof.digest, 'source_ref': ref, 'target_path': target.path,
+                'target_digest': after, 'owner_digest': item.owner_digest, 'dependencies': deps})
+        evidence: Document = {}
+        if item.manifest_resources:
+            evidence['manifest_resources'] = [asdict(row) for row in item.manifest_resources]
+        if item.projection:
+            evidence['projection'] = asdict(item.projection)
+        return {**evidence, 'artifact_id': None, 'artifact_kind': item.artifact_kind,
                 'action': action, 'owner_digest': item.owner_digest,
                 'old_path': None if action == 'create' else target.path,
                 'new_path': None if action == 'remove' else target.path,

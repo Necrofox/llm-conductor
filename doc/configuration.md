@@ -11,6 +11,33 @@ The native contract specifies the effective IO limits, session
 logging precedence, JSON readiness constraints and UTF-8 BOM support
 for manifest and context catalogs.
 
+## What carries over from 1.1.5
+
+The internal v10 command resolves omitted settings with the defaults of
+the selected release. A direct 1.1.4 conversion expands both branches
+before applying the 1.1.5 mapping. An already separate 1.1.5 profile
+keeps its own settings. Compare [source and target profile names](migration.md#profile-names-and-job-selection)
+before changing scripts. The public command still uses the released layout.
+
+| Setting | Migrated configuration | Fresh v10 configuration |
+| --- | --- | --- |
+| Eligible strings | The old `required_content_pattern` becomes `content.include_pattern`. Its omitted value is `\p{L}`. | An empty include pattern admits all nonblank strings. |
+| Response checks | The profile inherits the conductor's master switch. Length and script checks stay enabled under it, even with an empty list of scripts. | The master switch is on. Length and script checks are opt-in. |
+| Heartbeat | `interval_sec` becomes `interval_seconds`. Omission means 30 seconds in 1.1.4 and five in 1.1.5. Zero keeps urgent events only. The old leaf-count trigger is removed. | Five seconds. |
+| Context | The selected catalog keeps rule order, exact paths and the prefix `(inherited from parent) ` including its final space. | The catalog and inherited prefix are empty. |
+
+Each stage keeps both provider settings tables. Changing the provider later
+will select the corresponding migrated table. A named API key variable
+stays a reference. Its current value is used only in memory. Any literal
+fallback key in the old profile remains sensitive in the new profile and
+in retained copies.
+
+A legacy template may have produced text with leading or trailing spaces
+removed. When v10 expansion would restore those spaces, the affected rule
+or override stores the effective instruction as direct text. Later edits
+to the template no longer affect that instruction. See the
+[field mappings and context rules](contracts/configuration.md#source-mappings).
+
 ## Native response validation
 
 In a v10 profile, `validation.enabled` defaults to true. Protected fragments

@@ -32,7 +32,6 @@ from llm_conductor.constants import (
     VALID_LOG_LEVELS,
 )
 from llm_conductor.core.input_snapshot import read_input_snapshot, recheck_input_stamps
-from llm_conductor.core.migration_recovery import recover
 from llm_conductor.core.paths import host_relative_path, validate_path_text
 from llm_conductor.core.progress import sqlite_runtime_version
 from llm_conductor.exceptions import (
@@ -42,12 +41,14 @@ from llm_conductor.exceptions import (
     TargetError,
 )
 from llm_conductor.interfaces import (
+    Logger,
     NativeReadServicesFactoryProtocol,
     NativeRequestKeyProtocol,
     PromptReadinessProtocol,
     ProtectedFileProtocol,
     TemplateWriterProtocol,
     TomlReaderProtocol,
+    WorkMigrationProtocol,
 )
 from llm_conductor.l10n.native_prompt import PromptSyntaxError, compile_prompt
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
@@ -237,9 +238,15 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
                     template_writer: TemplateWriterProtocol, services_factory: NativeReadServicesFactoryProtocol,
                     check_prompt: PromptReadinessProtocol | None = None,
                     identity: NativeRequestKeyProtocol | None = None,
-                    recovery_io: ProtectedFileProtocol | None = None,
-                    recovery_checkpoint: Callable[[], None] = lambda: None) -> int:
+                    migration_io: ProtectedFileProtocol, logger: Logger,
+                    checkpoint: Callable[[], None] = lambda: None,
+                    work_migration: WorkMigrationProtocol | None = None) -> int:
     """Dispatch implemented native checks without opening any historical writer."""
+    if args.command == 'migrate':
+        from llm_conductor.cli.migration_cli import migrate
+
+        return migrate(args, app_dir, _options(args), migration_io, logger, checkpoint, work_migration)
+
     try:
         locations = NativeConfigLocations.resolve(app_dir, args.config, getattr(args, 'profile', None))
         if args.command == 'init':
@@ -287,19 +294,6 @@ def dispatch_native(args: argparse.Namespace, app_dir: str, *, reader: TomlReade
                 raise ConfigValidationError(f'external_change: default resource selection changed: {context_path}')
             print(f'OK: {locations.conductor_path}\nOK: {locations.profile_path}\nOK: SQLite {sqlite_version}')
             return EXIT_SUCCESS
-        if args.command == 'migrate':
-            if recovery_io is not None:
-                result = recover(os.path.dirname(locations.conductor_path), recovery_io, dry_run=args.dry_run,
-                                 checkpoint=recovery_checkpoint)
-                for notice in result.notices:
-                    print(notice, file=sys.stderr)
-                for _, message in result.problems:
-                    print(message, file=sys.stderr)
-                if result.problems:
-                    for path in result.paths:
-                        print(f'Migration path: {path}', file=sys.stderr)
-                    return result.code
-            return _writer_unavailable('migrate')
 
         resolver = NativeJobResolver(reader, services_factory)
         job = resolver.resolve(args.job, locations.conductor_path, _options(args))

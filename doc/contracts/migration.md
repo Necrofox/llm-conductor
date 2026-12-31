@@ -17,6 +17,150 @@ Independent unselected works and external scripts remain untouched.
 
 For operator actions, see [protected migration and recovery](../migration.md).
 
+## Configuration selection and repeat
+
+Resolve the conductor from explicit `--config`, then `LLMC_CONFIG`, then
+`conductor.toml` beside the program. Resolve explicit `--profile` from
+the invocation directory. For an unversioned conductor the default source
+is its sibling `llm.toml`. Check each selected document in its own role
+against the frozen schemas. A field unique to one release in either document
+can disambiguate the pair. If both interpretations remain possible and
+would produce different profiles, require `--source-version`. Reject a
+contradictory override or an empty intersection. Names, timestamps and
+current defaults cannot establish the source version.
+
+The internal planner compiles the released author fields independently of
+individual leaves. The ordered passes insert the original, resolve context
+and glossary placement, substitute resource keys and append the protected
+input. Earlier repeated anchors disappear. The keyword fallback uses the
+last occurrence and prioritizes a double LF over any later single LF.
+Refuse configuration-only publication when reference data can change this
+anchor. Preserve unresolved setup with a stage-specific notice when the
+layout is otherwise representable. Never hide setup inside a prefix.
+
+For an ordinary template, compare the ordered literal and variable fragments
+for every combination of absent and present context, glossary, and reference,
+including masked references. A selected catalog may move a common trailing
+resource key from a single context slot into its conditional wrapper.
+Remove earlier glossary anchors in instructions only when every participating
+stage applies the same later glossary pass. Reject ambiguous slot or stage
+effects before installation.
+
+The concrete request check separately compares provider bodies, masking,
+boundary whitespace and provider settings. It distinguishes an exact leaf
+match from a placement that needs job data. Neither outcome grants a profile
+wide proof for other inputs or an accepted-state binding. The configuration
+path is internal and creates no prefix catalog.
+
+Select an explicit context path from the invocation directory or use the
+optional `context.toml` beside the conductor. An explicit file must exist.
+Convert a selected 1.1.5 catalog in place in the same operation as the
+configuration, retaining its own source binding. Preserve a validated
+v10 catalog byte for byte. If the optional file was absent, check its
+absence again before installation. A catalog error blocks the entire
+selection. See the [source mappings](configuration.md#source-mappings).
+
+Preview and installation use the same plan. Parse the exact bytes bound
+to the file identity and digest checked by the coordinator. Recheck inputs,
+permissions and absent destinations before publication. Keep `llm.toml`
+intact and install `profile.toml` beside it. An explicitly selected custom
+profile keeps its name. Preserve an existing independent destination only
+when the prepared bytes and access checks agree. Bind the installed profile
+to both original documents, including the conductor that supplied its
+validation policy.
+
+With a v10 conductor the default is `profile.toml`. If it is missing,
+require explicit profile selection. Never fall back to a leftover
+`llm.toml`. Validate the current selection before reporting a repeat.
+An unchanged selection creates no operation or archive and rewrites no file.
+
+For explicit conversion of an additional released profile, resolve the
+conductor's original in-place binding from a committed journal. Link the
+new profile to that exact dependency. Keep the current conductor unchanged.
+If recreating a missing target from an already retained model, require
+the original digest and the recorded target digest to match. Reuse the
+existing references so that a repair does not introduce a second source
+identity.
+
+### Late configuration evidence
+
+Resolve the selected destination by its exact path and artifact role.
+For a composite profile, require both the released model and its
+conductor contribution, either in the same operation or through the
+recorded dependency on an earlier conductor. Deduplicate only identical
+archive references. Reject conflicting histories, incomplete recovery
+and missing required sources. Operation order, similar filenames and
+the current profile's bytes do not establish provenance.
+
+Recompile the released branches against the recorded installation digest
+and check any explicit manifest branch. Load the current profile separately
+for request comparison. Carry the verified references into the combined
+plan as proof dependencies so the coordinator rechecks them at publication.
+Source selection alone proves neither work ownership nor request equality.
+See the [two-job example](../migration.md#configuration-first-then-two-independent-jobs).
+
+## Internal batch handoff
+
+The native command resolves the configuration location once and checks
+recovery before planning. All JSON overrides use the invocation directory.
+A manifest anywhere in the selection rejects resource and directory
+overrides for the entire batch. Reject duplicate jobs, overlapping work
+roots, work/cache overlap, archive overlap and conflicting file effects.
+Identical configuration effects and common cache locks are shared. Disabled
+caches contribute no cache locks. With no job, accept `--no-cache` and
+reject `--work-dir`, `--cache-dir` and `--glossary` as inapplicable.
+
+`WorkMigrationProtocol.plan` receives the complete ordered selection once.
+Each job carries its original manifest selection, resolved layout and
+cache policy, source release and conductor, ordered source and target
+entries, effective branches, original model and context bytes, active
+profiles, input proofs and typed string-leaf paths. A native-only selection
+has no released settings. Never infer released evidence from active files.
+Late selections carry the referenced archive proofs into the common plan.
+
+Release evidence propagates only across selections connected by a
+shared released model under the same conductor. The final physical
+plan must still contain the deciding snapshots. Reject contradictory
+evidence and require an explicit version for unresolved groups.
+
+The immutable messages live in `llm_conductor.migration_exchange`.
+`WorkEntry.pending_prompts` lists pairs of stage and safe reason for
+provisional templates. The verifier must either prove the ordinary
+candidate for the complete selected job and include the exact
+`(profile_path, stage)` in `WorkEffects.verified_prompts`, or supply a
+checked prepared replacement covering that stage. Empty decisions cannot
+authorize a provisional profile. Any remaining unproved sibling blocks
+the whole installation. A newly selected released context can require
+this proof even for an already installed profile. Verify each job
+independently when multiple jobs share a profile. Setup errors cannot
+be hidden in a catalog.
+
+The verifier returns one decision per supplied job in the same order,
+including explicit no-ops, or one refusal for the whole batch. It supplies
+work and cache effects, owner digests, additional input proofs and locks.
+Return each shared cache effect once. A prepared profile requires a
+job-specific destination and a matching `request_prefixes.jsonl` effect.
+The batch checks owner, file, stage and typed path coverage. The verifier
+is responsible for live dependency digests, request equality and accepted
+state. A prepared profile cannot replace a profile shared with another
+selected job. The coordinator rechecks the complete physical plan before
+installation. No component installs a job independently.
+
+For a separate destination, set `PreparedProfile.instead_of` to the
+selected ordinary path and use `prepared_profile_path(job, profile)`
+for the new path beside the job. The name combines the job filename,
+the profile filename and `.prepared.toml`. This destination must be
+absent. Only prefix-using user fields can change. Re-resolve the updated
+manifest in memory and require identical inputs, stages, resources and
+layout apart from the explicit redirects. A JSON selection reports the
+new path for future invocations. Reject malformed replies and sanitize
+unexpected verifier failures before reporting an internal error.
+
+Until the verifier is connected, both preview and ordinary job selection
+perform the available configuration and physical checks read-only. A
+valid selection then exits 2 without creating an operation. See the
+[internal command status](../migration.md#internal-command-status).
+
 ## Proof before mutation
 
 Plan/proof is read-only and offline: resolve selected configuration,
@@ -157,6 +301,28 @@ Cross-operation links resolve to the referenced journal and
 archive entry whose recorded digest and actual file bytes agree.
 No inference from filenames or current profile selection.
 
+Two optional, closed artifact fields preserve configuration evidence.
+Both participate in the immutable artifact IDs. Earlier journals remain
+readable for recovery. Refuse late selection when required evidence is
+absent or inconsistent.
+
+- A converted manifest records `manifest_resources` in original entry
+  order. Each row records the selected absolute context and glossary
+  paths, with null for absence. Non-null paths must be guarded. Compare
+  against these choices before using any current fallback. A released
+  catalog first selected later is read from its verified snapshot and
+  retained by that operation.
+- A local copy made during late selection or a prepared profile records
+  `projection`. Its branch and ordinary digest identify the released
+  projection independently of the installed artifact's `after_digest`.
+  A non-null `primary` identifies the guarded native source of a copy
+  with prior conductor and model references. A prepared profile can
+  derive from a local ordinary copy. Require the same branch, ordinary
+  digest and both source references at every hop. Reject cycles and
+  prepared profiles used as ordinary sources. A non-null `prepared_owner`
+  restricts selection to the exact work owner. No active v10 bytes are
+  archived under a released version to supply these links.
+
 For in-place SQLite conversion, `source_digest` fingerprints the original
 database bytes. `source_ref.digest` fingerprints the verified SQLite backup,
 which may have different physical bytes. The dual-role backup and source
@@ -169,6 +335,37 @@ from `proof_dependencies` that supply evidence only. Both reference sets
 must resolve. A shared destination requires compatible original access for
 each contributor and retention of directory traversal restrictions. An
 archive's private ACL alone cannot establish original sharing rights.
+
+### Profiles built from documents replaced in the same operation
+
+A profile may use the original contents of a conductor or model profile
+that the same operation replaces. For example, a new profile can combine
+the old model settings with validation from the old conductor. A style
+profile can replace a custom profile in place while a strict sibling
+uses the same original settings. Installation order does not change the
+inputs to either profile.
+
+- Include every contributing original in `PlannedFile.sources`. A release
+  document replaced in place retains itself by default when the list is
+  empty. If the list is explicit, it must include that original for other
+  profiles to reuse it. A reference to an earlier operation belongs in
+  `dependencies`.
+- The contributor must match the replacement's original file proof,
+  including path, file identity, bytes, parent and permissions. All uses
+  of one retained document must agree on its source release and owner.
+  Only a profile create, replace or verified unchanged action may use
+  another replacement this way. Read-only inputs, path aliases and
+  unrelated write targets remain excluded.
+- Capture all originals before preparing replacements. The in-place
+  binding, each additional profile binding and the replacement's backup
+  reference the **same** archive object with source and recovery roles.
+  The journal checks these links against the original digest. A second
+  copy with identical bytes cannot substitute for that object.
+- Each new composite profile is private. A shared in-place profile must
+  be compatible with every contributor's original access. Preview checks
+  the same selection and known access constraints without writing.
+
+### Guards and recovery
 
 Each guard is an operation-owned v10 migration_guard object at the
 physical guarded path's `.migration.json` sidecar, with exact

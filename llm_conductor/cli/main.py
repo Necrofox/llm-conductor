@@ -118,7 +118,11 @@ from llm_conductor.exceptions import (
     RunInterrupted,
     TargetError,
 )
-from llm_conductor.interfaces import NativeRequestKeyProtocol, PromptReadinessProtocol
+from llm_conductor.interfaces import (
+    NativeRequestKeyProtocol,
+    PromptReadinessProtocol,
+    WorkMigrationProtocol,
+)
 from llm_conductor.l10n.native_identity import native_request_key
 from llm_conductor.l10n.preview import PreviewSelection, parse_preview_path
 from llm_conductor.schema import CONDUCTOR_SCHEMA
@@ -1201,11 +1205,12 @@ def _native_read_services(timeout: int, threshold_mib: int, log_level: str
 
 
 def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol | None = None, *,
-                     identity: NativeRequestKeyProtocol | None = None) -> int:
+                     identity: NativeRequestKeyProtocol | None = None,
+                     work_migration: WorkMigrationProtocol | None = None) -> int:
     """Compose native CLI preparation with its production prompt checker."""
     args = parse_native_args(argv)
-    reader, file_ops, _ = _native_read_services(DEFAULT_FILE_OPERATION_TIMEOUT, DEFAULT_LARGE_FILE_THRESHOLD_MB,
-                                                DEFAULT_LOG_LEVEL)
+    reader, file_ops, logger = _native_read_services(DEFAULT_FILE_OPERATION_TIMEOUT, DEFAULT_LARGE_FILE_THRESHOLD_MB,
+                                                     DEFAULT_LOG_LEVEL)
     previous = {}
     stopped = False
 
@@ -1226,7 +1231,7 @@ def _dispatch_native(argv: Sequence[str], check_prompt: PromptReadinessProtocol 
         return dispatch_native(args, resolve_app_dir(__file__), reader=reader,
                                template_writer=file_ops, services_factory=_native_read_services, check_prompt=check_prompt,
                                identity=native_request_key if identity is None else identity,
-                               recovery_io=file_ops, recovery_checkpoint=checkpoint)
+                               migration_io=file_ops, logger=logger, checkpoint=checkpoint, work_migration=work_migration)
     finally:
         for sig, handler in previous.items():
             if handler is not None:

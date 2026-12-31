@@ -102,10 +102,55 @@ Selected context or glossary without its marker emits `unused_context` or
 `unused_glossary`. A verified prepared prefix satisfies that resource usage.
 Warnings alone leave the command successful.
 
+### How a released prompt carries over
+
+The internal migration planner reads the released fields before interpreting
+v10 syntax. For example, the following task names a resource and includes
+the literal word `{TEXT}`.
+
+```toml
+[translation.prompts]
+user = "Keep {TEXT} for {RESOURCE_KEY}.{LINGUISTIC_CONTEXT}{GLOSSARY}\nInput "
+```
+
+Its ordinary v10 equivalent makes the wrappers and final input explicit.
+
+```toml
+[transform.prompts]
+user = "Keep {{TEXT}} for {KEY_PATH}.{#CONTEXT}\n[LINGUISTIC CONTEXT]: {CONTEXT}.\n{/CONTEXT}{#GLOSSARY}\n[GLOSSARY DEFINITIONS]: {GLOSSARY}.\n{/GLOSSARY}\nInput {TEXT}"
+```
+
+The final space after `Input` belongs to the task. With neither hints nor
+matching glossary entries, both optional blocks disappear. Repeated released
+anchors use their last occurrence. A lone context or glossary anchor receives
+both blocks in that order. Literal v10 constructs in either field retain their
+original meaning through escaping. The native renderer inserts data once.
+
+For refine, the reference keeps its own boundary whitespace. The extra
+reference note appears only when masking actually replaced part of the
+original. Text that merely looks like a numbered marker does not trigger it.
+
+**An incomplete task stays incomplete.** Check the reported stage and field
+for setup markers such as `<TARGET_LANGUAGE>`. Fill in the intended instruction
+before running that stage. A successful settings conversion alone does not
+validate a task.
+
+**Some placements depend on the input.** With no explicit context or glossary
+anchor, the old renderer looked for the last `verify` after inserting the
+reference. A blank line inside the reference can move the insertion point
+inside that text. A single `{ORIGINAL_TEXT}` inserts the whole reference.
+Selecting the job lets the verifier compare a candidate against the
+individual requests. A candidate alone cannot authorize installation.
+See [when migration needs a job](migration.md#when-prompt-migration-needs-a-job).
+
 ### Prepared request profiles
 
 A prepared profile may explicitly use `user = '{REQUEST_PREFIX}{TEXT}'`.
 Its catalog is `request_prefixes.jsonl` in the selected work directory.
+In the v10 migration contract, a separate prepared profile belongs to
+one work owner. For JSON, keep the explicit `--profile` path shown by
+migration. For a manifest, the operation updates the affected entries
+together with the profile and catalog. Other jobs keep the ordinary profile.
 The work owner, exact portable input file path, stage and typed JSON key path
 select a single prefix, including a valid empty prefix. The current stage's
 prepared `{TEXT}` follows the literal prefix.
@@ -128,7 +173,10 @@ and the [prepared profile example](../examples/profile-prepared.example.toml).
 | `prefix_corrupt` | The UTF-8 catalog is unreadable or prefix bytes disagree with their digest. Restore an intact catalog for this work or regenerate it. |
 | `prefix_stale` | A bound source, context, glossary or content dependency changed. Regenerate prepared inputs for the current dependencies or use an ordinary profile. |
 
-Catalog generation and recovery are staged for the migration integration.
+The internal v10 command converts ordinary prompts. It cannot yet generate
+a catalog for a job-dependent prompt. Keep the original settings and
+inputs for that conversion. A configuration preview alone cannot verify
+an accepted request or the contents of a future refine input.
 An `external_change` diagnostic means that an input, selection or output
 path changed during preparation. Retry after the files and directories are
 stable.

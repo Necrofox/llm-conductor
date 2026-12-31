@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     import sqlite3
 
     from llm_conductor.l10n.native_request import NativeLeafRequest
+    from llm_conductor.migration_exchange import WorkEffects, WorkJob, WorkRefusal
 
 
 # ============================================================================
@@ -232,6 +233,14 @@ class ProtectedFileProtocol(FileOperationsProtocol, Protocol):
                        check: Callable[[], None], *, exclusive: bool) -> None: ...
     def remove_regular(self, path: str) -> None: ...
     def create_text_if_absent(self, file_path: str, data: str) -> bool: ...
+
+
+class WorkMigrationProtocol(Protocol):
+    """Plan the entire work selection offline without installing any effects."""
+
+    def plan(self, jobs: tuple['WorkJob', ...]) -> 'tuple[WorkEffects, ...] | WorkRefusal':
+        """Return one decision per supplied job in order, or refuse the whole batch."""
+        ...
 
 
 class ResumeAuditSourceProtocol(Protocol):

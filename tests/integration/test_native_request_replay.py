@@ -19,6 +19,7 @@ from llm_conductor.l10n.native_request import (
     prepare_native_request,
     string_leaves,
 )
+from llm_conductor.migration_prompt import PromptStatus, compile_released_prompt
 from llm_conductor.native_config import NativeEndpoint, NativeStage, resolve_context
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
@@ -191,12 +192,19 @@ def test_reordered_glossary_binding_refuses_before_lookup():
         catalog.validate_binding(relative, record['stage'], changed, (tuple(record['key_path']),))
 
 
-def test_ordered_glossary_ordinary_native_rewrite_matches_four_captures():
+@pytest.mark.parametrize('compiled', [False, True])
+def test_ordered_glossary_ordinary_native_rewrite_matches_four_captures(compiled):
     expected = {row['id']: row for row in read_jsonl('prefix-expected.jsonl')}
     selected = [case for case in read_jsonl('prefix-inputs.jsonl') if case['variant'] == 'order']
     assert len(selected) == 4
     for case in selected:
-        stage = replace(stage_for(case), user='Rules.\n[GLOSSARY DEFINITIONS]: {GLOSSARY}.\nTranslate: {TEXT}')
+        if compiled:
+            runtime = case['runtime']
+            candidate = compile_released_prompt(case['stage'], runtime['system_prompt'], runtime['prompt'])
+            assert candidate.status == PromptStatus.ORDINARY and candidate.system == runtime['system_prompt']
+            stage = replace(stage_for(case), system=candidate.system, user=candidate.user)
+        else:
+            stage = replace(stage_for(case), user='Rules.\n[GLOSSARY DEFINITIONS]: {GLOSSARY}.\nTranslate: {TEXT}')
         template = compile_prompt(stage.name, stage.system, stage.user)
         request = prepare_native_request(stage=stage, template=template, relative_path='ordered.json',
                                          path=KeyPath(tuple(case['key_path'])), value=case['input_text'], original=None,

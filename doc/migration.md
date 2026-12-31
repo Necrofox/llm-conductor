@@ -1,10 +1,157 @@
 # Protected migration and recovery in v10
 
-This guide describes the v10 storage and recovery component. The current
-public CLI still uses the [released migration command](cli.md). The native
-configuration and accepted-work converters are separate integration steps.
+The public CLI still uses the [released migration command](cli.md#explicit-upgrade)
+with `--target`. This guide describes the internal v10 command and its storage.
 Use the executable that owns the interrupted operation. Do not run an older
 binary against a partly converted directory.
+
+## Internal command status
+
+The examples below show arguments to the internal dispatcher. They are
+not available at the public entry point.
+
+| Arguments | What happens after the recovery check |
+| --- | --- |
+| `migrate --dry-run` | Preview the selected configuration. No locks, backups or write probes. |
+| `migrate --profile other.toml --context rules.toml` | Convert the selected profile and its dependencies in one protected operation. |
+| `migrate --job input.json --work-dir work --no-cache` | Validate the JSON selection and work paths with cache access disabled. |
+| `migrate --job input.json --job jobs/batch.toml --dry-run` | Validate both selections together, including the last manifest entry and shared destinations. |
+
+Without `--job`, a successful conversion leaves accumulated work unchecked.
+The command accepts `--no-cache` for compatibility. It requires a job for
+`--glossary`, `--work-dir` and `--cache-dir`. These switches never trigger
+a search for work. Explicit JSON overrides are relative to the invocation
+directory. A manifest owns its resource and directory settings. If any
+selected job is a manifest, omit these overrides for the entire invocation.
+
+**Work conversion is not connected yet.** With any `--job`, the command
+reports the first detected problem. If the available checks pass, it
+reports that work migration is unavailable and exits 2, including in
+`--dry-run`. Neither mode installs a partial configuration, creates a new
+journal or verifies accepted records, cache hits or future refine requests.
+An earlier interrupted operation can still require recovery first.
+
+Read the single summary on stdout for selected paths and the outcome.
+Planned actions describe a preview or a refused attempt. Only confirmed
+actions describe an installed selection. Diagnostics go to stderr.
+Protect new private files and retain the archive for recovery and later
+work selection. The command creates no separate migration report.
+
+## Profile names and job selection
+
+**v10 target contract.** For 1.1.4, the converter first expands the
+released defaults and style/strict settings into the 1.1.5 representation
+in memory. It publishes the v10 documents in one operation. No intermediate
+files are installed. For 1.1.5, select the existing profile directly.
+If an earlier upgrade produced separate profiles, select each additional
+profile explicitly. A configuration-only upgrade leaves the original
+job manifests in place.
+
+The internal planner resolves the conductor and every selected source
+profile together. An explicit `strict = false` in a released manifest
+identifies a 1.1.4 setting just as `strict = true` does. If the documents
+still fit both releases, supply the release that wrote them with
+`--source-version`. A filename alone cannot establish the release.
+
+| Selected source | Default or style profile | Strict profile |
+| --- | --- | --- |
+| 1.1.4 `llm.toml` | `profile.toml` | `profile.strict.toml` |
+| 1.1.4 `game.ru.toml` | `game.ru.toml` | `game.ru.strict.toml` |
+| 1.1.5 `llm.toml` | `profile.toml` | Already separate if selected |
+| 1.1.5 `llm.strict.toml` | `llm.strict.toml` | No extra branch |
+
+The direct 1.1.4 path prepares both intermediate profiles in memory.
+Each keeps the shared sampling values, its own translation overrides
+and the original verification task. The archive retains the actual
+source files. An omitted heartbeat period stays at 30 seconds for 1.1.4
+and five seconds for 1.1.5. Zero keeps only urgent publications. The
+planner reports removal of an active 1.1.4 leaf-count trigger.
+
+### A mixed manifest in a subdirectory
+
+Suppose `conductor.toml` and `llm.toml` share a directory. The released
+`jobs/batch.toml` selects strict by default and overrides it for one file.
+
+```toml
+strict = true
+stage = "translate"
+verb = "verbose"
+result2target = true
+cache2target = false
+
+[[targets]]
+original = "one.json"
+strict = false
+
+[[targets]]
+original = "two.json"
+
+[[targets]]
+original = "three.json"
+draft = "drafts/three.json"
+```
+
+The planned v10 manifest has the following effective bindings.
+
+```toml
+schema_version = 10
+stage = "transform"
+log_level = "VERBOSE"
+work_dir = "result"
+
+[[jobs]]
+input = "one.json"
+
+[[jobs]]
+input = "two.json"
+profile = "profile.strict.toml"
+
+[[jobs]]
+input = "three.json"
+profile = "profile.strict.toml"
+draft = "drafts/three.json"
+```
+
+The first job uses the conductor's default `profile.toml`. The other two
+share one protected copy in `jobs/profile.strict.toml`. Explicit references
+must stay inside the manifest directory. A draft implies independent
+refine and has no per-entry stage. The work root is `jobs/result` and
+the cache stays at the configured conductor location. With
+`cache2target = true` the cache would move to `jobs/cache`. Omitting
+`result2target` selects `result/batch.toml` beside the conductor.
+
+**Check local copies after editing a profile.** A copy may contain
+credentials. The preview identifies its destination without printing
+its contents. Later edits to the main profile do not propagate to the
+copy. A conflicting destination blocks the whole selection. Existing
+reports, scripts, JSON inputs, drafts and glossaries remain untouched.
+
+## When prompt migration needs a job
+
+The internal planner checks ordinary templates offline. It keeps authored
+text and whitespace, reconstructs the optional blocks, and checks the
+provider messages and sampling settings. It reports incomplete setup by
+stage and field. An incompatible template stops the selected conversion
+before installation.
+
+Consider a released verification prompt containing only `Do your best.`.
+If the original contains `Guild A`, a blank line and then `Verify this`,
+the old lookup can place a glossary block between those two parts.
+Protection rules can change the result by masking the line breaks.
+Another original with the same profile may need a different placement.
+Matching one example cannot establish that the profile works for every input.
+
+When the diagnostic requests `--job`, identify the JSON input or manifest
+that supplies the original, context and glossary. The configuration-only
+path stops without rewriting JSON or creating `request_prefixes.jsonl`.
+With the job selected, the internal command can pass a provisional
+template to the work verifier. While the verifier is unavailable, an
+otherwise valid selection exits 2 without installing anything. Repeating
+the same invocation cannot supply the missing verification. Keep the
+released files for the completed job conversion path.
+
+Check [how a released prompt carries over](prompts.md#how-a-released-prompt-carries-over)
+for an example of a portable template.
 
 ## What the coordinator protects
 
@@ -117,12 +264,65 @@ Names here are illustrative. Check the journal for the actual paths and
 roles. Protected material may include credentials, input text, prompts and
 answers. Do not attach the entire archive to a support request.
 
-Suppose operation A converts a profile. Operation B later converts one of
-two jobs using A's saved profile. The second job still needs A's source
-copy and journal. A later profile edit cannot reconstruct those settings.
-A file needed both for recovery and for later proof is stored once under
-`source/`. A missing required source blocks that transfer. A missing
-optional cache-only source makes just that entry unavailable.
+### Configuration first, then two independent jobs
+
+Consider two existing jobs, `one.json` and `two.json`, that used the same
+released profile. The following describes the v10 migration contract.
+The internal configuration planner can resolve these sources. Transfer
+of accepted answers and caches requires the work converter.
+
+1. **A converts configuration only.** The planner saves the original
+   `conductor.toml` and `llm.toml` under A's protected `source/` directory.
+   Both contribute to `profile.toml`, since the conductor supplied
+   validation settings. A selected released context catalog has its own
+   snapshot. The old `llm.toml` can stay in place. Neither job has been
+   checked or assigned a work owner by A.
+2. **B selects `one.json`.** The planner follows the committed links for
+   the selected profile and conductor. It checks the archived documents,
+   their permissions and any earlier dependencies. The work converter
+   must compare the released requests with those made by today's profile.
+   A completed transfer records references back to A.
+3. **C selects `two.json`.** C still needs A's originals, even after B
+   succeeds. C verifies the same references independently. B's outputs
+   cannot establish the source configuration for C.
+
+For a nested manifest, A may never have opened `jobs/context.toml`.
+When B first selects that released catalog, the planner checks it with
+the retained model and conductor. The combined operation must retain
+its original bytes before replacing it. A later invocation checks the
+context and glossary paths of each original entry, including absent
+defaults. A new fallback file, a missing file or a redirected reference
+can stop the selection. Restore the original selection before retrying.
+
+If B created `jobs/profile.strict.toml`, keep the local copy and the
+journals for A and B. Reopening the manifest follows the recorded
+primary profile and the exact source references. A similarly named
+file elsewhere cannot replace this evidence.
+
+An edit to the active profile can change whether a request matches.
+It leaves the archived original intact. If the history is ambiguous or
+a required source is missing, stop and recover the verified evidence.
+Changing `--source-version` cannot supply it. An unavailable optional
+cache-only source makes just that entry unavailable.
+
+### Missing or additional profiles
+
+With a current conductor and a valid `profile.toml`, a configuration-only
+repeat ignores a historical `llm.toml`. It creates no archive. If the
+default profile is missing, explicitly select the original file. For
+example, the v10 invocation from its directory is
+`migrate --profile llm.toml`. Restoring a removed destination requires
+the retained model and a match to its recorded conversion. If A selected
+only a custom profile, a later conversion of another released profile
+uses A's verified conductor for validation. The active conductor stays
+in place.
+
+### Manual cleanup
+
+The journal records the roles of individual copies. A `source` copy
+preserves evidence for future transfers. A `recovery` copy supports
+restoration. When both roles apply, one file under `source/` serves
+both purposes. Keep that file while either purpose remains.
 
 1. Keep everything while recovery is pending, unknown or disputed.
    If the process and journal disagree, stop other writers. Preserve the

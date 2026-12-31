@@ -669,6 +669,7 @@ MIGRATION_WRITABLE_KINDS = frozenset({
     'cache', 'stage_view', 'leaf_sidecar', 'prefix_catalog',
 })
 MIGRATION_REMOVABLE_KINDS = frozenset({'work_owner', 'profile', 'cache', 'manifest', 'context'})
+MIGRATION_PROFILE_SOURCE_KINDS = frozenset({'conductor', 'profile'})
 MIGRATION_READ_ONLY_KINDS = frozenset({
     'source', 'draft', 'glossary', 'progress_backup', 'progress_quarantine',
     'legacy_resume', 'rejected_reply', 'rejected_reply_metadata', 'final_output',
@@ -685,7 +686,13 @@ PRIVATE_DIRECTORY_MODE = 0o700
 PRIVATE_FILE_MODE = 0o600
 STAGING_TOKEN_LENGTH = 16
 WINDOWS_BUSY_ERRORS = (32, 33)
-NATIVE_SOURCE_VERSIONS = ('1.1.4', '1.1.5')
+MIGRATION_PROFILE_VERSION = '1.1.5'
+MIGRATION_PREPARED_SUFFIX = '.prepared.toml'
+MIGRATED_CONTEXT_PREFIX = '(inherited from parent) '
+MIGRATION_TRANSLATE_KEYWORD = 'translate'
+MIGRATION_VERIFY_KEYWORD = 'verify'
+NATIVE_CONTEXT_MATCH_KEY = 'key'
+NATIVE_SOURCE_VERSIONS = (MIGRATION_SOURCE_VERSION, MIGRATION_PROFILE_VERSION)
 PRIVATE_WINDOWS_DIRECTORY_DACL = 'D:P(A;OICI;FA;;;{sid})'
 POSIX_ACL_VERSION = 2
 POSIX_ACL_TAGS = {1: 'user', 2: 'user', 4: 'group', 8: 'group', 16: 'mask', 32: 'other'}

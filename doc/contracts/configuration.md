@@ -187,19 +187,40 @@ true), edit prompt, shared sampling settings and branch-specific
 sampling. This is the existing fixed transition, with no intermediate
 publication to disk. v1.1.4 heartbeat defaults interval=100 and
 interval_sec=30; remove the leaf trigger and preserve the effective
-source timer. v1.1.5 absent timer resolves to 5.
+source timer. Report the removed leaf trigger if it was active. The
+1.1.5 schema has no leaf trigger. Its absent timer resolves to five
+seconds and an explicit zero preserves urgent-event-only publication.
+
+The 99 fixed mappings cover 22 conductor settings that stay in the
+conductor, six validation settings that move into the profile and 71
+settings from the released model document. The two derived validation
+switches and the document versions are additional fields. Keep the
+released system and user text available to the prompt compiler. Resolving
+settings alone establishes neither prompt readiness nor request equality.
+
+Normalize the protocol and log level using the released reader. Retain
+both the literal key and its environment variable name. Resolve the
+effective key on a single environment snapshot, with the literal fallback
+when the variable is absent or blank. Never serialize the resolved
+environment value. Resolve log and cache directories relative to the
+conductor. The large-file threshold keeps the same binary MiB count.
 
 Convert v1.1.5 settings from effective source defaults, including
 unselected transport sampling tables. Stage tables translation and
 verification become transform and refine. Remap names in omit_parameters
-using the same logical names as the destination schema. Clamp legacy
+using the same logical names as the destination schema. This includes
+`num_predict` → `max_output_tokens`, `num_ctx` → `context_window_tokens`
+and `stop` → `stop_sequences` in both the tables and the exclusion lists.
+Clamp legacy
 max_retries below one to max_attempts=1. Preserve all effective source
 validation policy: master enabled value, ratios/slack, length.enabled=true,
 scripts.enabled=true (both checks were part of the source master policy,
 including an empty allowed_scripts list), nesting enabled from the source option, original
 void_tags and Latin policy. Source validation values must not silently
 inherit the new opt-in group defaults. Copy content regexes explicitly
-to preserve legacy eligibility/protection.
+to preserve legacy eligibility/protection. The released
+`validation.save_rejected_replies` becomes `logging.save_rejected_responses`
+in the conductor.
 
 Convert context match=last to match_on=key, preserve path matching and
 rule order, convert legacy leaves.path encoded structural JSON to
@@ -215,7 +236,16 @@ including the source's final trim, using explicit text where required.
 Source instruction trimming and inherited prefix behavior must be
 preserved through source-aware conversion. Write the inherited prefix
 `(inherited from parent) ` explicitly for migrated catalogs. The
-new default is empty.
+new default is empty. The 15 dynamic mappings cover eight rule fields,
+six override fields and one text field per named template. Decode each
+path once. The root `[]`, the index `[0]` and the string key `["0"]` are
+distinct. Detect duplicate path and slot pairs after source normalization.
+
+Reparse the exact UTF-8 output before publication. Require equal types and
+values at every level, including array elements. Reject nonfinite numbers
+and ambiguous conversions such as an integer becoming a boolean. Check
+the resulting documents with the native readers. Existing valid native
+documents retain their original bytes.
 
 Convert manifest verb→log_level, targets→jobs, original→input,
 llm_config→profile, result2target→work_dir, cache2target→cache_dir,

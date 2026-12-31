@@ -10,7 +10,6 @@ from typing import Any, Callable, Mapping
 from llm_conductor.cli.context_file import ContextResolver
 from llm_conductor.cli.draft_validate import compare_json_structure
 from llm_conductor.cli.glossary import GlossaryResolver
-from llm_conductor.cli.init import format_toml_value
 from llm_conductor.cli.run_manifest import RunManifestParser
 from llm_conductor.cli.targets import (
     ResultLayout,
@@ -81,6 +80,7 @@ from llm_conductor.source_contracts.context import (
 from llm_conductor.source_contracts.schema_115 import (
     CONTEXT_SCHEMA as SOURCE_CONTEXT_SCHEMA,
 )
+from llm_conductor.toml_render import render_document
 
 ConfigFactory = Callable[[dict[str, Any], dict[str, Any], str], MigrationConfigProtocol]
 
@@ -92,28 +92,6 @@ def _runtime_differences(source: Mapping[str, Any], target: Mapping[str, Any]) -
     return tuple(sorted(key for key in source_values.keys() | target_values.keys()
                         if key not in source_values or key not in target_values
                         or source_values[key] != target_values[key]))
-
-
-def render_document(document: Mapping[str, Any]) -> str:
-    """Render scalar tables and table arrays without changing any TOML values."""
-    lines: list[str] = []
-
-    def table(node: Mapping[str, Any], path: tuple[str, ...], array: bool = False) -> None:
-        if path:
-            name = '.'.join(format_toml_value(part) for part in path)
-            lines.append(f'[[{name}]]' if array else f'[{name}]')
-        for key, value in node.items():
-            if not isinstance(value, dict) and not (isinstance(value, list) and value and isinstance(value[0], dict)):
-                lines.append(f'{format_toml_value(key)} = {format_toml_value(value)}')
-        lines.append('')
-        for key, value in node.items():
-            if isinstance(value, dict):
-                table(value, (*path, key))
-            elif isinstance(value, list) and value and isinstance(value[0], dict):
-                for item in value:
-                    table(item, (*path, key), True)
-    table(document, ())
-    return '\n'.join(lines)
 
 
 @dataclass(frozen=True)
